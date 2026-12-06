@@ -1,6 +1,5 @@
 package com.atlasosint.app
 
-import android.database.sqlite.SQLiteException
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Article
+import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Search
@@ -41,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -49,9 +47,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    private lateinit var evidenceStore: LocalEvidenceStore
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { AtlasApp() }
+        evidenceStore = LocalEvidenceStore(applicationContext)
+        setContent { AtlasApp(evidenceStore) }
+    }
+
+    override fun onDestroy() {
+        if (::evidenceStore.isInitialized) evidenceStore.close()
+        super.onDestroy()
     }
 }
 
@@ -59,11 +65,11 @@ private data class AtlasTab(val label: String, val icon: androidx.compose.ui.gra
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AtlasApp() {
+private fun AtlasApp(evidenceStore: LocalEvidenceStore) {
     val tabs = listOf(
         AtlasTab("总览", Icons.Default.Shield),
         AtlasTab("检索", Icons.Default.Search),
-        AtlasTab("证据", Icons.Default.Article),
+        AtlasTab("证据", Icons.AutoMirrored.Filled.Article),
         AtlasTab("监测", Icons.Default.NotificationsActive),
         AtlasTab("记录", Icons.Default.History)
     )
@@ -85,7 +91,7 @@ private fun AtlasApp() {
                 when (selected) {
                     0 -> OverviewScreen()
                     1 -> PlaceholderScreen("全球公开资料检索", "下一阶段接入合法公开数据源，并显示来源、采集时间与链接。")
-                    2 -> EvidenceScreen()
+                    2 -> EvidenceScreen(evidenceStore)
                     3 -> PlaceholderScreen("监测中心", "主题监测和预警服务接入后启用。")
                     else -> PlaceholderScreen("分析记录", "集中管理分析草稿、报告版本与审计记录。")
                 }
@@ -122,9 +128,7 @@ private fun OverviewScreen() {
 }
 
 @Composable
-private fun EvidenceScreen() {
-    val context = LocalContext.current
-    val store = remember { LocalEvidenceStore(context.applicationContext) }
+private fun EvidenceScreen(store: LocalEvidenceStore) {
     val scope = rememberCoroutineScope()
     val evidence = remember { mutableStateListOf<LocalEvidence>() }
     var title by remember { mutableStateOf("") }
@@ -177,7 +181,13 @@ private fun EvidenceScreen() {
                                 title = ""
                                 url = ""
                                 message = "已保存到本机"
-                                reload()
+                                try {
+                                    reload()
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    message = "资料已保存，但列表刷新失败；重新进入本页可再次加载"
+                                }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: IllegalArgumentException) {
