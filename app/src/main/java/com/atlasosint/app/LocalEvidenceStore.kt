@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 data class LocalEvidence(val id: Long, val title: String, val url: String, val savedAt: Long)
 
 /** Device-local evidence storage. Offline and persistent across app restarts. */
-class LocalEvidenceStore(context: Context) : SQLiteOpenHelper(context, "atlas_local.db", null, 1) {
+class LocalEvidenceStore(context: Context, databaseName: String = DATABASE_NAME) : SQLiteOpenHelper(context, databaseName, null, 1) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE evidence (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,8 +58,9 @@ class LocalEvidenceStore(context: Context) : SQLiteOpenHelper(context, "atlas_lo
         return rows
     }
 
-    private companion object {
-        const val MAX_TITLE_LENGTH = 500
+    companion object {
+        const val DATABASE_NAME = "atlas_local.db"
+        private const val MAX_TITLE_LENGTH = 500
         const val MAX_URL_LENGTH = 2048
         const val DEFAULT_QUERY_LIMIT = 100
         const val MAX_QUERY_LIMIT = 1000
