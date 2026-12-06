@@ -5,6 +5,7 @@ import com.atlasosint.app.data.backup.LocalBackupService
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,6 +15,8 @@ import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -68,5 +71,41 @@ class LocalBackupServiceTest {
             backup.restoreFrom(ByteArrayInputStream(corrupt))
         }
         assertEquals("Keep this record", store.getLatest().single().title)
+    }
+
+    @Test
+    fun backupSnapshotAndDatabaseWritesShareTheStoreMonitor() {
+        val started = CountDownLatch(2)
+        val exportThread = Thread {
+            started.countDown()
+            backup.exportTo(ByteArrayOutputStream())
+        }
+        val writeThread = Thread {
+            started.countDown()
+            store.save("Concurrent record", "https://example.org/concurrent")
+        }
+
+        synchronized(store) {
+            exportThread.start()
+            writeThread.start()
+            assertTrue("Both operations should start", started.await(2, TimeUnit.SECONDS))
+            assertTrue("Backup snapshot must wait for the store monitor", awaitBlocked(exportThread))
+            assertTrue("Database writes must wait for the same store monitor", awaitBlocked(writeThread))
+        }
+
+        exportThread.join(2_000)
+        writeThread.join(2_000)
+        assertTrue("Backup export should finish", !exportThread.isAlive)
+        assertTrue("Database write should finish", !writeThread.isAlive)
+        assertEquals(1, store.getLatest().size)
+    }
+
+    private fun awaitBlocked(thread: Thread): Boolean {
+        repeat(200) {
+            if (thread.state == Thread.State.BLOCKED) return true
+            if (!thread.isAlive) return false
+            Thread.sleep(10)
+        }
+        return thread.state == Thread.State.BLOCKED
     }
 }
