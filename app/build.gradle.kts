@@ -27,6 +27,12 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    // Robolectric downloads its Android runtime at test execution time.
+    // Use Maven Central's canonical endpoint instead of repo1 to reduce transient CI fetch failures.
+    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")
