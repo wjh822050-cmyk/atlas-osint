@@ -33,8 +33,8 @@ See [UNIFIED-DATA-ARCHITECTURE.md](UNIFIED-DATA-ARCHITECTURE.md). Evidence, Enti
 ## 5. Network recovery
 
 - Android monitors whether the active network has validated internet access and exposes the state to the UI.
-- A bounded exponential-backoff policy retries transient I/O failures and never retries cancellation, TLS certificate errors, or programming errors.
-- No remote Android API client exists yet; therefore no remote request/replay workflow is claimed as active. The policy is ready for provider/API integration in the later collection/search phases.
+- A bounded exponential-backoff policy retries transient I/O failures and never retries cancellation, TLS certificate errors, or HTTP error responses.
+- Android now has a small HTTP client wired to the backend /health/ready check. It applies the configured connect/read timeouts and retry count. No evidence synchronization or public-source collection calls are wired yet.
 
 ## 6. Configuration
 

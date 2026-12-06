@@ -41,13 +41,13 @@ Build a capable personal intelligence workbench — not merely a bookmark manage
 
 The repository currently contains:
 - A native Android application foundation with versioned local SQLite storage for evidence, entities, and entity mentions.
-- Local evidence data operations, plus an Android screen for saving, listing, deleting, exporting, and restoring evidence data.
+- Local evidence data operations, plus an Android screen for saving, listing, editing, deleting, text search, source-type filtering, exporting, and restoring evidence data.
 - A versioned JSON backup format with SHA-256 corruption detection and transactional restore. Backup files and the local database are currently **not encrypted**.
-- Local rotating logs, crash recording, connectivity status, a bounded retry policy foundation, and non-secret runtime configuration.
+- Local rotating logs, crash recording, connectivity status, an HTTP client with bounded retry for backend health checks, and non-secret runtime configuration.
 - A FastAPI/PostgreSQL backend with Alembic migrations, structured request logs, readiness checks, and operator-run PostgreSQL backup/restore scripts.
 - GitHub Actions workflows for Android APK builds and backend tests.
 
-The following are **not yet implemented**: real global public-source search, source verification workflows, full entity-management UI, monitoring, report generation, remote Android API calls, and end-to-end sync. The network retry policy is not yet wired to live remote requests. A screen, schema, or planned adapter is not considered a completed feature.
+The following are **not yet implemented**: real global public-source search, source verification workflows, dedicated entity-management UI, monitoring, report generation, evidence synchronization, and end-to-end sync. The current Android HTTP client only checks backend readiness; it does not collect public sources or upload evidence. A screen, schema, or planned adapter is not considered a completed feature.
 
 ## Development
 

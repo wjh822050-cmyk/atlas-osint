@@ -14,7 +14,7 @@ Keep the Android app local-first. Saved evidence and notes remain available with
 - Local evidence create/update/delete/search data operations.
 - JSON backup and restore through Android's document picker. The format is versioned, bounded, checksummed, validated before restore, and restored in a single SQLite transaction.
 - Rotating local logs and uncaught-exception recording; no telemetry is transmitted.
-- Validated connectivity status and a bounded exponential retry policy for transient I/O errors. The retry policy is not connected to a live remote API call yet.
+- Validated connectivity status and a bounded exponential retry policy connected to the backend readiness health check. This does not yet provide evidence sync or public-source collection.
 - Centralized non-secret runtime configuration. API credentials are not stored in preferences or embedded in the APK.
 
 ## Optional personal backend
@@ -39,7 +39,7 @@ The backend still has a basic API-key authentication scaffold. It is not ready t
 ## Remaining gaps
 
 - Android local database and exported JSON backups are not encrypted; local encryption, key management, and encrypted backup are scheduled for Stage 8.
-- No Android-to-backend synchronization, multi-device conflict resolution, remote source API client, or live request retry flow exists yet.
+- No Android-to-backend evidence synchronization, multi-device conflict resolution, or public-source API client exists yet. The live HTTP client currently checks backend readiness only.
 - The backend uses a shared API-key scaffold rather than a complete user identity and per-record authorization system.
 - PostgreSQL backup scripts are operator-run and require a running Compose deployment; no unattended schedule, off-device retention, or hosted recovery service is configured.
 - No remote crash-reporting service is used; exception records remain local.

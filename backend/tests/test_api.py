@@ -353,3 +353,28 @@ def test_http_responses_include_request_correlation_id(client):
     assert response.status_code == 200
     assert response.headers.get("X-Request-ID")
     assert len(response.headers["X-Request-ID"]) == 36
+
+
+
+def test_request_logs_do_not_include_sensitive_payload_or_api_key(client, caplog):
+    caplog.set_level("INFO")
+    private_title = "private-evidence-title-not-for-logs"
+    private_url = "https://example.org/private-investigation-path"
+    secret_key = "temporary-test-api-key"
+
+    response = client.post(
+        "/v1/evidence",
+        headers={"X-API-Key": secret_key},
+        json={
+            "title": private_title,
+            "url": private_url,
+            "source_name": "Example Publisher",
+            "excerpt": "private excerpt text",
+        },
+    )
+
+    assert response.status_code == 201
+    assert secret_key not in caplog.text
+    assert private_title not in caplog.text
+    assert private_url not in caplog.text
+    assert "private excerpt text" not in caplog.text
