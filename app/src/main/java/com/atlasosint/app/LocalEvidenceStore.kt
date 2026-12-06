@@ -371,6 +371,7 @@ class LocalEvidenceStore(
         return rows
     }
 
+    @Synchronized
     internal fun createBackupSnapshot(): LocalBackupSnapshot {
         val db = readableDatabase
         val evidence = mutableListOf<BackupEvidenceRow>()
@@ -413,6 +414,7 @@ class LocalEvidenceStore(
     }
 
     /** Restore is a single SQLite transaction; validation happens before this method is called. */
+    @Synchronized
     internal fun restoreBackupSnapshot(snapshot: LocalBackupSnapshot) {
         val db = writableDatabase
         db.beginTransaction()
