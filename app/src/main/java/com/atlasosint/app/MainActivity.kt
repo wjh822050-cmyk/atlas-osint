@@ -1,5 +1,6 @@
 package com.atlasosint.app
 
+import android.database.sqlite.SQLiteException
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -37,10 +38,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -119,16 +125,28 @@ private fun OverviewScreen() {
 private fun EvidenceScreen() {
     val context = LocalContext.current
     val store = remember { LocalEvidenceStore(context.applicationContext) }
+    val scope = rememberCoroutineScope()
     val evidence = remember { mutableStateListOf<LocalEvidence>() }
     var title by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
+    var isSaving by remember { mutableStateOf(false) }
 
-    fun reload() {
+    suspend fun reload() {
+        val latest = withContext(Dispatchers.IO) { store.getLatest() }
         evidence.clear()
-        evidence.addAll(store.getLatest())
+        evidence.addAll(latest)
     }
-    LaunchedEffect(store) { reload() }
+
+    LaunchedEffect(store) {
+        try {
+            reload()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            message = "读取本地数据库失败，请稍后重试"
+        }
+    }
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -144,17 +162,36 @@ private fun EvidenceScreen() {
                 label = { Text("公开来源 URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         }
         item {
-            Button(onClick = {
-                if (title.isBlank() || !EvidenceUrlValidator.isValidHttpUrl(url)) {
-                    message = "请填写标题和有效的 http/https 来源链接"
-                } else {
-                    store.save(title, url)
-                    title = ""
-                    url = ""
-                    message = "已保存到本机"
-                    reload()
-                }
-            }, modifier = Modifier.fillMaxWidth()) { Text("离线保存证据") }
+            Button(
+                enabled = !isSaving,
+                onClick = {
+                    if (title.isBlank() || !EvidenceUrlValidator.isValidHttpUrl(url)) {
+                        message = "请填写标题和有效的 http/https 来源链接"
+                    } else {
+                        val submittedTitle = title
+                        val submittedUrl = url
+                        scope.launch {
+                            isSaving = true
+                            try {
+                                withContext(Dispatchers.IO) { store.save(submittedTitle, submittedUrl) }
+                                title = ""
+                                url = ""
+                                message = "已保存到本机"
+                                reload()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: IllegalArgumentException) {
+                                message = "资料标题或来源链接不符合保存要求"
+                            } catch (_: Exception) {
+                                message = "保存本地数据失败，请检查设备存储空间后重试"
+                            } finally {
+                                isSaving = false
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (isSaving) "正在保存…" else "离线保存证据") }
             if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
         }
         item { Text("已保存 ${evidence.size} 条（最多显示最近 100 条）", style = MaterialTheme.typography.titleMedium) }
