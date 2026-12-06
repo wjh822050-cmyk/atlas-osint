@@ -15,9 +15,13 @@ object AtlasLogger {
 
     fun initialize(context: Context) {
         synchronized(this) {
-            if (logFile == null) {
-                val directory = File(context.filesDir, "logs")
-                if (directory.exists() || directory.mkdirs()) logFile = File(directory, "atlas.log")
+            // Always bind to the current application context. This also keeps isolated
+            // Android test/application contexts from sharing a stale file handle.
+            val directory = File(context.applicationContext.filesDir, "logs")
+            logFile = if (directory.exists() || directory.mkdirs()) {
+                File(directory, "atlas.log")
+            } else {
+                null
             }
         }
         info("logger_initialized")

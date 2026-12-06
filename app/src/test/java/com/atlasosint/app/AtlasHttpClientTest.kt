@@ -109,5 +109,6 @@ class AtlasHttpClientTest {
         assertThrows(IllegalStateException::class.java) {
             runBlocking { unconfigured.get("/health/ready") }
         }
+        Unit
     }
 }
