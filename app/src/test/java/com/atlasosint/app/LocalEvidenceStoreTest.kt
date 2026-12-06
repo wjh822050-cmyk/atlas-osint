@@ -83,6 +83,15 @@ class LocalEvidenceStoreTest {
     }
 
     @Test
+    fun closeIsSafeToCallRepeatedlyAndStoreCanReopenDatabase() {
+        store.save("Before close", "https://example.com/before")
+        store.close()
+        store.close()
+
+        assertEquals("Before close", store.getLatest().single().title)
+    }
+
+    @Test
     fun rejectsOutOfRangeQueryLimits() {
         listOf(0, -1, 1001).forEach { limit ->
             try {
