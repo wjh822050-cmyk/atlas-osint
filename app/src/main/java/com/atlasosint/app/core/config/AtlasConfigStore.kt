@@ -54,8 +54,9 @@ class AtlasConfigStore(context: Context) {
             .getOrElse { throw IllegalArgumentException("API base URL is invalid") }
         val scheme = uri.scheme?.lowercase()
         val host = uri.host?.lowercase()
-        require((scheme == "https" || scheme == "http") && !host.isNullOrBlank()) {
-            "API base URL must be an absolute HTTP(S) URL"
+        val isLocalDevelopmentHost = host in setOf("localhost", "127.0.0.1", "10.0.2.2")
+        require((scheme == "https" || (scheme == "http" && isLocalDevelopmentHost)) && !host.isNullOrBlank()) {
+            "API base URL must use HTTPS except for local development hosts"
         }
         require(uri.rawUserInfo == null && uri.query == null && uri.fragment == null) {
             "API base URL must not contain credentials, query, or fragment"
