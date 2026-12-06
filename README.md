@@ -16,7 +16,7 @@ Build a capable personal intelligence workbench — not merely a bookmark manage
 4. **Entity and event dossiers** — organize public information about organizations, companies, public figures, places, and events; connect each assertion to evidence.
 5. **Monitoring and alerts** — follow selected topics, entities, and sources; detect new or changed public information without noisy duplicate alerts.
 6. **Analysis and reporting** — create timelines, concise assessments, and exportable reports with citations, collection dates, uncertainty, and limitations.
-7. **Personal security and portability** — encrypted local data, optional private sync only when justified, export/backup, and tested restore.
+7. **Portability** — local data export/backup and tested restore; optional private sync only when justified.
 
 ## Personal-scale design rules
 
@@ -45,7 +45,7 @@ The repository currently contains:
 - A FastAPI/PostgreSQL backend scaffold with basic API-key protection.
 - GitHub Actions workflows for Android APK builds and backend tests.
 
-The following are **not yet implemented**: real global search, source verification workflows, entity/event analysis UI, monitoring, report generation, encrypted local storage, and end-to-end sync. A screen, schema, or planned adapter is not considered a completed feature.
+The following are **not yet implemented**: real global search, source verification workflows, entity/event analysis UI, monitoring, report generation, export/backup/restore, and end-to-end sync. A screen, schema, or planned adapter is not considered a completed feature.
 
 ## Development
 

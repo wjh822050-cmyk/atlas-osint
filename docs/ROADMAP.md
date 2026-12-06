@@ -9,7 +9,6 @@ A feature is complete only when the user flow works, failure states are handled,
 ### P0 — Trustworthy personal foundation
 - [ ] Correct project documentation and keep status claims current.
 - [ ] Android evidence library: create, view, edit, delete, search, and useful filters.
-- [ ] Encrypt sensitive local evidence and notes using a maintained Android-compatible approach and Android Keystore-backed key protection.
 - [ ] Safe database migrations; never silently discard user data.
 - [ ] Export and backup, plus a tested restore path.
 - [ ] Clear offline state and robust handling of invalid/unavailable URLs.

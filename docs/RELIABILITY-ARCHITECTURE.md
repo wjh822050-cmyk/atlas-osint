@@ -10,8 +10,6 @@ Keep the Android app local-first. Saved evidence and notes should remain readabl
 
 ### Android client
 - Native Kotlin/Jetpack Compose.
-- Encrypted local database for saved evidence and notes.
-- Android Keystore-backed protection for encryption keys.
 - Explicit, tested schema migrations.
 - Export/backup and restore verification.
 - Network timeouts, bounded retries, and clear offline/error states.
@@ -53,4 +51,4 @@ These may be reconsidered only if actual usage, sync needs, or monitoring freque
 
 ## Current gaps
 
-The local SQLite store is currently unencrypted. The backend uses a simple API-key scaffold and is not ready for public internet deployment. Backups, restore drills, authentication suitable for remote personal use, and real sync are not implemented.
+The local SQLite store is a simple device-local database. The backend uses a basic API-key scaffold and is not ready for public internet deployment. Export/backup, restore verification, authentication suitable for remote personal use, and real sync are not implemented.
