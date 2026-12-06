@@ -36,6 +36,8 @@ jobs:
           yes | "$SDKMANAGER" --licenses
           set -o pipefail
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+      - name: Run Android unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
       - name: Upload APK
