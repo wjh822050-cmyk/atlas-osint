@@ -69,7 +69,10 @@ def list_evidence(limit: int = 50, offset: int = 0, db: Session = Depends(get_db
         raise HTTPException(status_code=422, detail="limit must be 1..100 and offset must be >= 0")
     total = db.scalar(select(func.count()).select_from(models.Evidence)) or 0
     rows = db.scalars(
-        select(models.Evidence).order_by(models.Evidence.collected_at.desc()).limit(limit).offset(offset)
+        select(models.Evidence)
+        .order_by(models.Evidence.collected_at.desc(), models.Evidence.id.desc())
+        .limit(limit)
+        .offset(offset)
     ).all()
     return EvidencePage(items=rows, limit=limit, offset=offset, total=total)
 
