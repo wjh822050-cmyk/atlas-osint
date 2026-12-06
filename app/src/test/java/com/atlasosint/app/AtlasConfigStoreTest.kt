@@ -6,6 +6,7 @@ import com.atlasosint.app.core.config.AtlasRuntimeConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -15,6 +16,15 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AtlasConfigStoreTest {
+    @Before
+    fun clearConfig() {
+        RuntimeEnvironment.getApplication()
+            .getSharedPreferences("atlas_runtime_config", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+    }
+
     @Test
     fun savesAndLoadsNonSecretRuntimeConfiguration() {
         val context = RuntimeEnvironment.getApplication()
@@ -38,6 +48,9 @@ class AtlasConfigStoreTest {
         }
         assertThrows(IllegalArgumentException::class.java) {
             store.save(AtlasRuntimeConfig(apiBaseUrl = "javascript:alert(1)"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            store.save(AtlasRuntimeConfig(apiBaseUrl = "http://api.example.org"))
         }
         assertNull(store.load().apiBaseUrl)
     }
