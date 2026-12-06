@@ -23,22 +23,45 @@ class LocalEvidenceStore(context: Context) : SQLiteOpenHelper(context, "atlas_lo
     }
 
     fun save(title: String, url: String): Long {
+        val normalizedTitle = title.trim()
+        val normalizedUrl = url.trim()
+        require(normalizedTitle.isNotEmpty()) { "Evidence title must not be blank" }
+        require(normalizedTitle.length <= MAX_TITLE_LENGTH) { "Evidence title is too long" }
+        require(normalizedUrl.length <= MAX_URL_LENGTH) { "Evidence URL is too long" }
+        require(EvidenceUrlValidator.isValidHttpUrl(normalizedUrl)) { "Evidence URL must be a valid HTTP(S) URL" }
+
         val values = ContentValues().apply {
-            put("title", title.trim())
-            put("url", url.trim())
+            put("title", normalizedTitle)
+            put("url", normalizedUrl)
             put("saved_at", System.currentTimeMillis())
         }
         return writableDatabase.insertOrThrow("evidence", null, values)
     }
 
-    fun getLatest(limit: Int = 100): List<LocalEvidence> {
+    fun getLatest(limit: Int = DEFAULT_QUERY_LIMIT): List<LocalEvidence> {
+        require(limit in 1..MAX_QUERY_LIMIT) { "Query limit must be between 1 and $MAX_QUERY_LIMIT" }
         val rows = mutableListOf<LocalEvidence>()
-        readableDatabase.query("evidence", arrayOf("id", "title", "url", "saved_at"),
-            null, null, null, null, "saved_at DESC", limit.toString()).use { cursor ->
+        readableDatabase.query(
+            "evidence",
+            arrayOf("id", "title", "url", "saved_at"),
+            null,
+            null,
+            null,
+            null,
+            "saved_at DESC, id DESC",
+            limit.toString()
+        ).use { cursor ->
             while (cursor.moveToNext()) {
                 rows += LocalEvidence(cursor.getLong(0), cursor.getString(1), cursor.getString(2), cursor.getLong(3))
             }
         }
         return rows
+    }
+
+    private companion object {
+        const val MAX_TITLE_LENGTH = 500
+        const val MAX_URL_LENGTH = 2048
+        const val DEFAULT_QUERY_LIMIT = 100
+        const val MAX_QUERY_LIMIT = 1000
     }
 }
