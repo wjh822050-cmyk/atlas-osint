@@ -578,33 +578,6 @@ private fun AtlasConfigScreen(
             )
         }
         item {
-            Button(
-                enabled = online && apiBaseUrl.isNotBlank() && !isCheckingBackend,
-                onClick = {
-                    if (isCheckingBackend) return@Button
-                    isCheckingBackend = true
-                    scope.launch {
-                        try {
-                            val response = httpClient.get("/health/ready")
-                            message = "后端健康检查成功：" + response.body.take(200)
-                            AtlasLogger.info("backend_health_check_succeeded")
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            AtlasLogger.warn("backend_health_check_failed")
-                            message = when (error) {
-                                is AtlasHttpStatusException -> "后端返回 HTTP " + error.statusCode
-                                else -> "后端暂时不可用；已按配置尝试有限重试。请检查地址、网络和服务器状态。"
-                            }
-                        } finally {
-                            isCheckingBackend = false
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(if (isCheckingBackend) "正在检查…" else "测试后端连接") }
-        }
-        item {
             OutlinedTextField(
                 value = apiBaseUrl,
                 onValueChange = { apiBaseUrl = it },
@@ -659,6 +632,41 @@ private fun AtlasConfigScreen(
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("保存配置") }
+        }
+        item {
+            Button(
+                enabled = online && apiBaseUrl.isNotBlank() && !isCheckingBackend,
+                onClick = {
+                    if (isCheckingBackend) return@Button
+                    isCheckingBackend = true
+                    scope.launch {
+                        try {
+                            configStore.save(
+                                AtlasRuntimeConfig(
+                                    apiBaseUrl = apiBaseUrl,
+                                    connectTimeoutMillis = connectTimeout.toInt(),
+                                    readTimeoutMillis = readTimeout.toInt(),
+                                    maxNetworkRetries = retries.toInt()
+                                )
+                            )
+                            val response = httpClient.get("/health/ready")
+                            message = "后端健康检查成功：" + response.body.take(200)
+                            AtlasLogger.info("backend_health_check_succeeded")
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            AtlasLogger.warn("backend_health_check_failed")
+                            message = when (error) {
+                                is AtlasHttpStatusException -> "后端返回 HTTP " + error.statusCode
+                                else -> error.message ?: "后端暂时不可用；请检查地址、网络和服务器状态。"
+                            }
+                        } finally {
+                            isCheckingBackend = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (isCheckingBackend) "正在检查…" else "保存并测试后端连接") }
         }
         if (message.isNotBlank()) item { Text(message, style = MaterialTheme.typography.bodySmall) }
     }
