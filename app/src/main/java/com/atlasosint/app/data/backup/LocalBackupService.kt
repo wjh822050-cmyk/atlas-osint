@@ -27,7 +27,11 @@ class LocalBackupService(private val store: LocalEvidenceStore) {
             .put("exported_at", Instant.now().toString())
             .put("payload", payload)
             .put("sha256", digest)
-        output.write((root.toString() + "\n").toByteArray(StandardCharsets.UTF_8))
+        val encoded = (root.toString() + "\n").toByteArray(StandardCharsets.UTF_8)
+        require(encoded.size <= MAX_BACKUP_BYTES) {
+            "Backup exceeds the maximum supported size"
+        }
+        output.write(encoded)
         output.flush()
     }
 

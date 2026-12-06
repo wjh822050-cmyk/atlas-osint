@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +30,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -165,13 +168,31 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
     var title by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedSourceType by remember { mutableStateOf<String?>(null) }
+    var editingEvidence by remember { mutableStateOf<LocalEvidence?>(null) }
+    var editTitle by remember { mutableStateOf("") }
+    var editUrl by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var isBackupBusy by remember { mutableStateOf(false) }
     var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
+    val sourceFilters = listOf(
+        null to "全部",
+        "web" to "网页",
+        "news" to "新闻",
+        "government" to "政府",
+        "company" to "企业",
+        "academic" to "学术",
+        "international_organization" to "国际组织",
+        "legal" to "法律",
+        "other" to "其他"
+    )
 
     suspend fun reload() {
-        val latest = withContext(Dispatchers.IO) { store.getLatest() }
+        val latest = withContext(Dispatchers.IO) {
+            store.searchEvidence(searchQuery, selectedSourceType)
+        }
         evidence.clear()
         evidence.addAll(latest)
     }
@@ -266,6 +287,83 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
         )
     }
 
+    if (editingEvidence != null) {
+        AlertDialog(
+            onDismissRequest = { if (!isSaving) editingEvidence = null },
+            title = { Text("编辑本地资料") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editTitle,
+                        onValueChange = { editTitle = it.take(500) },
+                        label = { Text("资料标题") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = editUrl,
+                        onValueChange = { editUrl = it.take(LocalEvidenceStore.MAX_URL_LENGTH) },
+                        label = { Text("公开来源 URL") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Text(
+                        "来源类型、发布时间、采集时间和已有摘要会原样保留。",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isSaving,
+                    onClick = {
+                        val original = editingEvidence ?: return@TextButton
+                        val validationError = EvidenceFormValidator.validate(editTitle, editUrl)
+                        if (validationError != null) {
+                            message = validationError
+                        } else {
+                            isSaving = true
+                            scope.launch {
+                                try {
+                                    val updated = withContext(Dispatchers.IO) {
+                                        store.updateEvidence(
+                                            id = original.id,
+                                            title = editTitle,
+                                            url = editUrl,
+                                            sourceName = original.sourceName,
+                                            sourceType = original.sourceType,
+                                            publishedAt = original.publishedAt,
+                                            collectedAt = original.collectedAt,
+                                            excerpt = original.excerpt,
+                                            contentHash = original.contentHash
+                                        )
+                                    }
+                                    editingEvidence = null
+                                    reload()
+                                    message = if (updated) "资料已更新。" else "该记录已不存在，请刷新列表。"
+                                    AtlasLogger.info("local_evidence_updated")
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    AtlasLogger.error("local_evidence_update_failed", error)
+                                    message = "更新失败；原有资料未被删除。请检查输入后重试。"
+                                } finally {
+                                    isSaving = false
+                                }
+                            }
+                        }
+                    }
+                ) { Text("保存修改") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isSaving,
+                    onClick = { editingEvidence = null }
+                ) { Text("取消") }
+            }
+        )
+    }
+
     LazyColumn(
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -273,6 +371,48 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
         item {
             Text("本地证据库", style = MaterialTheme.typography.headlineSmall)
             Text("保存到本机 SQLite；断网可查看，重启应用后仍保留。")
+        }
+        item {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it.take(200) },
+                label = { Text("搜索标题、链接、来源或摘要") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = !isLoading && !isSaving && !isBackupBusy,
+                    onClick = { scope.launch { refreshEvidence() } }
+                ) { Text("搜索") }
+                OutlinedButton(
+                    enabled = !isLoading && !isSaving && !isBackupBusy,
+                    onClick = {
+                        searchQuery = ""
+                        selectedSourceType = null
+                        scope.launch { refreshEvidence() }
+                    }
+                ) { Text("清除筛选") }
+            }
+        }
+        item {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                sourceFilters.forEach { (type, label) ->
+                    FilterChip(
+                        selected = selectedSourceType == type,
+                        onClick = {
+                            if (!isLoading && !isSaving && !isBackupBusy) {
+                                selectedSourceType = type
+                                scope.launch { refreshEvidence() }
+                            }
+                        },
+                        label = { Text(label) }
+                    )
+                }
+            }
         }
         item {
             OutlinedTextField(
@@ -355,7 +495,7 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
                 ) { Text("导出备份") }
                 OutlinedButton(
                     onClick = { openBackupLauncher.launch(arrayOf("application/json", "text/json")) },
-                    enabled = !isBackupBusy && !isSaving && !isLoading
+                    enabled = !isBackupBusy && !isSaving && !isLoading && editingEvidence == null
                 ) { Text("恢复备份") }
             }
             Text(
@@ -377,22 +517,32 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
                             .format(java.util.Date(item.createdAt)),
                         style = MaterialTheme.typography.labelSmall
                     )
-                    TextButton(
-                        enabled = !isSaving && !isLoading && !isBackupBusy,
-                        onClick = {
-                            scope.launch {
-                                try {
-                                    withContext(Dispatchers.IO) { store.deleteEvidence(item.id) }
-                                    reload()
-                                    message = "已删除该条本地记录。"
-                                    AtlasLogger.info("local_evidence_deleted")
-                                } catch (error: Exception) {
-                                    AtlasLogger.error("local_evidence_delete_failed", error)
-                                    message = "删除失败，请重试。"
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            enabled = !isSaving && !isLoading && !isBackupBusy,
+                            onClick = {
+                                editTitle = item.title
+                                editUrl = item.url
+                                editingEvidence = item
+                            }
+                        ) { Text("编辑") }
+                        TextButton(
+                            enabled = !isSaving && !isLoading && !isBackupBusy,
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) { store.deleteEvidence(item.id) }
+                                        reload()
+                                        message = "已删除该条本地记录。"
+                                        AtlasLogger.info("local_evidence_deleted")
+                                    } catch (error: Exception) {
+                                        AtlasLogger.error("local_evidence_delete_failed", error)
+                                        message = "删除失败，请重试。"
+                                    }
                                 }
                             }
-                        }
-                    ) { Text("删除") }
+                        ) { Text("删除") }
+                    }
                 }
             }
         }

@@ -238,6 +238,19 @@ class LocalEvidenceStoreTest {
         assertTrue(store.searchEvidence("annual").isEmpty())
     }
 
+
+    @Test
+    fun filtersEvidenceBySourceTypeAndSearchesWithinFilteredRecords() {
+        val newsId = store.save("Global news update", "https://example.org/news", sourceType = "news")
+        store.save("Government filing", "https://example.org/gov", sourceType = "government")
+
+        assertEquals(
+            listOf(newsId),
+            store.searchEvidence("global", sourceType = "news").map { it.id }
+        )
+        assertTrue(store.searchEvidence("global", sourceType = "government").isEmpty())
+    }
+
     @Test
     fun rejectsInvalidEvidenceBeforeWritingToDatabase() {
         val invalidInputs = listOf(
