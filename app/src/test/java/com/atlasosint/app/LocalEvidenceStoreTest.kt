@@ -86,6 +86,58 @@ class LocalEvidenceStoreTest {
     }
 
     @Test
+    fun savesEntitiesAndLinksMentionsWithCascadeDelete() {
+        val evidenceId = store.save("Public report", "https://example.org/report")
+        val entityId = store.saveEntity(
+            name = "  Example Organization ",
+            entityType = " ORGANIZATION ",
+            canonicalKey = "org:example",
+            description = "  Publicly documented organization "
+        )
+        val mentionId = store.linkEntityMention(
+            evidenceId = evidenceId,
+            entityId = entityId,
+            context = "  Named in the report "
+        )
+
+        assertTrue(UUID.fromString(entityId).version() == 4)
+        assertTrue(UUID.fromString(mentionId).version() == 4)
+        assertEquals("Example Organization", store.getEntities().single().name)
+        assertEquals("organization", store.getEntities().single().entityType)
+        assertEquals("org:example", store.getEntities().single().canonicalKey)
+        assertEquals("Publicly documented organization", store.getEntities().single().description)
+
+        val mention = store.getMentionsForEvidence(evidenceId).single()
+        assertEquals(mentionId, mention.id)
+        assertEquals(evidenceId, mention.evidenceId)
+        assertEquals(entityId, mention.entityId)
+        assertEquals("Named in the report", mention.context)
+
+        assertTrue(store.deleteEvidence(evidenceId))
+        assertTrue(store.getMentionsForEvidence(evidenceId).isEmpty())
+        assertFalse(store.deleteEvidence(evidenceId))
+        assertEquals(1, store.getEntities().size)
+    }
+
+    @Test
+    fun rejectsInvalidEntityAndMentionData() {
+        val blankName = runCatching {
+            store.saveEntity("  ", "organization", "org:blank")
+        }.exceptionOrNull()
+        val unknownType = runCatching {
+            store.saveEntity("Example", "unknown", "example:unknown")
+        }.exceptionOrNull()
+        val invalidMentionId = runCatching {
+            store.getMentionsForEvidence("not-a-uuid")
+        }.exceptionOrNull()
+
+        assertTrue(blankName is IllegalArgumentException)
+        assertTrue(unknownType is IllegalArgumentException)
+        assertTrue(invalidMentionId is IllegalArgumentException)
+        assertTrue(store.getEntities().isEmpty())
+    }
+
+    @Test
     fun migratesPopulatedVersionOneDatabaseWithoutLosingExistingEvidence() {
         store.close()
         context.deleteDatabase(databaseName)
@@ -122,9 +174,16 @@ class LocalEvidenceStoreTest {
         assertTrue(UUID.fromString(migrated.id).version() == 4)
 
         val stableId = migrated.id
+        val entityId = store.saveEntity("Legacy entity", "organization", "org:legacy")
+        val mentionId = store.linkEntityMention(stableId, entityId, "Legacy relationship")
+        assertTrue(UUID.fromString(mentionId).version() == 4)
+        assertEquals(1, store.getMentionsForEvidence(stableId).size)
+
         store.close()
         store = LocalEvidenceStore(context, databaseName)
         assertEquals(stableId, store.getLatest().single().id)
+        assertEquals(entityId, store.getEntities().single().id)
+        assertEquals(1, store.getMentionsForEvidence(stableId).size)
     }
 
     @Test
