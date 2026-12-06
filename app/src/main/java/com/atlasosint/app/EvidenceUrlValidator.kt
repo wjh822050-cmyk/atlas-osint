@@ -12,7 +12,9 @@ object EvidenceUrlValidator {
             val scheme = uri.scheme?.lowercase()
             (scheme == "http" || scheme == "https") &&
                 !uri.host.isNullOrBlank() &&
-                uri.rawAuthority != null
+                uri.rawAuthority != null &&
+                uri.port in -1..65535 &&
+                !uri.rawAuthority.endsWith(":")
         } catch (_: URISyntaxException) {
             false
         } catch (_: IllegalArgumentException) {
