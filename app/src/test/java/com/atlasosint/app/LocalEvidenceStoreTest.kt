@@ -4,6 +4,8 @@ import android.content.Context
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -23,7 +25,7 @@ class LocalEvidenceStoreTest {
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        databaseName = "atlas-test-${UUID.randomUUID()}.db"
+        databaseName = "atlas-test-" + UUID.randomUUID() + ".db"
         store = LocalEvidenceStore(context, databaseName)
     }
 
@@ -33,16 +35,14 @@ class LocalEvidenceStoreTest {
         context.deleteDatabase(databaseName)
     }
 
-
     @Test
     fun applicationReusesEvidenceStoreForTheWholeProcess() {
         val app = context.applicationContext as AtlasApplication
-
         assertTrue(app.evidenceStore === app.evidenceStore)
     }
 
     @Test
-    fun savesTrimmedEvidenceAndPersistsAcrossStoreReopen() {
+    fun savesCanonicalEvidenceAndPersistsAcrossStoreReopen() {
         val id = store.save("  Report title  ", "  https://example.com/report  ")
         store.close()
 
@@ -50,9 +50,81 @@ class LocalEvidenceStoreTest {
         val saved = store.getLatest().single()
 
         assertEquals(id, saved.id)
+        assertTrue(UUID.fromString(saved.id).version() == 4)
         assertEquals("Report title", saved.title)
         assertEquals("https://example.com/report", saved.url)
-        assertTrue(saved.savedAt > 0L)
+        assertEquals("web", saved.sourceType)
+        assertNull(saved.sourceName)
+        assertNull(saved.publishedAt)
+        assertNull(saved.collectedAt)
+        assertNotNull(saved.createdAt)
+        assertTrue(saved.createdAt > 0L)
+    }
+
+    @Test
+    fun storesOptionalProvenanceFieldsWithCanonicalValidation() {
+        val hash = "A".repeat(64)
+        val id = store.save(
+            title = "Public record",
+            url = "https://example.org/source",
+            sourceName = "  Example Publisher ",
+            sourceType = "news",
+            publishedAt = "2026-12-06T12:30:00Z",
+            collectedAt = "2026-12-06T12:40:00Z",
+            excerpt = "  Relevant excerpt  ",
+            contentHash = hash
+        )
+
+        val saved = store.getLatest().single()
+        assertEquals(id, saved.id)
+        assertEquals("Example Publisher", saved.sourceName)
+        assertEquals("news", saved.sourceType)
+        assertEquals("2026-12-06T12:30:00Z", saved.publishedAt)
+        assertEquals("2026-12-06T12:40:00Z", saved.collectedAt)
+        assertEquals("Relevant excerpt", saved.excerpt)
+        assertEquals("a".repeat(64), saved.contentHash)
+    }
+
+    @Test
+    fun migratesPopulatedVersionOneDatabaseWithoutLosingExistingEvidence() {
+        store.close()
+        context.deleteDatabase(databaseName)
+
+        val legacySavedAt = 1_786_000_000_123L
+        val legacyDb = context.openOrCreateDatabase(databaseName, Context.MODE_PRIVATE, null)
+        legacyDb.execSQL(
+            """CREATE TABLE evidence (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                url TEXT NOT NULL,
+                saved_at INTEGER NOT NULL
+            )""".trimIndent()
+        )
+        legacyDb.execSQL(
+            "INSERT INTO evidence (title, url, saved_at) VALUES (?, ?, ?)",
+            arrayOf<Any>("Legacy report", "https://example.com/legacy", legacySavedAt)
+        )
+        legacyDb.version = 1
+        legacyDb.close()
+
+        store = LocalEvidenceStore(context, databaseName)
+        val migrated = store.getLatest().single()
+
+        assertEquals("Legacy report", migrated.title)
+        assertEquals("https://example.com/legacy", migrated.url)
+        assertEquals(legacySavedAt, migrated.createdAt)
+        assertEquals("web", migrated.sourceType)
+        assertNull(migrated.sourceName)
+        assertNull(migrated.publishedAt)
+        assertNull(migrated.collectedAt)
+        assertNull(migrated.excerpt)
+        assertNull(migrated.contentHash)
+        assertTrue(UUID.fromString(migrated.id).version() == 4)
+
+        val stableId = migrated.id
+        store.close()
+        store = LocalEvidenceStore(context, databaseName)
+        assertEquals(stableId, store.getLatest().single().id)
     }
 
     @Test
@@ -87,6 +159,24 @@ class LocalEvidenceStoreTest {
                 // Expected validation failure.
             }
         }
+        assertTrue(store.getLatest().isEmpty())
+    }
+
+    @Test
+    fun rejectsInvalidCanonicalMetadata() {
+        val invalidSourceType = runCatching {
+            store.save("Title", "https://example.com", sourceType = "unknown")
+        }.exceptionOrNull()
+        val invalidTimestamp = runCatching {
+            store.save("Title", "https://example.com", publishedAt = "2026-12-06T12:00:00+01:00")
+        }.exceptionOrNull()
+        val invalidHash = runCatching {
+            store.save("Title", "https://example.com", contentHash = "not-a-hash")
+        }.exceptionOrNull()
+
+        assertTrue(invalidSourceType is IllegalArgumentException)
+        assertTrue(invalidTimestamp is IllegalArgumentException)
+        assertTrue(invalidHash is IllegalArgumentException)
         assertTrue(store.getLatest().isEmpty())
     }
 
