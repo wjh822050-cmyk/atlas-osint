@@ -22,6 +22,7 @@ class LocalEvidenceStore(context: Context, databaseName: String = DATABASE_NAME)
         // Use explicit migrations in future versions; never silently discard user records.
     }
 
+    @Synchronized
     fun save(title: String, url: String): Long {
         val normalizedTitle = title.trim()
         val normalizedUrl = url.trim()
@@ -38,6 +39,7 @@ class LocalEvidenceStore(context: Context, databaseName: String = DATABASE_NAME)
         return writableDatabase.insertOrThrow("evidence", null, values)
     }
 
+    @Synchronized
     fun getLatest(limit: Int = DEFAULT_QUERY_LIMIT): List<LocalEvidence> {
         require(limit in 1..MAX_QUERY_LIMIT) { "Query limit must be between 1 and $MAX_QUERY_LIMIT" }
         val rows = mutableListOf<LocalEvidence>()
@@ -56,6 +58,12 @@ class LocalEvidenceStore(context: Context, databaseName: String = DATABASE_NAME)
             }
         }
         return rows
+    }
+
+    /** Serialize shutdown with reads and writes so Activity teardown cannot close an active operation. */
+    @Synchronized
+    override fun close() {
+        super.close()
     }
 
     companion object {
