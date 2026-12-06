@@ -1,11 +1,15 @@
 import uuid
 from datetime import datetime, timezone
+
 from sqlalchemy import DateTime, ForeignKey, Index, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from .database import Base
+
 
 def utcnow():
     return datetime.now(timezone.utc)
+
 
 class Evidence(Base):
     __tablename__ = "evidence"
@@ -17,15 +21,19 @@ class Evidence(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     url: Mapped[str] = mapped_column(String(2048), nullable=False)
-    source_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    source_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     source_type: Mapped[str] = mapped_column(String(40), nullable=False, default="web")
-    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     excerpt: Mapped[str | None] = mapped_column(Text)
     content_hash: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
-    mentions: Mapped[list["EntityMention"]] = relationship(back_populates="evidence", cascade="all, delete-orphan")
+    mentions: Mapped[list["EntityMention"]] = relationship(
+        back_populates="evidence",
+        cascade="all, delete-orphan",
+    )
+
 
 class Entity(Base):
     __tablename__ = "entities"
@@ -37,7 +45,11 @@ class Entity(Base):
     canonical_key: Mapped[str] = mapped_column(String(400), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-    mentions: Mapped[list["EntityMention"]] = relationship(back_populates="entity", cascade="all, delete-orphan")
+    mentions: Mapped[list["EntityMention"]] = relationship(
+        back_populates="entity",
+        cascade="all, delete-orphan",
+    )
+
 
 class EntityMention(Base):
     __tablename__ = "entity_mentions"

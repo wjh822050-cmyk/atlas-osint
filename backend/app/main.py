@@ -79,13 +79,19 @@ def list_evidence(limit: int = 50, offset: int = 0, db: Session = Depends(get_db
 
 @app.post("/v1/evidence", response_model=EvidenceRead, status_code=201, dependencies=[Depends(require_api_key)])
 def create_evidence(payload: EvidenceCreate, db: Session = Depends(get_db)):
-    row = models.Evidence(**payload.model_dump(mode="json"))
+    data = payload.model_dump()
+    if data["id"] is None:
+        data.pop("id")
+    row = models.Evidence(**data)
     return _commit_and_refresh(db, row)
 
 
 @app.post("/v1/entities", response_model=EntityRead, status_code=201, dependencies=[Depends(require_api_key)])
 def create_entity(payload: EntityCreate, db: Session = Depends(get_db)):
-    row = models.Entity(**payload.model_dump())
+    data = payload.model_dump()
+    if data["id"] is None:
+        data.pop("id")
+    row = models.Entity(**data)
     return _commit_and_refresh(db, row)
 
 

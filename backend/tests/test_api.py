@@ -65,10 +65,27 @@ def test_entity_create_and_list(client):
     )
     assert created.status_code == 201
     assert created.json()["canonical_key"] == "example-organization"
+    assert UUID(created.json()["id"])
 
     listed = client.get("/v1/entities", headers={"X-API-Key": "test-api-key"})
     assert listed.status_code == 200
     assert len(listed.json()) == 1
+
+
+def test_entity_create_accepts_client_generated_uuid(client):
+    entity_id = UUID("3f4bd6d1-1b8c-4c5d-9e7b-8b2fd99e6e10")
+    response = client.post(
+        "/v1/entities",
+        headers={"X-API-Key": "test-api-key"},
+        json={
+            "id": str(entity_id),
+            "name": "Example Company",
+            "entity_type": "company",
+            "canonical_key": "company:example",
+        },
+    )
+    assert response.status_code == 201
+    assert response.json()["id"] == str(entity_id)
 
 
 def test_entity_create_trims_text_and_normalizes_blank_description(client):
@@ -108,6 +125,19 @@ def test_entity_rejects_whitespace_only_required_fields(client, field):
     assert response.status_code == 422
 
 
+def test_entity_rejects_unknown_type(client):
+    response = client.post(
+        "/v1/entities",
+        headers={"X-API-Key": "test-api-key"},
+        json={
+            "name": "Example",
+            "entity_type": "unknown-type",
+            "canonical_key": "example:unknown",
+        },
+    )
+    assert response.status_code == 422
+
+
 def test_entity_description_length_is_bounded(client):
     response = client.post(
         "/v1/entities",
@@ -143,23 +173,77 @@ def test_evidence_create_trims_text_and_normalizes_blank_excerpt(client):
     assert response.json()["excerpt"] is None
 
 
-@pytest.mark.parametrize("field", ["title", "source_name", "source_type"])
-def test_evidence_rejects_whitespace_only_required_fields(client, field):
-    payload = {
-        "title": "Public report",
-        "url": "https://example.org/report",
-        "source_name": "Example Source",
-        "source_type": "web",
-    }
-    payload[field] = "   "
-
+def test_evidence_accepts_client_uuid_and_manual_link_without_collection_metadata(client):
+    evidence_id = UUID("8b6d02f1-0f38-41b8-974d-34d2740a8f4a")
     response = client.post(
         "/v1/evidence",
         headers={"X-API-Key": "test-api-key"},
-        json=payload,
+        json={
+            "id": str(evidence_id),
+            "title": "  Manually saved link ",
+            "url": " https://example.org/manual ",
+            "source_type": " WEB ",
+            "source_name": "   ",
+            "published_at": None,
+            "collected_at": None,
+        },
     )
 
-    assert response.status_code == 422
+    assert response.status_code == 201
+    payload = response.json()
+    assert payload["id"] == str(evidence_id)
+    assert payload["title"] == "Manually saved link"
+    assert payload["url"] == "https://example.org/manual"
+    assert payload["source_name"] is None
+    assert payload["source_type"] == "web"
+    assert payload["published_at"] is None
+    assert payload["collected_at"] is None
+    assert payload["created_at"].endswith("Z") or payload["created_at"].endswith("+00:00")
+
+
+def test_evidence_utc_timestamp_and_content_hash_normalization(client):
+    response = client.post(
+        "/v1/evidence",
+        headers={"X-API-Key": "test-api-key"},
+        json={
+            "title": "Verified source",
+            "url": "https://example.org/source",
+            "source_name": "Example",
+            "published_at": "2026-12-06T12:30:00Z",
+            "collected_at": "2026-12-06T12:40:00+00:00",
+            "content_hash": "A" * 64,
+        },
+    )
+
+    assert response.status_code == 201
+    payload = response.json()
+    assert payload["published_at"].endswith("Z") or payload["published_at"].endswith("+00:00")
+    assert payload["collected_at"].endswith("Z") or payload["collected_at"].endswith("+00:00")
+    assert payload["content_hash"] == "a" * 64
+
+
+def test_evidence_rejects_non_utc_timestamp_and_unknown_source_type(client):
+    headers = {"X-API-Key": "test-api-key"}
+    non_utc = client.post(
+        "/v1/evidence",
+        headers=headers,
+        json={
+            "title": "Report",
+            "url": "https://example.org/report",
+            "published_at": "2026-12-06T13:30:00+01:00",
+        },
+    )
+    unknown_source = client.post(
+        "/v1/evidence",
+        headers=headers,
+        json={
+            "title": "Report",
+            "url": "https://example.org/report",
+            "source_type": "unknown",
+        },
+    )
+    assert non_utc.status_code == 422
+    assert unknown_source.status_code == 422
 
 
 def test_evidence_url_length_is_bounded(client):
@@ -170,8 +254,8 @@ def test_evidence_url_length_is_bounded(client):
         headers={"X-API-Key": "test-api-key"},
         json={
             "title": "Public report",
-            "url": long_url,
             "source_name": "Example Source",
+            "url": long_url,
         },
     )
 
