@@ -135,6 +135,7 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
     var url by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(false) }
 
     suspend fun reload() {
         val latest = withContext(Dispatchers.IO) { store.getLatest() }
@@ -142,15 +143,21 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
         evidence.addAll(latest)
     }
 
-    LaunchedEffect(store) {
+    suspend fun refreshEvidence() {
+        isLoading = true
         try {
             reload()
+            message = ""
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            message = "读取本地数据库失败，请稍后重试"
+            message = "读取本地数据库失败。请点击“重新加载”重试；已保存的数据不会因此删除。"
+        } finally {
+            isLoading = false
         }
     }
+
+    LaunchedEffect(store) { refreshEvidence() }
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -158,19 +165,22 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
             Text("保存到本机 SQLite；断网可查看，重启应用后仍保留。")
         }
         item {
-            OutlinedTextField(value = title, onValueChange = { title = it },
-                label = { Text("资料标题") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(value = title, onValueChange = { title = it.take(500) },
+                label = { Text("资料标题") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                supportingText = { Text("${title.length}/500") })
         }
         item {
-            OutlinedTextField(value = url, onValueChange = { url = it },
-                label = { Text("公开来源 URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(value = url, onValueChange = { url = it.take(LocalEvidenceStore.MAX_URL_LENGTH) },
+                label = { Text("公开来源 URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                supportingText = { Text("${url.length}/${LocalEvidenceStore.MAX_URL_LENGTH}") })
         }
         item {
             Button(
                 enabled = !isSaving,
                 onClick = {
-                    if (title.isBlank() || !EvidenceUrlValidator.isValidHttpUrl(url)) {
-                        message = "请填写标题和有效的 http/https 来源链接"
+                    val validationError = EvidenceFormValidator.validate(title, url)
+                    if (validationError != null) {
+                        message = validationError
                     } else {
                         val submittedTitle = title
                         val submittedUrl = url
@@ -203,6 +213,13 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (isSaving) "正在保存…" else "离线保存证据") }
             if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
+        }
+        item {
+            androidx.compose.material3.OutlinedButton(
+                onClick = { scope.launch { refreshEvidence() } },
+                enabled = !isLoading && !isSaving,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (isLoading) "正在加载…" else "重新加载列表") }
         }
         item { Text("已保存 ${evidence.size} 条（最多显示最近 100 条）", style = MaterialTheme.typography.titleMedium) }
         if (evidence.isEmpty()) item { Text("暂无本地记录。可以先保存一条公开资料来源。") }
