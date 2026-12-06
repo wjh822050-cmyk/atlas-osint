@@ -176,16 +176,17 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
         }
         item {
             Button(
-                enabled = !isSaving,
+                enabled = !isSaving && !isLoading,
                 onClick = {
+                    if (isSaving || isLoading) return@Button
                     val validationError = EvidenceFormValidator.validate(title, url)
                     if (validationError != null) {
                         message = validationError
                     } else {
                         val submittedTitle = title
                         val submittedUrl = url
+                        isSaving = true
                         scope.launch {
-                            isSaving = true
                             try {
                                 withContext(Dispatchers.IO) { store.save(submittedTitle, submittedUrl) }
                                 title = ""
@@ -216,7 +217,12 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
         }
         item {
             androidx.compose.material3.OutlinedButton(
-                onClick = { scope.launch { refreshEvidence() } },
+                onClick = {
+                    if (!isLoading && !isSaving) {
+                        isLoading = true
+                        scope.launch { refreshEvidence() }
+                    }
+                },
                 enabled = !isLoading && !isSaving,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (isLoading) "正在加载…" else "重新加载列表") }
