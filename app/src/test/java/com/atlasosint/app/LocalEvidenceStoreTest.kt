@@ -252,6 +252,55 @@ class LocalEvidenceStoreTest {
     }
 
     @Test
+    fun updateReturnsFalseForUnknownEvidenceAndLeavesExistingRecordUnchanged() {
+        val existingId = store.save(
+            title = "Original record",
+            url = "https://example.org/original",
+            sourceName = "Original source",
+            sourceType = "news"
+        )
+        val before = store.getLatest().single()
+
+        assertFalse(
+            store.updateEvidence(
+                id = UUID.randomUUID().toString(),
+                title = "Should not be saved",
+                url = "https://example.org/missing"
+            )
+        )
+        assertEquals(before, store.getLatest().single())
+        assertEquals(existingId, store.getLatest().single().id)
+    }
+
+    @Test
+    fun searchesEvidenceAcrossUrlSourceNameAndExcerptAndEscapesLikeWildcards() {
+        val urlId = store.save(
+            title = "Unrelated title",
+            url = "https://example.org/special-report",
+            sourceType = "web"
+        )
+        val sourceId = store.save(
+            title = "Another record",
+            url = "https://example.org/source",
+            sourceName = "Example Research Desk",
+            sourceType = "news"
+        )
+        val excerptId = store.save(
+            title = "Third record",
+            url = "https://example.org/excerpt",
+            excerpt = "Evidence contains alpha_beta and 50% coverage",
+            sourceType = "academic"
+        )
+
+        assertEquals(listOf(urlId), store.searchEvidence("special-report").map { it.id })
+        assertEquals(listOf(sourceId), store.searchEvidence("Research Desk").map { it.id })
+        assertEquals(listOf(excerptId), store.searchEvidence("alpha_beta").map { it.id })
+        assertEquals(listOf(excerptId), store.searchEvidence("50%").map { it.id })
+        assertTrue(store.searchEvidence("alphaXbeta").isEmpty())
+        assertTrue(store.searchEvidence("50x").isEmpty())
+    }
+
+    @Test
     fun rejectsInvalidEvidenceBeforeWritingToDatabase() {
         val invalidInputs = listOf(
             "" to "https://example.com",
