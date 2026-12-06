@@ -1,10 +1,14 @@
 package com.atlasosint.app
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +21,9 @@ import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -25,13 +31,16 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -40,7 +49,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.atlasosint.app.core.config.AtlasConfigStore
+import com.atlasosint.app.core.config.AtlasRuntimeConfig
+import com.atlasosint.app.core.logging.AtlasLogger
+import com.atlasosint.app.core.network.ConnectivityMonitor
+import com.atlasosint.app.data.backup.LocalBackupService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -49,8 +64,14 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val evidenceStore = (application as AtlasApplication).evidenceStore
-        setContent { AtlasApp(evidenceStore) }
+        val application = application as AtlasApplication
+        setContent {
+            AtlasApp(
+                application.evidenceStore,
+                application.configStore,
+                application.connectivityMonitor
+            )
+        }
     }
 }
 
@@ -58,13 +79,18 @@ private data class AtlasTab(val label: String, val icon: androidx.compose.ui.gra
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AtlasApp(evidenceStore: LocalEvidenceStore) {
+private fun AtlasApp(
+    evidenceStore: LocalEvidenceStore,
+    configStore: AtlasConfigStore,
+    connectivityMonitor: ConnectivityMonitor
+) {
     val tabs = listOf(
         AtlasTab("总览", Icons.Default.Shield),
         AtlasTab("检索", Icons.Default.Search),
         AtlasTab("证据", Icons.AutoMirrored.Filled.Article),
         AtlasTab("监测", Icons.Default.NotificationsActive),
-        AtlasTab("记录", Icons.Default.History)
+        AtlasTab("记录", Icons.Default.History),
+        AtlasTab("设置", Icons.Default.Settings)
     )
     var selected by remember { mutableIntStateOf(0) }
     MaterialTheme {
@@ -73,20 +99,24 @@ private fun AtlasApp(evidenceStore: LocalEvidenceStore) {
             bottomBar = {
                 NavigationBar {
                     tabs.forEachIndexed { index, tab ->
-                        NavigationBarItem(selected = selected == index, onClick = { selected = index },
+                        NavigationBarItem(
+                            selected = selected == index,
+                            onClick = { selected = index },
                             icon = { androidx.compose.material3.Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) })
+                            label = { Text(tab.label) }
+                        )
                     }
                 }
             }
         ) { padding ->
             Surface(Modifier.fillMaxSize().padding(padding)) {
                 when (selected) {
-                    0 -> OverviewScreen()
-                    1 -> PlaceholderScreen("全球公开资料检索", "下一阶段接入合法公开数据源，并显示来源、采集时间与链接。")
+                    0 -> OverviewScreen(connectivityMonitor)
+                    1 -> PlaceholderScreen("全球公开资料检索", "公开数据源接入后启用；目前不会显示虚构的检索结果。")
                     2 -> EvidenceScreen(evidenceStore)
-                    3 -> PlaceholderScreen("监测中心", "主题监测和预警服务接入后启用。")
-                    else -> PlaceholderScreen("分析记录", "集中管理分析草稿、报告版本与审计记录。")
+                    3 -> PlaceholderScreen("监测中心", "监测任务与提醒服务接入后启用。")
+                    4 -> PlaceholderScreen("分析记录", "调查项目、笔记和报告工作流将在后续阶段实现。")
+                    else -> AtlasConfigScreen(configStore, connectivityMonitor)
                 }
             }
         }
@@ -94,8 +124,12 @@ private fun AtlasApp(evidenceStore: LocalEvidenceStore) {
 }
 
 @Composable
-private fun OverviewScreen() {
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun OverviewScreen(connectivityMonitor: ConnectivityMonitor) {
+    val online by connectivityMonitor.online.collectAsState()
+    LazyColumn(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         item {
             Text("全球公开资料整合平台", style = MaterialTheme.typography.headlineSmall)
             Text("个人工作区 · 原生 Android 客户端")
@@ -105,30 +139,34 @@ private fun OverviewScreen() {
                 Column(Modifier.padding(16.dp)) {
                     Text("系统状态", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
-                    Text("客户端工程已建立")
-                    Text("本地证据保存：已启用")
-                    Text("云端数据服务：尚未接入")
-                    Text("真实检索：尚未启用")
+                    Text("本地证据数据库：已启用")
+                    Text("网络状态：" + if (online) "已连接互联网" else "离线或网络不可用")
+                    Text("远端数据同步：尚未接入")
+                    Text("公开资料检索：尚未接入")
                 }
             }
         }
-        item { FeatureCard("公开资料检索", "统一搜索新闻、学术、企业与政府开放数据") }
-        item { FeatureCard("证据与来源核验", "保留原始链接、时间戳、来源说明和内容指纹") }
-        item { FeatureCard("实体与事件分析", "逐步构建实体消歧、关系网络和事件时间线") }
-        item { FeatureCard("监测与分析报告", "支持主题监测、变化提醒和可追溯报告") }
-        item { Text("说明：尚未接入的数据源不会显示为真实检索结果。", style = MaterialTheme.typography.bodySmall) }
+        item { FeatureCard("公开资料检索", "后续接入新闻、学术、企业与政府开放数据") }
+        item { FeatureCard("证据与来源核验", "保存原始链接、来源信息、时间戳和内容指纹") }
+        item { FeatureCard("实体与事件分析", "建立证据、实体及提及关系的本地数据基础") }
+        item { FeatureCard("监测与分析报告", "后续支持变化提醒和可追溯报告") }
+        item { Text("说明：当前网络监测只报告连接状态；实际远端检索与同步尚未启用。", style = MaterialTheme.typography.bodySmall) }
     }
 }
 
 @Composable
 private fun EvidenceScreen(store: LocalEvidenceStore) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val backupService = remember(store) { LocalBackupService(store) }
     val evidence = remember { mutableStateListOf<LocalEvidence>() }
     var title by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
+    var isBackupBusy by remember { mutableStateOf(false) }
+    var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
 
     suspend fun reload() {
         val latest = withContext(Dispatchers.IO) { store.getLatest() }
@@ -143,35 +181,122 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
             message = ""
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            AtlasLogger.error("local_evidence_reload_failed", error)
             message = "读取本地数据库失败。请点击“重新加载”重试；已保存的数据不会因此删除。"
         } finally {
             isLoading = false
         }
     }
 
+    val createBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            isBackupBusy = true
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val output = context.contentResolver.openOutputStream(uri, "wt")
+                            ?: throw IllegalStateException("Could not open backup destination")
+                        output.use { backupService.exportTo(it) }
+                    }
+                    message = "备份文件已导出。当前备份未加密，请妥善保管。"
+                    AtlasLogger.info("local_backup_exported")
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    AtlasLogger.error("local_backup_export_failed", error)
+                    message = "备份导出失败，请检查存储位置后重试。"
+                } finally {
+                    isBackupBusy = false
+                }
+            }
+        }
+    }
+
+    val openBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        pendingRestoreUri = uri
+    }
+
     LaunchedEffect(store) { refreshEvidence() }
 
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    if (pendingRestoreUri != null) {
+        AlertDialog(
+            onDismissRequest = { pendingRestoreUri = null },
+            title = { Text("确认恢复备份？") },
+            text = {
+                Text("恢复会替换本机当前的证据、实体和关联记录。请先导出当前备份。文件校验通过后才会在单个数据库事务中替换数据。")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val uri = pendingRestoreUri
+                    pendingRestoreUri = null
+                    if (uri != null) {
+                        isBackupBusy = true
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    val input = context.contentResolver.openInputStream(uri)
+                                        ?: throw IllegalStateException("Could not open backup file")
+                                    input.use { backupService.restoreFrom(it) }
+                                }
+                                reload()
+                                message = "备份已恢复，记录和关联关系已重新加载。"
+                                AtlasLogger.info("local_backup_restored")
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                AtlasLogger.error("local_backup_restore_failed", error)
+                                message = "恢复失败，原有本地数据未被部分覆盖。请检查备份文件。"
+                            } finally {
+                                isBackupBusy = false
+                            }
+                        }
+                    }
+                }) { Text("确认恢复") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestoreUri = null }) { Text("取消") }
+            }
+        )
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         item {
             Text("本地证据库", style = MaterialTheme.typography.headlineSmall)
             Text("保存到本机 SQLite；断网可查看，重启应用后仍保留。")
         }
         item {
-            OutlinedTextField(value = title, onValueChange = { title = it.take(500) },
-                label = { Text("资料标题") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                supportingText = { Text(title.length.toString() + "/500") })
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it.take(500) },
+                label = { Text("资料标题") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                supportingText = { Text(title.length.toString() + "/500") }
+            )
         }
         item {
-            OutlinedTextField(value = url, onValueChange = { url = it.take(LocalEvidenceStore.MAX_URL_LENGTH) },
-                label = { Text("公开来源 URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                supportingText = { Text(url.length.toString() + "/" + LocalEvidenceStore.MAX_URL_LENGTH) })
+            OutlinedTextField(
+                value = url,
+                onValueChange = { url = it.take(LocalEvidenceStore.MAX_URL_LENGTH) },
+                label = { Text("公开来源 URL") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                supportingText = { Text(url.length.toString() + "/" + LocalEvidenceStore.MAX_URL_LENGTH) }
+            )
         }
         item {
             Button(
-                enabled = !isSaving && !isLoading,
+                enabled = !isSaving && !isLoading && !isBackupBusy,
                 onClick = {
-                    if (isSaving || isLoading) return@Button
+                    if (isSaving || isLoading || isBackupBusy) return@Button
                     val validationError = EvidenceFormValidator.validate(title, url)
                     if (validationError != null) {
                         message = validationError
@@ -189,14 +314,16 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
                                     reload()
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
-                                } catch (_: Exception) {
+                                } catch (error: Exception) {
+                                    AtlasLogger.error("evidence_saved_but_reload_failed", error)
                                     message = "资料已保存，但列表刷新失败；重新进入本页可再次加载"
                                 }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
-                            } catch (_: IllegalArgumentException) {
+                            } catch (error: IllegalArgumentException) {
                                 message = "资料标题或来源链接不符合保存要求"
-                            } catch (_: Exception) {
+                            } catch (error: Exception) {
+                                AtlasLogger.error("local_evidence_save_failed", error)
                                 message = "保存本地数据失败，请检查设备存储空间后重试"
                             } finally {
                                 isSaving = false
@@ -206,20 +333,35 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (isSaving) "正在保存…" else "离线保存证据") }
-            if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
         }
         item {
-            androidx.compose.material3.OutlinedButton(
+            OutlinedButton(
                 onClick = {
-                    if (!isLoading && !isSaving) {
-                        isLoading = true
+                    if (!isLoading && !isSaving && !isBackupBusy) {
                         scope.launch { refreshEvidence() }
                     }
                 },
-                enabled = !isLoading && !isSaving,
+                enabled = !isLoading && !isSaving && !isBackupBusy,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (isLoading) "正在加载…" else "重新加载列表") }
         }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { createBackupLauncher.launch("atlas-osint-backup.json") },
+                    enabled = !isBackupBusy && !isSaving && !isLoading
+                ) { Text("导出备份") }
+                OutlinedButton(
+                    onClick = { openBackupLauncher.launch(arrayOf("application/json", "text/json")) },
+                    enabled = !isBackupBusy && !isSaving && !isLoading
+                ) { Text("恢复备份") }
+            }
+            Text(
+                "备份包含证据、实体和关联；当前 JSON 备份未加密，请放在可信位置。",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        if (message.isNotBlank()) item { Text(message, style = MaterialTheme.typography.bodySmall) }
         item { Text("已保存 " + evidence.size + " 条（最多显示最近 100 条）", style = MaterialTheme.typography.titleMedium) }
         if (evidence.isEmpty()) item { Text("暂无本地记录。可以先保存一条公开资料来源。") }
         items(evidence, key = { it.id }) { item ->
@@ -233,9 +375,110 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
                             .format(java.util.Date(item.createdAt)),
                         style = MaterialTheme.typography.labelSmall
                     )
+                    TextButton(
+                        enabled = !isSaving && !isLoading && !isBackupBusy,
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { store.deleteEvidence(item.id) }
+                                    reload()
+                                    message = "已删除该条本地记录。"
+                                    AtlasLogger.info("local_evidence_deleted")
+                                } catch (error: Exception) {
+                                    AtlasLogger.error("local_evidence_delete_failed", error)
+                                    message = "删除失败，请重试。"
+                                }
+                            }
+                        }
+                    ) { Text("删除") }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AtlasConfigScreen(
+    configStore: AtlasConfigStore,
+    connectivityMonitor: ConnectivityMonitor
+) {
+    val online by connectivityMonitor.online.collectAsState()
+    val initial = remember(configStore) { configStore.load() }
+    var apiBaseUrl by remember { mutableStateOf(initial.apiBaseUrl.orEmpty()) }
+    var connectTimeout by remember { mutableStateOf(initial.connectTimeoutMillis.toString()) }
+    var readTimeout by remember { mutableStateOf(initial.readTimeoutMillis.toString()) }
+    var retries by remember { mutableStateOf(initial.maxNetworkRetries.toString()) }
+    var message by remember { mutableStateOf("") }
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item { Text("运行配置", style = MaterialTheme.typography.headlineSmall) }
+        item { Text("网络状态：" + if (online) "已连接互联网" else "离线或网络不可用") }
+        item {
+            Text(
+                "当前配置只保存连接参数；远端 API 尚未接入。API 密钥不会写入本地配置。",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        item {
+            OutlinedTextField(
+                value = apiBaseUrl,
+                onValueChange = { apiBaseUrl = it },
+                label = { Text("API 基础地址（可留空）") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+        }
+        item {
+            OutlinedTextField(
+                value = connectTimeout,
+                onValueChange = { connectTimeout = it.filter(Char::isDigit).take(5) },
+                label = { Text("连接超时（毫秒，1000–60000）") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+        }
+        item {
+            OutlinedTextField(
+                value = readTimeout,
+                onValueChange = { readTimeout = it.filter(Char::isDigit).take(5) },
+                label = { Text("读取超时（毫秒，1000–60000）") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+        }
+        item {
+            OutlinedTextField(
+                value = retries,
+                onValueChange = { retries = it.filter(Char::isDigit).take(1) },
+                label = { Text("网络重试次数（0–5）") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+        }
+        item {
+            Button(
+                onClick = {
+                    try {
+                        configStore.save(
+                            AtlasRuntimeConfig(
+                                apiBaseUrl = apiBaseUrl.takeIf { it.isNotBlank() },
+                                connectTimeoutMillis = connectTimeout.toInt(),
+                                readTimeoutMillis = readTimeout.toInt(),
+                                maxNetworkRetries = retries.toInt()
+                            )
+                        )
+                        message = "配置已保存。"
+                    } catch (error: Exception) {
+                        message = error.message ?: "配置无效，请检查输入。"
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("保存配置") }
+        }
+        if (message.isNotBlank()) item { Text(message, style = MaterialTheme.typography.bodySmall) }
     }
 }
 
@@ -252,7 +495,10 @@ private fun FeatureCard(title: String, detail: String) {
 
 @Composable
 private fun PlaceholderScreen(title: String, detail: String) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
         Text(title, style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(12.dp))
         Text(detail)

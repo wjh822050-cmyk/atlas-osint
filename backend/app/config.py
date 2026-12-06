@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./atlas.db"
     auto_create_schema: bool = False
     cors_origins: str = ""
+    log_level: str = "INFO"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -17,6 +18,14 @@ class Settings(BaseSettings):
         normalized = value.strip().lower()
         if not normalized:
             raise ValueError("app_env must not be blank")
+        return normalized
+
+    @field_validator("log_level")
+    @classmethod
+    def normalize_log_level(cls, value: str) -> str:
+        normalized = value.strip().upper()
+        if normalized not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+            raise ValueError("log_level must be a standard logging level")
         return normalized
 
     @property

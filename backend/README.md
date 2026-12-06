@@ -2,50 +2,52 @@
 
 Private backend foundation for the ATLAS OSINT Android client.
 
-## Included in this milestone
+## Included infrastructure
 
-- FastAPI service with a public liveness endpoint at `GET /health`
-- API-key protected evidence and entity endpoints
-- PostgreSQL data model for evidence, entities, and evidence/entity mentions
-- Docker Compose development environment
-- Basic authentication dependency tests
+- FastAPI liveness and database-readiness endpoints.
+- API-key protected evidence and entity endpoints.
+- SQLAlchemy models for evidence, entities, and evidence/entity mentions.
+- Alembic versioned schema migrations, including safe adoption of existing databases and nullable metadata fields.
+- Structured request logs with per-request correlation IDs. Request bodies, query strings, API keys, and evidence text are not logged.
+- Docker Compose development environment with database health checks.
 
 ## Run locally with Docker
 
 1. Copy `.env.example` to `.env`.
-2. Replace `API_KEY` and the PostgreSQL password with long random secrets.
+2. Replace `API_KEY` and `POSTGRES_PASSWORD` with long random secrets.
 3. From the repository root run:
 
 ```sh
 docker compose up --build
 ```
 
+The API container runs `alembic upgrade head` before starting Uvicorn. Existing database records are retained; the adoption baseline creates only missing tables, and the next migration relaxes the publisher/collection metadata constraints without fabricating values.
+
 API docs: `http://localhost:8000/docs`
 
-## API
+## Database migrations
 
-All `/v1/*` endpoints require the `X-API-Key` header.
+From the `backend` directory:
 
-- `GET /health` — liveness only; does not expose secrets or database contents
+```sh
+alembic upgrade head
+alembic current
+```
+
+Do not turn on `AUTO_CREATE_SCHEMA` outside local development/test. Existing production-like databases must be upgraded through Alembic before the app uses the relaxed evidence fields. Back up the database before applying migrations.
+
+## Health and API
+
+- `GET /health` — process liveness only.
+- `GET /health/ready` — checks database connectivity.
+- All `/v1/*` endpoints require the `X-API-Key` header.
 - `GET /v1/evidence?limit=50&offset=0`
 - `POST /v1/evidence`
 - `GET /v1/entities?limit=50`
 - `POST /v1/entities`
 
-Example evidence payload:
+## Reliability boundary
 
-```json
-{
-  "title": "Example public report",
-  "url": "https://example.org/report",
-  "source_name": "Example publisher",
-  "source_type": "report",
-  "excerpt": "Short excerpt with provenance retained."
-}
-```
+SQLAlchemy uses pre-ping and a finite connection recycle interval. The Android app monitors validated network availability and has a bounded retry policy for transient I/O errors; no remote sync or public-source API client is wired yet. The local Android evidence store remains independent of backend availability.
 
-## Security boundary
-
-This is an initial single-operator API-key deployment scaffold, not a finished production identity system. Do not expose it directly to the public internet until TLS, secret management, rate limiting, backup/restore, database migrations, and per-user authorization are implemented. Only ingest information that is lawfully public or otherwise authorized. Keep source URLs and collection timestamps attached to evidence; distinguish source facts from analyst interpretation.
-
-Schema auto-creation is enabled only for local Compose development. Production deployments should use versioned migrations before disabling `AUTO_CREATE_SCHEMA`.
+This remains a personal foundation, not a production-ready public internet service. Before exposure, add TLS termination, a proper single-user identity/authorization design, rate limiting, managed secrets, network security review, and tested database backups. No uptime guarantee is claimed.

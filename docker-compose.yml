@@ -20,8 +20,9 @@ services:
       APP_ENV: ${APP_ENV:-development}
       API_KEY: ${API_KEY:-local-dev-change-this-key}
       DATABASE_URL: postgresql+psycopg://atlas:${POSTGRES_PASSWORD:-local-dev-change-me}@db:5432/atlas
-      AUTO_CREATE_SCHEMA: ${AUTO_CREATE_SCHEMA:-true}
+      AUTO_CREATE_SCHEMA: "false"
       CORS_ORIGINS: ${CORS_ORIGINS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
     ports:
       - "8000:8000"
     depends_on:

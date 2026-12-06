@@ -1,28 +1,39 @@
+import logging
+import time
+import uuid
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import func, select
+from fastapi.responses import JSONResponse
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from .config import settings
 from .database import Base, engine, get_db
 from . import models
+from .logging_config import configure_logging
 from .schemas import EvidenceCreate, EvidencePage, EvidenceRead, EntityCreate, EntityRead
 from .security import require_api_key
+
+
+configure_logging(settings.log_level)
+logger = logging.getLogger("atlas.api")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if settings.auto_create_schema:
+        if settings.app_env not in {"development", "dev", "test", "testing"}:
+            raise RuntimeError("AUTO_CREATE_SCHEMA is permitted only in development/test")
         Base.metadata.create_all(bind=engine)
     yield
 
 
 app = FastAPI(
     title="ATLAS OSINT API",
-    version="0.1.0",
+    version="0.2.0",
     description="Private API foundation for lawful public-source research and evidence management.",
     lifespan=lifespan,
 )
@@ -33,8 +44,47 @@ if settings.allowed_origins:
         allow_origins=settings.allowed_origins,
         allow_credentials=False,
         allow_methods=["GET", "POST"],
-        allow_headers=["X-API-Key", "Content-Type"],
+        allow_headers=["X-API-Key", "Content-Type", "X-Request-ID"],
+        expose_headers=["X-Request-ID"],
     )
+
+
+@app.middleware("http")
+async def request_logging_middleware(request: Request, call_next):
+    request_id = str(uuid.uuid4())
+    started = time.perf_counter()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+    except Exception as exc:
+        # Keep payloads, query strings, API keys, and exception messages out of logs.
+        logger.error(
+            "request_unhandled_exception",
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": request.url.path,
+                "exception_type": type(exc).__name__,
+            },
+        )
+        response = JSONResponse(
+            status_code=500,
+            content={"detail": "Internal server error", "request_id": request_id},
+        )
+    duration_ms = round((time.perf_counter() - started) * 1000, 2)
+    response.headers["X-Request-ID"] = request_id
+    logger.info(
+        "http_request",
+        extra={
+            "request_id": request_id,
+            "method": request.method,
+            "path": request.url.path,
+            "status_code": status_code,
+            "duration_ms": duration_ms,
+        },
+    )
+    return response
 
 
 def _commit_and_refresh(db: Session, row):
@@ -45,12 +95,14 @@ def _commit_and_refresh(db: Session, row):
         db.refresh(row)
     except IntegrityError as exc:
         db.rollback()
+        logger.warning("database_integrity_conflict")
         raise HTTPException(
             status_code=409,
             detail="Resource conflicts with an existing record",
         ) from exc
     except SQLAlchemyError as exc:
         db.rollback()
+        logger.error("database_operation_failed", extra={"exception_type": type(exc).__name__})
         raise HTTPException(
             status_code=503,
             detail="Database operation failed",
@@ -60,7 +112,17 @@ def _commit_and_refresh(db: Session, row):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "atlas-osint-api", "version": "0.1.0"}
+    return {"status": "ok", "service": "atlas-osint-api", "version": "0.2.0"}
+
+
+@app.get("/health/ready")
+def readiness(db: Session = Depends(get_db)):
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError as exc:
+        logger.error("readiness_database_check_failed", extra={"exception_type": type(exc).__name__})
+        raise HTTPException(status_code=503, detail="Database is unavailable") from exc
+    return {"status": "ready", "database": "available"}
 
 
 @app.get("/v1/evidence", response_model=EvidencePage, dependencies=[Depends(require_api_key)])
@@ -82,8 +144,7 @@ def create_evidence(payload: EvidenceCreate, db: Session = Depends(get_db)):
     data = payload.model_dump()
     if data["id"] is None:
         data.pop("id")
-    row = models.Evidence(**data)
-    return _commit_and_refresh(db, row)
+    return _commit_and_refresh(db, models.Evidence(**data))
 
 
 @app.post("/v1/entities", response_model=EntityRead, status_code=201, dependencies=[Depends(require_api_key)])
@@ -91,8 +152,7 @@ def create_entity(payload: EntityCreate, db: Session = Depends(get_db)):
     data = payload.model_dump()
     if data["id"] is None:
         data.pop("id")
-    row = models.Entity(**data)
-    return _commit_and_refresh(db, row)
+    return _commit_and_refresh(db, models.Entity(**data))
 
 
 @app.get("/v1/entities", response_model=list[EntityRead], dependencies=[Depends(require_api_key)])
