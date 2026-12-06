@@ -15,7 +15,7 @@ class Evidence(Base):
         Index("ix_evidence_source_type", "source_type"),
     )
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     url: Mapped[str] = mapped_column(String(2048), nullable=False)
     source_name: Mapped[str] = mapped_column(String(200), nullable=False)
@@ -32,7 +32,7 @@ class Entity(Base):
     __tablename__ = "entities"
     __table_args__ = (UniqueConstraint("canonical_key", name="uq_entities_canonical_key"),)
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(300), nullable=False)
     entity_type: Mapped[str] = mapped_column(String(40), nullable=False)
     canonical_key: Mapped[str] = mapped_column(String(400), nullable=False)
@@ -44,7 +44,7 @@ class EntityMention(Base):
     __tablename__ = "entity_mentions"
     __table_args__ = (UniqueConstraint("evidence_id", "entity_id", name="uq_evidence_entity_mention"),)
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     evidence_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("evidence.id", ondelete="CASCADE"), nullable=False)
     entity_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("entities.id", ondelete="CASCADE"), nullable=False)
     context: Mapped[str | None] = mapped_column(Text)

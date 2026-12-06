@@ -145,7 +145,7 @@ private fun EvidenceScreen() {
         }
         item {
             Button(onClick = {
-                if (title.isBlank() || !(url.startsWith("https://") || url.startsWith("http://"))) {
+                if (title.isBlank() || !EvidenceUrlValidator.isValidHttpUrl(url)) {
                     message = "请填写标题和有效的 http/https 来源链接"
                 } else {
                     store.save(title, url)
