@@ -199,6 +199,45 @@ class LocalEvidenceStoreTest {
         assertTrue(latest.any { it.id == secondId })
     }
 
+
+    @Test
+    fun updatesSearchesAndDeletesEvidenceWithoutChangingItsCanonicalId() {
+        val newsId = store.save(
+            title = "Market outlook report",
+            url = "https://example.org/market",
+            sourceName = "Example News",
+            sourceType = "news"
+        )
+        val filingId = store.save(
+            title = "Company annual filing",
+            url = "https://example.org/filing",
+            sourceType = "company"
+        )
+        val original = store.getLatest().first { it.id == newsId }
+
+        assertEquals(listOf(newsId), store.searchEvidence("market", "news").map { it.id })
+        assertEquals(listOf(filingId), store.searchEvidence("annual", "company").map { it.id })
+
+        assertTrue(
+            store.updateEvidence(
+                id = newsId,
+                title = "Updated market report",
+                url = "https://example.org/market-updated",
+                sourceName = "Example Publisher",
+                sourceType = "government"
+            )
+        )
+        val updated = store.getLatest().first { it.id == newsId }
+        assertEquals(newsId, updated.id)
+        assertEquals("Updated market report", updated.title)
+        assertEquals("government", updated.sourceType)
+        assertEquals(original.createdAt, updated.createdAt)
+        assertEquals(listOf(newsId), store.searchEvidence("updated", "government").map { it.id })
+
+        assertTrue(store.deleteEvidence(filingId))
+        assertTrue(store.searchEvidence("annual").isEmpty())
+    }
+
     @Test
     fun rejectsInvalidEvidenceBeforeWritingToDatabase() {
         val invalidInputs = listOf(
