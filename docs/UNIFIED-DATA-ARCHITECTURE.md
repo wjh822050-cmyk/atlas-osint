@@ -1,6 +1,6 @@
 # ATLAS OSINT — Unified Data Architecture
 
-Status: initial canonical contract for Stage 2, item 1. This document records the target model and the compatibility work required. It does not claim that Android and the backend are already synchronized.
+Status: canonical contract for Stage 2, item 1. Section 5 records the baseline observed before implementation; Section 8 records the current implementation state.
 
 ## 1. Design principles
 
@@ -85,7 +85,7 @@ The pair (`evidence_id`, `entity_id`) is unique for the initial simple mention m
 - Use explicit source/entity type values; unknown values should be rejected or mapped to `other` by a documented compatibility rule, never silently reinterpreted.
 - Preserve the original URL after safe trimming; do not rewrite query strings or remove tracking parameters as part of identity normalization.
 
-## 5. Current implementation mapping and gaps
+## 5. Baseline mapping observed before Stage 2 implementation
 
 | Canonical field | Android SQLite today | Backend today | Required alignment |
 |---|---|---|---|
@@ -99,7 +99,7 @@ The pair (`evidence_id`, `entity_id`) is unique for the initial simple mention m
 | `excerpt`, `content_hash` | Missing | Present | Add nullable fields and matching validation |
 | Entity / EntityMention | Not present locally | Present | Add local tables and UUID foreign-key relationships in a later migration |
 
-The current Android and backend schemas are therefore **not yet unified**. This document defines their target contract; implementation and migration are still required.
+This table is the initial inspection snapshot, not the current implementation status. See Section 8 for the changes made against this contract.
 
 ## 6. Safe migration plan
 
@@ -129,3 +129,29 @@ No sync endpoint or network dependency is introduced by this contract.
 4. Add contract tests for field validation, UUID stability, timestamp semantics, and legacy migration.
 5. Run Android unit tests + debug APK build and backend tests on the exact same latest commit.
 6. Only mark Stage 2 item 1 complete when both sides and their tests pass. Until then this is an architecture baseline, not a completed feature.
+
+
+## 8. Implementation status
+
+The following implementation work has been committed on branch `native-android`:
+
+### Android SQLite schema version 2
+- Added a persistent UUID field (`record_id`) for cross-store identity while retaining the integer primary key as an internal local row key.
+- Added `source_name`, `source_type`, `published_at`, `collected_at`, `created_at`, `excerpt`, and `content_hash`.
+- Version-1 migration backfills one UUID per existing evidence row and copies legacy `saved_at` into `created_at`.
+- Legacy source name, publication/collection time, excerpt, and hash remain null unless genuine values exist; legacy `source_type` defaults to `web`.
+- Added tests for populated version-1 migration, identifier persistence after reopening, optional metadata, and boundary validation.
+
+### Backend model and API alignment
+- Evidence and entity create schemas accept a client-generated UUID; the server still generates one when omitted.
+- Evidence `source_name` and `collected_at` are optional for manually saved links.
+- Evidence URL, source type, entity type, UTC timestamp, excerpt, and content hash validation now follow the canonical contract.
+- API tests cover client-provided IDs, manual-link semantics, UTC handling, and invalid metadata.
+
+### Remaining limitations
+- The Android entity and entity-mention tables are not implemented yet.
+- No Android-to-backend sync endpoint or network integration is implemented.
+- The backend uses SQLAlchemy model metadata but does not yet include a versioned database migration for an already-created persistent backend database. In particular, an older database may still enforce NOT NULL on `source_name` or `collected_at`; do not deploy the newly optional API fields against such a database until a proper database migration is added and tested.
+- Backend CI passed on commit `c86aa9bd17c93fc9bf7361cc246f096608a6d77a`. Android unit tests and APK build for that exact commit must also pass before this architecture item can be accepted.
+
+This remains an implementation in progress. A written contract, schema changes, or one green workflow alone do not constitute completion of Stage 2 item 1.
