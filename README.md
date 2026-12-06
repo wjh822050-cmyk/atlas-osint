@@ -1,50 +1,63 @@
-# ATLAS OSINT
+# ATLAS OSINT — Personal Intelligence Workspace
 
-**Personal, Android-first open-source intelligence workspace.**
+**A personal adaptation of a professional, global open-source intelligence (OSINT) platform.**
 
-ATLAS is intended to bring disciplined public-source collection, evidence management, entity and relationship analysis, event timelines, monitoring, and traceable reporting into one personal mobile workflow.
+ATLAS is designed to give one person a disciplined workflow for discovering, collecting, verifying, organizing, monitoring, and analyzing lawful public information. It follows professional intelligence-analysis practices without reproducing the scale, staffing, cost, or infrastructure of a national agency.
 
-> "Institutional-grade" describes the rigor of the workflow, provenance, validation, security, and analytical standards. It does not mean access to classified systems or non-public information.
+## Product intent
 
-## Scope and operating principles
+Build a capable personal intelligence workbench — not merely a bookmark manager and not an oversized institutional platform.
 
-- Use lawful public information and datasets the user is authorized to access.
-- Preserve provenance for every item: provider, source URL, collection time, publication time when available, and source metadata.
-- Separate source material, extracted observations, analyst hypotheses, and conclusions.
-- Retain uncertainty, conflicting evidence, and review history. Automated extraction is not verification.
-- Deduplicate carefully without losing source provenance.
-- Keep user workspaces private and account-scoped.
-- Make exports and reports traceable to their underlying evidence.
+### Core capabilities
 
-## Planned capabilities
+1. **Global public-source discovery** — one search workflow across reputable news, academic metadata, company disclosures, government/open-data portals, and other permitted public sources.
+2. **Evidence collection and preservation** — save source URL, title, provider, collection time, publication time when available, notes, and integrity metadata; work offline with saved material.
+3. **Source assessment and verification** — distinguish source reliability, claim credibility, corroboration, contradiction, and analyst confidence. Preserve links to original sources.
+4. **Entity and event dossiers** — organize public information about organizations, companies, public figures, places, and events; connect each assertion to evidence.
+5. **Monitoring and alerts** — follow selected topics, entities, and sources; detect new or changed public information without noisy duplicate alerts.
+6. **Analysis and reporting** — create timelines, concise assessments, and exportable reports with citations, collection dates, uncertainty, and limitations.
+7. **Personal security and portability** — encrypted local data, optional private sync only when justified, export/backup, and tested restore.
 
-1. **Public-source discovery** — news, academic works, company filings, government publications, and permitted public web sources.
-2. **Evidence repository** — canonical URLs, timestamps, content hashes, source metadata, review status, confidence, and corroboration.
-3. **Entity resolution** — organizations, companies, public figures, places, aliases, and evidence-backed mentions.
-4. **Relationship analysis** — candidate relationships linked to supporting evidence and analyst review.
-5. **Event analysis** — event records, timelines, locations, and evidence links.
-6. **Monitoring** — watch targets and checks for updates to public sources.
-7. **AI-assisted analysis** — cited synthesis, contradiction detection, uncertainty labels, and report drafting.
-8. **Android delivery** — mobile-first interface, secure sign-in, private sync, and reproducible APK releases.
+## Personal-scale design rules
 
-## Current status
+- Prioritize useful workflows over institutional complexity.
+- Android-first, native Kotlin/Jetpack Compose client.
+- Local-first evidence access; cloud services are optional, not required for basic use.
+- Prefer free, lawful, documented public data sources; respect provider terms, rate limits, and access controls.
+- Add a backend only where it provides clear value, such as cross-device sync or scheduled monitoring.
+- Avoid paid infrastructure, distributed clusters, dedicated queues, and complex graph systems unless actual usage demonstrates a need.
+- Never claim zero downtime or production security without evidence and testing.
 
-This repository has just been connected and initialized. The feature list above is the product roadmap, not a claim that those features are already complete.
+## Analysis and safety principles
 
-Existing prototype and backend work must be imported, reviewed, tested, and connected before any capability is described as production-ready. The next engineering milestones are documented in [docs/ROADMAP.md](docs/ROADMAP.md).
+- Use lawful public information and data the user is authorized to access.
+- Do not bypass authentication, paywalls, access controls, or private systems.
+- Do not facilitate invasive profiling, stalking, or collection of private personal information.
+- Separate source material, extracted facts, analyst hypotheses, and conclusions.
+- Treat automated extraction and AI summaries as aids, not verification.
+- Preserve conflicting evidence and uncertainty; every important conclusion should be traceable to sources.
 
-## Security and privacy
+## Current implementation status
 
-- Do not bypass authentication, access controls, paywalls, or private systems.
-- Do not collect credentials or target private individuals for invasive profiling.
-- Minimize personal data and apply retention controls.
-- Store API keys, tokens, signing credentials, and secrets only in managed secrets or environment variables; never commit them.
-- Enforce account-level authorization on every private endpoint and test cross-account isolation.
-- Keep this repository private unless the owner deliberately changes its visibility.
+The repository currently contains:
+- A native Android application foundation.
+- A basic local SQLite evidence store (currently **not encrypted**).
+- A FastAPI/PostgreSQL backend scaffold with basic API-key protection.
+- GitHub Actions workflows for Android APK builds and backend tests.
+
+The following are **not yet implemented**: real global search, source verification workflows, entity/event analysis UI, monitoring, report generation, encrypted local storage, and end-to-end sync. A screen, schema, or planned adapter is not considered a completed feature.
 
 ## Development
 
-The exact build and release instructions will be added after the existing application source is imported and its toolchain is verified. Do not assume an APK can be built from this repository yet.
+Primary branch: `native-android`.
+
+Build the Android debug APK with:
+
+```bash
+gradle --no-daemon :app:assembleDebug
+```
+
+Backend development instructions are in [backend/README.md](backend/README.md).
 
 ## License
 

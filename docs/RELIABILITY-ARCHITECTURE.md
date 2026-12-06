@@ -1,51 +1,56 @@
-# ATLAS OSINT Reliability Architecture
+# ATLAS OSINT — Personal Edition Reliability and Security
 
-Status: architecture decision for production design; not a claim that high availability is deployed.
+This document describes a proportionate reliability design for one person's OSINT workspace. It is not a claim that production infrastructure is deployed.
 
-## Non-negotiable reliability objective
+## Guiding decision
 
-The production system must be designed for high availability and recoverability. A single free-tier instance, sleeping service, expiring free database, or ephemeral filesystem is not an acceptable production dependency. No provider can honestly promise zero downtime; availability targets, recovery objectives, and tested failover are required.
+Keep the Android app local-first. Saved evidence and notes should remain readable and manageable without an internet connection. Add remote services only when they provide clear personal value, such as private multi-device sync or scheduled monitoring.
 
-## Operating modes
+## Required baseline
 
-1. **Development / evaluation:** may use free or low-cost resources, synthetic data, and reduced availability. It must be clearly labelled non-production.
-2. **Production:** only after the service has a paid/appropriate availability plan, redundant application instances, durable database, backup/restore verification, monitoring, alerting, and a documented incident process. No production migration is automatic.
+### Android client
+- Native Kotlin/Jetpack Compose.
+- Encrypted local database for saved evidence and notes.
+- Android Keystore-backed protection for encryption keys.
+- Explicit, tested schema migrations.
+- Export/backup and restore verification.
+- Network timeouts, bounded retries, and clear offline/error states.
+- No secrets embedded in the APK.
 
-## Target architecture
+### Optional personal backend
+- A small, maintainable API and database are sufficient initially.
+- Use HTTPS, managed secrets, authentication, and authorization for every private record.
+- Use database migrations rather than automatic production schema creation.
+- Apply rate limits, request validation, timeouts, and structured error handling.
+- Back up user data and periodically test restoration.
+- Keep core local evidence access independent of backend availability.
 
-- Android client: native Kotlin/Jetpack Compose, encrypted local database, durable local write queue, explicit sync state, bounded retries with exponential backoff and jitter, idempotency keys, and conflict handling. Core saved evidence and notes remain readable offline.
-- API tier: stateless FastAPI instances behind a managed load balancer; at least two instances across failure domains where the provider/plan supports it; health/readiness endpoints; graceful shutdown; request timeouts and rate limits.
-- Database: managed PostgreSQL with high availability/failover where available, automated point-in-time recovery, encrypted backups, connection pooling, schema migrations, and periodic restore drills. Do not treat a free expiring database as durable production storage.
-- Background work: durable queue and separately scalable workers for collection, enrichment, and monitoring. Jobs must be idempotent and retry-safe.
-- Data sources: independent adapters, per-source circuit breakers, rate limits, provenance capture, and graceful degradation when a source is unavailable.
-- Observability: centralized structured logs, metrics, traces, uptime checks from more than one region, alert routing, and audit events for sensitive operations.
-- Security: TLS, managed secrets, least-privilege service identities, key rotation, encrypted storage/backups, dependency scanning, and an auditable admin path.
+### Public-source integrations
+- Prefer official APIs, RSS feeds, and documented open-data services.
+- Respect provider terms, rate limits, robots policies, and licensing.
+- Isolate providers so one outage does not break all search.
+- Record provider, source URL, collection time, publication time when known, and retrieval status.
+- Clearly label partial results and stale data.
 
-## Initial service objectives to agree and test
+## Not required for the personal edition at the outset
 
-These are proposed engineering targets, not existing guarantees:
-- API monthly availability target: 99.9% after production deployment.
-- Recovery time objective (RTO): 60 minutes or less for a regional/service failure.
-- Recovery point objective (RPO): 15 minutes or less for primary operational data.
-- Backup restore: quarterly restore exercise, with recorded duration and integrity checks.
-- Client: saved records and drafts remain usable without network; sync resumes safely after reconnect.
+- Multi-region application clusters.
+- Managed load balancers and multiple API replicas.
+- Distributed queues and worker fleets.
+- Complex tracing platforms or enterprise SIEM.
+- 99.9% uptime commitments or institutional recovery objectives.
+- Paid cloud hosting for features that can operate locally.
 
-## Release gates
+These may be reconsidered only if actual usage, sync needs, or monitoring frequency justify their cost and operational burden.
 
-A production release is blocked until all are true:
-- At least two healthy API instances and a tested failover path.
-- Database HA and automated backups are configured; a restore drill succeeds.
-- No critical or high severity security findings remain unresolved.
-- Health/readiness, metrics, logs, and alerts are verified.
-- Load, restart, dependency-outage, and network-loss tests pass.
-- Android offline queue, duplicate submission protection, and conflict behavior pass tests.
-- Rollback and incident runbooks exist.
-- Actual recurring cost, quotas, data location, and provider limitations are reviewed and explicitly approved.
+## Deployment and cost policy
 
-## Render decision
+- Default to zero recurring cost and local operation.
+- Free hosting may be used for experiments only after documenting sleep, quota, data-retention, and reliability limitations.
+- Do not place irreplaceable evidence solely on an ephemeral or expiring free service.
+- Do not create paid services or subscriptions without explicit user approval.
+- No provider can honestly guarantee zero downtime; design the client to degrade gracefully.
 
-Render Free is permitted only for a non-production development environment. Free services can sleep/restart and free database resources have lifecycle/storage limitations; therefore they are not selected as the production reliability foundation. A paid or otherwise appropriately redundant provider configuration must be reviewed before production deployment.
+## Current gaps
 
-## Current implementation gap
-
-The repository currently contains an Android navigation shell and a FastAPI/PostgreSQL scaffold. It does not yet implement the architecture above, and no production service or database is deployed. The first implementation milestone is a local-first Android data layer plus API reliability primitives and automated tests, followed by provider-specific deployment design and failure testing.
+The local SQLite store is currently unencrypted. The backend uses a simple API-key scaffold and is not ready for public internet deployment. Backups, restore drills, authentication suitable for remote personal use, and real sync are not implemented.

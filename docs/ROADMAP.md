@@ -1,75 +1,74 @@
-# ATLAS OSINT — Engineering Roadmap
+# ATLAS OSINT — Personal Edition Roadmap
 
-This roadmap distinguishes planned work from verified implementation. A milestone is complete only after code review and reproducible tests.
+This roadmap defines the personal adaptation of a professional global OSINT platform. The goal is meaningful intelligence capability at individual scale, not a miniature national-agency infrastructure.
 
-## Milestone 0 — Repository and source baseline
+A feature is complete only when the user flow works, failure states are handled, and automated tests or documented manual verification support the claim.
 
-- [x] Create private GitHub repository.
-- [x] Establish project scope and security principles.
-- [ ] Import the existing Android/Floot application source.
-- [ ] Record framework versions, build commands, environment variables, and release procedure.
-- [ ] Identify secrets and remove them from source history before any wider sharing.
+## Product priorities
 
-## Milestone 1 — Make the existing application safe and reproducible
+### P0 — Trustworthy personal foundation
+- [ ] Correct project documentation and keep status claims current.
+- [ ] Android evidence library: create, view, edit, delete, search, and useful filters.
+- [ ] Encrypt sensitive local evidence and notes using a maintained Android-compatible approach and Android Keystore-backed key protection.
+- [ ] Safe database migrations; never silently discard user data.
+- [ ] Export and backup, plus a tested restore path.
+- [ ] Clear offline state and robust handling of invalid/unavailable URLs.
+- [ ] Expand Android and backend tests around actual user workflows.
 
-- [ ] Run type checks and tests across the complete imported project.
-- [ ] Verify sign-in and account-scoped authorization.
-- [ ] Replace destructive delete-all synchronization with safe, conflict-aware upsert/merge semantics.
-- [ ] Test that one account cannot read or modify another account's records.
-- [ ] Document database migrations and backup/restore.
+### P1 — Global public-source search
+- [ ] Unified search interface with source/provider filters and date ranges.
+- [ ] Start with a small set of stable, documented sources: GDELT/news feeds, OpenAlex/Crossref, SEC EDGAR, and selected government open-data portals.
+- [ ] Show provider, original URL, publication date when known, collection time, and search limitations.
+- [ ] Per-provider timeout, rate limiting, retry, and graceful partial results.
+- [ ] Save a result directly into the evidence library.
+- [ ] Deterministic fixture-based tests; do not make CI depend on live external providers.
 
-## Milestone 2 — Public-source ingestion
+### P2 — Evidence verification and dossiers
+- [ ] Evidence review states: unreviewed, corroborated, disputed, rejected.
+- [ ] Record source reliability separately from claim credibility and analyst confidence.
+- [ ] Entity dossiers for organizations, companies, public figures, places, and events.
+- [ ] Link entity mentions and claims to supporting evidence.
+- [ ] Basic event timeline with dates, locations when publicly sourced, and citations.
+- [ ] Avoid representing an inferred relationship as an established fact.
 
-Planned source adapters:
-- News: GDELT, with a Google News RSS fallback where appropriate.
-- Scholarly metadata: OpenAlex and Crossref.
-- Company disclosures: SEC EDGAR public filing search.
+### P3 — Monitoring and reporting
+- [ ] User-defined topic/entity/source watchlists.
+- [ ] Scheduled checks only where a dependable scheduler is available; otherwise provide manual refresh.
+- [ ] Change detection and duplicate alert suppression.
+- [ ] Notifications with source links and timestamps.
+- [ ] Report editor/export with citations, methodology, uncertainty, and limitations.
 
-Engineering requirements:
-- [ ] Wire the unified search endpoint into the mobile UI.
-- [ ] Validate query inputs and enforce provider-specific limits.
-- [ ] Record provider status, collection time, canonical URL, and raw metadata.
-- [ ] Handle timeouts, rate limits, partial provider failures, and retries.
-- [ ] Add integration tests with deterministic fixtures; avoid depending on live provider responses for unit tests.
+### P4 — Optional private sync
+- [ ] Add backend sync only after local-first workflows are dependable.
+- [ ] Secure single-user authentication and authorization; do not rely on a shared hard-coded API key for a public deployment.
+- [ ] Idempotent sync, conflict handling, and explicit sync status.
+- [ ] TLS, managed secrets, backups, and restore testing before exposing any service to the internet.
+- [ ] Keep the app useful when the service is offline.
 
-## Milestone 3 — Evidence repository
+## Explicitly out of scope unless a demonstrated need emerges
 
-- [ ] Verify evidence create/list endpoints and fix request/schema mismatches.
-- [ ] Coerce and validate pagination query parameters.
-- [ ] Apply identical filters to result and count queries.
-- [ ] Preserve source provenance and content hashes.
-- [ ] Support review states: unreviewed, corroborated, disputed, rejected.
-- [ ] Keep analyst confidence distinct from source reliability and verification status.
+- Multi-region clusters and complex failover orchestration.
+- Distributed message brokers and large worker fleets.
+- Dedicated data-center infrastructure.
+- Expensive commercial intelligence feeds.
+- Real-time massive-scale graph analytics.
+- Complex multi-tenant enterprise roles and approval workflows.
+- AI claims presented as verified facts.
 
-## Milestone 4 — Entity, relationship, and event analysis
+## Current verified baseline
 
-- [ ] Entity normalization and alias management.
-- [ ] Evidence-backed entity mentions.
-- [ ] Candidate relationships with explicit review state.
-- [ ] Event timeline and location references.
-- [ ] Prevent unsupported inferences from being represented as established facts.
-
-## Milestone 5 — Monitoring and reporting
-
-- [ ] User-owned watch targets and scheduled checks.
-- [ ] Change detection with source snapshots or hashes.
-- [ ] Alert deduplication and delivery preferences.
-- [ ] Reports with citations, collection dates, uncertainty, and limitations.
-- [ ] Export data in documented, portable formats.
-
-## Milestone 6 — Android release pipeline
-
-- [ ] Confirm the actual mobile framework and supported Android build path.
-- [ ] Configure CI checks and build artifacts.
-- [ ] Configure signing through protected secrets, never repository files.
-- [ ] Test installation, upgrade, offline/error states, and data migration on Android.
-- [ ] Publish versioned APK releases with checksums and release notes.
+- Native Android Kotlin/Jetpack Compose foundation exists.
+- Local SQLite evidence create/list flow exists; it is not encrypted and has limited management features.
+- FastAPI/PostgreSQL scaffold exists with basic API-key authentication.
+- GitHub Actions workflows build a debug APK and run a small backend test suite.
+- Real public-source search, verification, monitoring, reporting, encrypted storage, and production sync are not yet complete.
 
 ## Definition of done
 
-A feature is not complete because a screen exists. It must have:
-1. A working implementation connected to real data or a clearly labelled fixture.
-2. Authorization and privacy checks where relevant.
-3. Error, empty, and partial-failure handling.
-4. Tests and documented limitations.
-5. A verified Android user flow where the feature is mobile-facing.
+A feature must:
+1. Work end-to-end in the Android app or backend workflow.
+2. Display source and provenance where applicable.
+3. Handle offline, empty, invalid, timeout, and partial-failure states.
+4. Protect user data and preserve it through upgrades.
+5. Have automated tests for critical logic and a verified Android build.
+6. Be described accurately; planned work must never be labelled complete.
