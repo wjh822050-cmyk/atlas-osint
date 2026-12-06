@@ -5,35 +5,41 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 class MainActivity : ComponentActivity() {
@@ -56,29 +62,25 @@ private fun AtlasApp() {
         AtlasTab("记录", Icons.Default.History)
     )
     var selected by remember { mutableIntStateOf(0) }
-
     MaterialTheme {
         Scaffold(
             topBar = { TopAppBar(title = { Text("ATLAS OSINT") }) },
             bottomBar = {
                 NavigationBar {
                     tabs.forEachIndexed { index, tab ->
-                        NavigationBarItem(
-                            selected = selected == index,
-                            onClick = { selected = index },
+                        NavigationBarItem(selected = selected == index, onClick = { selected = index },
                             icon = { androidx.compose.material3.Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) }
-                        )
+                            label = { Text(tab.label) })
                     }
                 }
             }
         ) { padding ->
-            Surface(modifier = Modifier.fillMaxSize().padding(padding)) {
+            Surface(Modifier.fillMaxSize().padding(padding)) {
                 when (selected) {
                     0 -> OverviewScreen()
-                    1 -> PlaceholderScreen("全球公开资料检索", "下一阶段接入可合法访问的公开数据源，并显示来源、采集时间与链接。")
-                    2 -> PlaceholderScreen("证据库", "保存检索结果、原始来源、内容指纹与核验记录。")
-                    3 -> PlaceholderScreen("监测中心", "创建主题监测任务；后端任务调度接入后启用。")
+                    1 -> PlaceholderScreen("全球公开资料检索", "下一阶段接入合法公开数据源，并显示来源、采集时间与链接。")
+                    2 -> EvidenceScreen()
+                    3 -> PlaceholderScreen("监测中心", "主题监测和预警服务接入后启用。")
                     else -> PlaceholderScreen("分析记录", "集中管理分析草稿、报告版本与审计记录。")
                 }
             }
@@ -88,13 +90,9 @@ private fun AtlasApp() {
 
 @Composable
 private fun OverviewScreen() {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("全球公开资料整合平台", style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(4.dp))
             Text("个人工作区 · 原生 Android 客户端")
         }
         item {
@@ -103,9 +101,9 @@ private fun OverviewScreen() {
                     Text("系统状态", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
                     Text("客户端工程已建立")
-                    Text("数据服务：尚未接入")
+                    Text("本地证据保存：已启用")
+                    Text("云端数据服务：尚未接入")
                     Text("真实检索：尚未启用")
-                    Text("证据同步：尚未启用")
                 }
             }
         }
@@ -113,18 +111,71 @@ private fun OverviewScreen() {
         item { FeatureCard("证据与来源核验", "保留原始链接、时间戳、来源说明和内容指纹") }
         item { FeatureCard("实体与事件分析", "逐步构建实体消歧、关系网络和事件时间线") }
         item { FeatureCard("监测与分析报告", "支持主题监测、变化提醒和可追溯报告") }
+        item { Text("说明：尚未接入的数据源不会显示为真实检索结果。", style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable
+private fun EvidenceScreen() {
+    val context = LocalContext.current
+    val store = remember { LocalEvidenceStore(context.applicationContext) }
+    val evidence = remember { mutableStateListOf<LocalEvidence>() }
+    var title by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+
+    fun reload() {
+        evidence.clear()
+        evidence.addAll(store.getLatest())
+    }
+    LaunchedEffect(store) { reload() }
+
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text(
-                "说明：当前版本是可继续开发的客户端基础工程，不展示虚构情报或伪造检索结果。",
-                style = MaterialTheme.typography.bodySmall
-            )
+            Text("本地证据库", style = MaterialTheme.typography.headlineSmall)
+            Text("保存到本机 SQLite；断网可查看，重启应用后仍保留。")
+        }
+        item {
+            OutlinedTextField(value = title, onValueChange = { title = it },
+                label = { Text("资料标题") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        }
+        item {
+            OutlinedTextField(value = url, onValueChange = { url = it },
+                label = { Text("公开来源 URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        }
+        item {
+            Button(onClick = {
+                if (title.isBlank() || !(url.startsWith("https://") || url.startsWith("http://"))) {
+                    message = "请填写标题和有效的 http/https 来源链接"
+                } else {
+                    store.save(title, url)
+                    title = ""
+                    url = ""
+                    message = "已保存到本机"
+                    reload()
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text("离线保存证据") }
+            if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
+        }
+        item { Text("已保存 ${evidence.size} 条（最多显示最近 100 条）", style = MaterialTheme.typography.titleMedium) }
+        if (evidence.isEmpty()) item { Text("暂无本地记录。可以先保存一条公开资料来源。") }
+        items(evidence, key = { it.id }) { item ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(item.title, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(item.url, style = MaterialTheme.typography.bodySmall)
+                    Text("保存时间：${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.savedAt))}",
+                        style = MaterialTheme.typography.labelSmall)
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun FeatureCard(title: String, detail: String) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
@@ -135,10 +186,7 @@ private fun FeatureCard(title: String, detail: String) {
 
 @Composable
 private fun PlaceholderScreen(title: String, detail: String) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center
-    ) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text(title, style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(12.dp))
         Text(detail)
