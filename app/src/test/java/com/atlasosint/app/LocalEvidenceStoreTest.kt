@@ -33,6 +33,14 @@ class LocalEvidenceStoreTest {
         context.deleteDatabase(databaseName)
     }
 
+
+    @Test
+    fun applicationReusesEvidenceStoreForTheWholeProcess() {
+        val app = context.applicationContext as AtlasApplication
+
+        assertTrue(app.evidenceStore === app.evidenceStore)
+    }
+
     @Test
     fun savesTrimmedEvidenceAndPersistsAcrossStoreReopen() {
         val id = store.save("  Report title  ", "  https://example.com/report  ")
