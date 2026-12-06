@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import com.atlasosint.app.core.config.AtlasConfigStore
 import com.atlasosint.app.core.config.AtlasRuntimeConfig
 import com.atlasosint.app.core.logging.AtlasLogger
+import com.atlasosint.app.core.network.AtlasHttpClient
+import com.atlasosint.app.core.network.AtlasHttpStatusException
 import com.atlasosint.app.core.network.ConnectivityMonitor
 import com.atlasosint.app.data.backup.LocalBackupService
 import kotlinx.coroutines.CancellationException
@@ -404,11 +406,14 @@ private fun AtlasConfigScreen(
 ) {
     val online by connectivityMonitor.online.collectAsState()
     val initial = remember(configStore) { configStore.load() }
+    val scope = rememberCoroutineScope()
+    val httpClient = remember(configStore) { AtlasHttpClient(configStore) }
     var apiBaseUrl by remember { mutableStateOf(initial.apiBaseUrl.orEmpty()) }
     var connectTimeout by remember { mutableStateOf(initial.connectTimeoutMillis.toString()) }
     var readTimeout by remember { mutableStateOf(initial.readTimeoutMillis.toString()) }
     var retries by remember { mutableStateOf(initial.maxNetworkRetries.toString()) }
     var message by remember { mutableStateOf("") }
+    var isCheckingBackend by remember { mutableStateOf(false) }
 
     LazyColumn(
         Modifier.fillMaxSize().padding(16.dp),
@@ -418,9 +423,36 @@ private fun AtlasConfigScreen(
         item { Text("网络状态：" + if (online) "已连接互联网" else "离线或网络不可用") }
         item {
             Text(
-                "当前配置只保存连接参数；远端 API 尚未接入。API 密钥不会写入本地配置。",
+                "可测试后端健康状态。该检查只读取公开健康接口，不上传证据或个人资料；API 密钥不会写入本地配置。",
                 style = MaterialTheme.typography.bodySmall
             )
+        }
+        item {
+            Button(
+                enabled = online && apiBaseUrl.isNotBlank() && !isCheckingBackend,
+                onClick = {
+                    if (isCheckingBackend) return@Button
+                    isCheckingBackend = true
+                    scope.launch {
+                        try {
+                            val response = httpClient.get("/health/ready")
+                            message = "后端健康检查成功：" + response.body.take(200)
+                            AtlasLogger.info("backend_health_check_succeeded")
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            AtlasLogger.warn("backend_health_check_failed")
+                            message = when (error) {
+                                is AtlasHttpStatusException -> "后端返回 HTTP " + error.statusCode
+                                else -> "后端暂时不可用；已按配置尝试有限重试。请检查地址、网络和服务器状态。"
+                            }
+                        } finally {
+                            isCheckingBackend = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (isCheckingBackend) "正在检查…" else "测试后端连接") }
         }
         item {
             OutlinedTextField(
