@@ -360,7 +360,7 @@ def test_request_logs_do_not_include_sensitive_payload_or_api_key(client, caplog
     caplog.set_level("INFO")
     private_title = "private-evidence-title-not-for-logs"
     private_url = "https://example.org/private-investigation-path"
-    secret_key = "temporary-test-api-key"
+    secret_key = "test-api-key"
 
     response = client.post(
         "/v1/evidence",
