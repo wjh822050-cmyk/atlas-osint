@@ -150,6 +150,11 @@ The following implementation work has been committed on branch \`native-android\
 - The Android UI does not yet expose entity management or entity-linking workflows.
 - No Android-to-backend sync endpoint or network integration is implemented.
 - The backend uses SQLAlchemy model metadata but does not yet include a versioned database migration for an already-created persistent backend database. Older databases may still enforce NOT NULL on \`source_name\` or \`collected_at\`; do not deploy the newly optional API fields against such a database until a proper database migration is added and tested.
-- Backend CI passed for the API-alignment commit; the latest Android test and APK build must pass on the current head before this architecture item can be accepted.
+- Backend schema migration tests passed on the infrastructure implementation commit. The architecture item itself is accepted only after the latest shared branch head passes both Android unit tests/APK build and backend tests.
 
 This remains an implementation in progress. A written contract, schema changes, or one green workflow alone do not constitute completion of Stage 2 item 1.
+
+
+## 9. Related core-infrastructure alignment
+
+The canonical Evidence/Entity/EntityMention contract is now used by the local Android schema and backend models. Android also includes local search and edit/delete operations, a checksummed backup format covering all three record types, and transactional restore. The backend has Alembic migrations for existing database adoption and nullable source metadata. These additions do not create an active Android-to-backend sync channel.

@@ -7,12 +7,12 @@ A feature is complete only when the user flow works, failure states are handled,
 ## Product priorities
 
 ### P0 — Trustworthy personal foundation
-- [ ] Correct project documentation and keep status claims current.
-- [ ] Android evidence library: create, view, edit, delete, search, and useful filters.
-- [ ] Safe database migrations; never silently discard user data.
-- [ ] Export and backup, plus a tested restore path.
-- [ ] Clear offline state and robust handling of invalid/unavailable URLs.
-- [ ] Expand Android and backend tests around actual user workflows.
+- [x] Correct project documentation and keep status claims current.
+- [ ] Android evidence library UI: create, view, edit, delete, search, and useful filters (local storage methods now support update/delete/search; full editing/search UI remains).
+- [x] Safe Android and backend schema migrations; preserve existing records.
+- [x] Local Android export and checksum-validated restore path; PostgreSQL backup/restore scripts added for self-hosted Compose use.
+- [x] Clear offline state and robust handling of invalid/unavailable URLs.
+- [x] Expand Android and backend tests around database, configuration, migration, backup, and error-handling logic.
 
 ### P1 — Global public-source search
 - [ ] Unified search interface with source/provider filters and date ranges.
@@ -54,13 +54,15 @@ A feature is complete only when the user flow works, failure states are handled,
 - Complex multi-tenant enterprise roles and approval workflows.
 - AI claims presented as verified facts.
 
-## Current verified baseline
+## Current implementation baseline
 
 - Native Android Kotlin/Jetpack Compose foundation exists.
-- Local SQLite evidence create/list flow exists; it is not encrypted and has limited management features.
-- FastAPI/PostgreSQL scaffold exists with basic API-key authentication.
-- GitHub Actions workflows build a debug APK and run a small backend test suite.
-- Real public-source search, verification, monitoring, reporting, encrypted storage, and production sync are not yet complete.
+- Local SQLite v3 stores evidence, entities, and evidence/entity mentions; legacy evidence rows migrate without being discarded.
+- Local evidence CRUD and search methods exist; the screen supports save, list, delete, export, and restore. Full edit/search controls and entity-management UI remain.
+- JSON backup includes evidence, entities, and relationships, with checksum validation and transactional restore. Backups are not encrypted.
+- Android logging, crash recording, validated-connectivity monitoring, bounded retry policy, and non-secret runtime configuration are implemented. The retry policy is not yet attached to a live API client because remote sync/source requests are not implemented.
+- FastAPI/PostgreSQL includes versioned Alembic migrations, structured request logs, liveness/readiness checks, and Compose PostgreSQL backup/restore scripts.
+- Real public-source search, verification, monitoring, report generation, encrypted storage, and production sync are not yet complete.
 
 ## Definition of done
 
@@ -71,3 +73,8 @@ A feature must:
 4. Protect user data and preserve it through upgrades.
 5. Have automated tests for critical logic and a verified Android build.
 6. Be described accurately; planned work must never be labelled complete.
+
+
+## Stage 2 — Core infrastructure status
+
+Stage 2 implementation is underway. The core contract, Android local schema and migrations, backend Alembic migrations, local backup/restore, structured logs, crash capture, connectivity monitoring/retry policy, configuration store, and package boundaries have been added. Acceptance still depends on the latest shared commit passing Android unit tests + APK build and backend tests. Known boundaries: local/backup data is not encrypted until Stage 8; the Android retry policy is a reusable foundation rather than a live remote-request retry flow; PostgreSQL backup scripts require the user's own Compose database and off-device backup retention.

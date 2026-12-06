@@ -21,6 +21,7 @@ See [UNIFIED-DATA-ARCHITECTURE.md](UNIFIED-DATA-ARCHITECTURE.md). Evidence, Enti
 - A SHA-256 checksum protects the payload against accidental corruption.
 - Restore validates the full file and relationships before replacing data in one SQLite transaction.
 - Backups are currently **not encrypted**. Keep exported files in a trusted location; encryption/key management is scheduled for Stage 8.
+- Operator-run PostgreSQL custom-format dump and restore scripts live under `backend/scripts/`; restores require an explicit confirmation flag and SHA-256 sidecar verification.
 
 ## 4. Logs and exception monitoring
 

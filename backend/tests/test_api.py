@@ -337,3 +337,19 @@ def test_duplicate_entity_key_returns_conflict_and_session_recovers(client):
         },
     )
     assert subsequent.status_code == 201
+
+
+
+def test_database_readiness_endpoint_is_separate_from_liveness(client):
+    response = client.get("/health/ready")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "database": "available"}
+
+
+def test_http_responses_include_request_correlation_id(client):
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.headers.get("X-Request-ID")
+    assert len(response.headers["X-Request-ID"]) == 36

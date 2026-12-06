@@ -46,8 +46,26 @@ Do not turn on `AUTO_CREATE_SCHEMA` outside local development/test. Existing pro
 - `GET /v1/entities?limit=50`
 - `POST /v1/entities`
 
+## PostgreSQL backup and restore
+
+Run from the repository root while the Compose database is healthy:
+
+```sh
+./backend/scripts/backup-postgres.sh
+```
+
+The script writes a custom-format PostgreSQL dump and a SHA-256 checksum under `backups/`, with restrictive local file permissions. Keep a copy away from the machine that runs the database.
+
+Restore is deliberately gated because it changes the target database:
+
+```sh
+CONFIRM_RESTORE=YES ./backend/scripts/restore-postgres.sh ./backups/atlas-postgres-YYYYMMDDTHHMMSSZ.dump
+```
+
+The checksum sidecar must be present and valid. The restore archive is checked before import and `pg_restore` uses a single transaction. Make a separate backup before every restore. These scripts require Docker Compose and a running Compose PostgreSQL service; they are not a hosted backup service and have not been tested against a live production deployment.
+
 ## Reliability boundary
 
 SQLAlchemy uses pre-ping and a finite connection recycle interval. The Android app monitors validated network availability and has a bounded retry policy for transient I/O errors; no remote sync or public-source API client is wired yet. The local Android evidence store remains independent of backend availability.
 
-This remains a personal foundation, not a production-ready public internet service. Before exposure, add TLS termination, a proper single-user identity/authorization design, rate limiting, managed secrets, network security review, and tested database backups. No uptime guarantee is claimed.
+This remains a personal foundation, not a production-ready public internet service. Before exposure, add TLS termination, a proper single-user identity/authorization design, rate limiting, managed secrets, network security review, and scheduled off-device backup retention. No uptime guarantee is claimed.
