@@ -160,12 +160,12 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
         item {
             OutlinedTextField(value = title, onValueChange = { title = it.take(500) },
                 label = { Text("资料标题") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                supportingText = { Text("${title.length}/500") })
+                supportingText = { Text(title.length.toString() + "/500") })
         }
         item {
             OutlinedTextField(value = url, onValueChange = { url = it.take(LocalEvidenceStore.MAX_URL_LENGTH) },
                 label = { Text("公开来源 URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                supportingText = { Text("${url.length}/${LocalEvidenceStore.MAX_URL_LENGTH}") })
+                supportingText = { Text(url.length.toString() + "/" + LocalEvidenceStore.MAX_URL_LENGTH) })
         }
         item {
             Button(
@@ -220,7 +220,7 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (isLoading) "正在加载…" else "重新加载列表") }
         }
-        item { Text("已保存 ${evidence.size} 条（最多显示最近 100 条）", style = MaterialTheme.typography.titleMedium) }
+        item { Text("已保存 " + evidence.size + " 条（最多显示最近 100 条）", style = MaterialTheme.typography.titleMedium) }
         if (evidence.isEmpty()) item { Text("暂无本地记录。可以先保存一条公开资料来源。") }
         items(evidence, key = { it.id }) { item ->
             Card(Modifier.fillMaxWidth()) {
@@ -228,8 +228,11 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
                     Text(item.title, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
                     Text(item.url, style = MaterialTheme.typography.bodySmall)
-                    Text("保存时间：${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.savedAt))}",
-                        style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        "保存时间：" + java.text.DateFormat.getDateTimeInstance()
+                            .format(java.util.Date(item.createdAt)),
+                        style = MaterialTheme.typography.labelSmall
+                    )
                 }
             }
         }
