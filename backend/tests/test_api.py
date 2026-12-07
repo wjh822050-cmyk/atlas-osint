@@ -398,7 +398,7 @@ def test_source_registry_lists_curated_sources(client):
     ]
     catalogue_only_sources = [
         source for source in sources
-        if source["id"] not in {"bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss"}
+        if source["id"] not in {"bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss", "euronews_english_rss"}
     ]
     assert all(source["enabled"] is True for source in implemented_sources)
     assert all(
