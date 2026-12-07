@@ -990,7 +990,7 @@ private fun AtlasConfigScreen(
     }
 }
 
-private fun openSourceUrl(context: android.content.Context, value: String) {
+internal fun openSourceUrl(context: android.content.Context, value: String) {
     val uri = runCatching { Uri.parse(value) }.getOrNull()
     if (uri == null || uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) {
         Toast.makeText(context, "来源链接无效，无法打开。", Toast.LENGTH_SHORT).show()
