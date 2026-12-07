@@ -413,6 +413,9 @@ def test_source_registry_lists_curated_sources(client):
     bbc = next(source for source in sources if source["id"] == "bbc_news_world_rss")
     assert bbc["access_mode"] == "rss"
     assert bbc["documentation_url"] == "https://feeds.bbci.co.uk/news/world/rss.xml"
+    dw = next(source for source in sources if source["id"] == "deutsche_welle_rss")
+    assert dw["access_mode"] == "rss"
+    assert dw["documentation_url"] == "https://rss.dw.com/rdf/rss-en-all"
 
 
 def test_source_registry_category_filter(client):
