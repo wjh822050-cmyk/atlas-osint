@@ -275,7 +275,7 @@ private fun OverviewScreen(connectivityMonitor: ConnectivityMonitor) {
         item { FeatureCard("证据与来源核验", "保存原始链接、来源信息、时间戳和内容指纹") }
         item { FeatureCard("实体与事件分析", "建立证据、实体及提及关系的本地数据基础") }
         item { FeatureCard("监测与分析报告", "后续支持变化提醒和可追溯报告") }
-        item { Text("说明：当前网络监测只报告连接状态；实际远端检索与同步尚未启用。", style = MaterialTheme.typography.bodySmall) }
+        item { Text("说明：GDELT 新闻检索直连公开 API；后端远端同步尚未启用。", style = MaterialTheme.typography.bodySmall) }
     }
 }
 
