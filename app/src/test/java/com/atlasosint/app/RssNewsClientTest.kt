@@ -65,7 +65,7 @@ class RssNewsClientTest {
     }
 
     @Test
-    fun matchesMultipleKeywordsAcrossTitleAndExcerptAndLoadsMultipleFeeds() = runBlocking {
+    fun defaultSearchUsesOnlyTheSelectedBbcProviderFeeds() = runBlocking {
         val requestedFeeds = mutableListOf<String>()
         val client = RssNewsClient(
             transport = RssHttpTransport { url, _, _ ->
@@ -77,7 +77,7 @@ class RssNewsClientTest {
         val results = client.search("TECHNOLOGY companies")
         assertEquals(1, results.size)
         assertEquals("Technology market update", results.single().title)
-        assertEquals(7, requestedFeeds.size)
+        assertEquals(5, requestedFeeds.size)
         assertTrue(requestedFeeds.any { it.contains("/news/world/rss.xml") })
         assertTrue(requestedFeeds.any { it.contains("/news/technology/rss.xml") })
         assertTrue(requestedFeeds.contains("https://rss.dw.com/rdf/rss-en-all"))
@@ -108,14 +108,14 @@ class RssNewsClientTest {
     }
 
     @Test
-    fun rejectsNonSuccessfulProviderResponses() = runBlocking {
+    fun rejectsNonSuccessfulSelectedProviderResponses() = runBlocking {
         val client = RssNewsClient(
             transport = RssHttpTransport { _, _, _ ->
                 RssHttpResponse(503, "text/plain", "unavailable")
             }
         )
 
-        val error = runCatching { client.search("global") }.exceptionOrNull()
+        val error = runCatching { client.search("global", provider = RssNewsProvider.BBC) }.exceptionOrNull()
         assertTrue(error?.message.orEmpty().contains("HTTP 503"))
     }
 
