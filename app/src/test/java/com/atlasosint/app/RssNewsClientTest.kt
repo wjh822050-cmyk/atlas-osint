@@ -65,6 +65,20 @@ class RssNewsClientTest {
     }
 
     @Test
+    fun multiWordSearchKeepsArticlesMatchingAnyQueryTerm() = runBlocking {
+        val client = RssNewsClient(
+            transport = RssHttpTransport { _, _, _ ->
+                RssHttpResponse(200, "application/rss+xml; charset=utf-8", fixture)
+            }
+        )
+
+        val results = client.search("technology climate")
+        assertEquals(2, results.size)
+        assertTrue(results.any { it.title.contains("Technology") })
+        assertTrue(results.any { it.title.contains("climate", ignoreCase = true) })
+    }
+
+    @Test
     fun defaultSearchUsesOnlyTheSelectedBbcProviderFeeds() = runBlocking {
         val requestedFeeds = mutableListOf<String>()
         val client = RssNewsClient(
