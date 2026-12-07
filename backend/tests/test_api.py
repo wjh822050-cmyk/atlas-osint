@@ -392,8 +392,12 @@ def test_source_registry_lists_curated_sources(client):
     assert {source["id"] for source in sources} == {
         "gdelt", "openalex", "crossref", "sec_edgar", "data_gov"
     }
-    assert all(source["enabled"] is False for source in sources)
-    assert all(source["status"] == "catalogued_not_connected" for source in sources)
+    gdelt = next(source for source in sources if source["id"] == "gdelt")
+    other_sources = [source for source in sources if source["id"] != "gdelt"]
+    assert gdelt["enabled"] is True
+    assert gdelt["status"] == "connector_implemented_not_live_verified"
+    assert all(source["enabled"] is False for source in other_sources)
+    assert all(source["status"] == "catalogued_not_connected" for source in other_sources)
 
 
 def test_source_registry_category_filter(client):
