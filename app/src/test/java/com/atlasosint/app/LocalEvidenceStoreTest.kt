@@ -360,4 +360,35 @@ class LocalEvidenceStoreTest {
             }
         }
     }
+
+    @Test
+    fun saveIfAbsentDoesNotDuplicateProviderArticles() {
+        val first = store.saveIfAbsent(
+            title = "GDELT article",
+            url = "https://news.example.org/story",
+            sourceName = "GDELT Project",
+            sourceType = "news",
+            publishedAt = "2026-12-07T09:00:00Z",
+            collectedAt = "2026-12-07T09:01:00Z",
+            excerpt = "language=English",
+            contentHash = "a".repeat(64)
+        )
+        val duplicate = store.saveIfAbsent(
+            title = "GDELT article updated",
+            url = "https://news.example.org/story",
+            sourceName = "GDELT Project",
+            sourceType = "news",
+            publishedAt = null,
+            collectedAt = "2026-12-07T09:02:00Z",
+            excerpt = null,
+            contentHash = null
+        )
+
+        assertTrue(first.second)
+        assertEquals(first.first, duplicate.first)
+        assertFalse(duplicate.second)
+        assertEquals(1, store.getLatest().size)
+    }
+
+
 }
