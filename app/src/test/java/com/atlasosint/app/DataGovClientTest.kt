@@ -82,7 +82,7 @@ class DataGovClientTest {
     fun rejectsInvalidQueryAndLimit() {
         val client = DataGovClient()
         assertTrue(runCatching { runBlocking { client.search("x") } }.exceptionOrNull() is IllegalArgumentException)
-        assertTrue(runCatching { runBlocking { client.search("climate", 21) } }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { runBlocking { client.search("climate", 41) } }.exceptionOrNull() is IllegalArgumentException)
     }
 
     @Test
