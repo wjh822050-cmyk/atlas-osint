@@ -101,8 +101,11 @@ Stage 2 implementation is underway. The core contract, Android local schema and 
 - [ ] Perform a controlled live in-app Data.gov search smoke test; fixture-based CI does not prove device-side upstream availability.
 - [ ] Run backend CI and Android build for the EU government-data connector.
 - [ ] Perform a controlled live in-app EU catalogue search smoke test; fixture-based CI does not prove device-side upstream availability.
-- [ ] Expand government coverage beyond the U.S. and EU using official national and international public-data portals, one independently tested connector at a time.
+- [x] Add the UK Data.gov.uk connector using the official CKAN `package_search` POST API, with bounded request/result sizes, an 8-second timeout, no redirects, and independent Android/backend tests.
+- [ ] Run backend CI and Android APK build for the UK connector.
+- [ ] Perform a controlled live in-app UK catalogue search smoke test; fixture-based CI does not prove device-side upstream availability.
+- [ ] After UK smoke test, freeze the initial government catalogue set at U.S. Data.gov, EU data.europa.eu, and UK Data.gov.uk while the remaining planned national/international slots are assessed; do not add portals without a coverage gap.
 
-The source registry is metadata, not a promise that every provider is live-verified. The four news providers expose published item metadata and original links, not full-text article retrieval. Data.gov is the first government-data pilot and searches dataset catalogue metadata only; it does not download underlying datasets and does not represent global government coverage. Review each provider's current terms before redistribution or commercial use.
+The source registry is metadata, not a promise that every provider is live-verified. The four news providers expose published item metadata and original links, not full-text article retrieval. Data.gov and data.gov.uk search dataset catalogue metadata only; they do not download underlying datasets and do not represent global government coverage. The UK connector follows the official CKAN API guidance: POST JSON to `https://data.gov.uk/api/action/package_search`; the provider states that an API key is not required and no API rate limits are imposed. Review each provider's current terms before redistribution or commercial use.
 
 

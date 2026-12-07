@@ -154,13 +154,14 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
     val rssClient = remember { RssNewsClient() }
     val dataGovClient = remember { DataGovClient() }
     val euDataClient = remember { EuDataClient() }
+    val ukDataClient = remember { UkDataClient() }
     var query by remember { mutableStateOf("") }
     var selectedProvider by remember { mutableStateOf(RssNewsProvider.BBC) }
     var selectedGovernmentProvider by remember { mutableStateOf("data_gov") }
     var selectedMode by remember { mutableStateOf("news") }
     var isSearching by remember { mutableStateOf(false) }
     var message by remember {
-        mutableStateOf("已默认选择 BBC。政府数据可分别检索美国 Data.gov 和欧盟 data.europa.eu 官方目录。")
+        mutableStateOf("已默认选择 BBC。政府数据可分别检索美国 Data.gov、欧盟 data.europa.eu 和英国 data.gov.uk 官方目录。")
     }
 
     LazyColumn(
@@ -215,7 +216,7 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("data_gov" to "美国 Data.gov", "eu_data" to "欧盟 data.europa.eu").forEach { (provider, label) ->
+                    listOf("data_gov" to "美国 Data.gov", "eu_data" to "欧盟 data.europa.eu", "uk_data" to "英国 data.gov.uk").forEach { (provider, label) ->
                         FilterChip(
                             selected = selectedGovernmentProvider == provider,
                             onClick = { selectedGovernmentProvider = provider; datasets.clear(); savedUrls.clear() },
@@ -225,10 +226,10 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
                     }
                 }
                 Text(
-                    if (selectedGovernmentProvider == "eu_data") {
-                        "欧盟官方公共数据目录：data.europa.eu"
-                    } else {
-                        "美国官方公共数据目录：Data.gov"
+                    when (selectedGovernmentProvider) {
+                        "eu_data" -> "欧盟官方公共数据目录：data.europa.eu"
+                        "uk_data" -> "英国官方公共数据目录：data.gov.uk"
+                        else -> "美国官方公共数据目录：Data.gov"
                     },
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -254,27 +255,35 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
                     datasets.clear()
                     savedUrls.clear()
                     message = if (selectedMode == "government") {
-                        "正在检索 ${if (selectedGovernmentProvider == "eu_data") "欧盟 data.europa.eu" else "美国 Data.gov"} 官方政府数据目录…"
+                        "正在检索 ${when (selectedGovernmentProvider) { "eu_data" -> "欧盟 data.europa.eu"; "uk_data" -> "英国 data.gov.uk"; else -> "美国 Data.gov" }} 官方政府数据目录…"
                     } else {
                         "正在获取 ${selectedProvider.displayName} RSS，并在本地筛选关键词…"
                     }
                     scope.launch {
                         try {
                             if (selectedMode == "government") {
-                                val results = if (selectedGovernmentProvider == "eu_data") {
-                                    euDataClient.search(query, limit = 20)
-                                } else {
-                                    dataGovClient.search(query, limit = 20)
+                                val results = when (selectedGovernmentProvider) {
+                                    "eu_data" -> euDataClient.search(query, limit = 20)
+                                    "uk_data" -> ukDataClient.search(query, limit = 20)
+                                    else -> dataGovClient.search(query, limit = 20)
                                 }
                                 datasets.clear()
                                 datasets.addAll(results)
-                                val providerLabel = if (selectedGovernmentProvider == "eu_data") "欧盟 data.europa.eu" else "Data.gov"
+                                val providerLabel = when (selectedGovernmentProvider) {
+                                    "eu_data" -> "欧盟 data.europa.eu"
+                                    "uk_data" -> "英国 data.gov.uk"
+                                    else -> "美国 Data.gov"
+                                }
                                 message = if (results.isEmpty()) {
                                     "$providerLabel 已响应，但没有找到匹配的数据集目录。请尝试更简短或不同的关键词。"
                                 } else {
                                     "检索完成：找到 ${results.size} 条 $providerLabel 政府数据目录记录。选择需要保存的资料。"
                                 }
-                                AtlasLogger.info(if (selectedGovernmentProvider == "eu_data") "eu_data_catalogue_search_succeeded" else "data_gov_catalogue_search_succeeded")
+                                AtlasLogger.info(when (selectedGovernmentProvider) {
+                                    "eu_data" -> "eu_data_catalogue_search_succeeded"
+                                    "uk_data" -> "uk_data_catalogue_search_succeeded"
+                                    else -> "data_gov_catalogue_search_succeeded"
+                                })
                             } else {
                                 val results = rssClient.search(query, provider = selectedProvider, maxRecords = 30).map {
                                     NewsArticleRow(
@@ -299,7 +308,11 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
                             throw cancelled
                         } catch (error: Exception) {
                             AtlasLogger.warn(if (selectedMode == "government") {
-                                if (selectedGovernmentProvider == "eu_data") "eu_data_catalogue_search_failed" else "data_gov_catalogue_search_failed"
+                                when (selectedGovernmentProvider) {
+                                    "eu_data" -> "eu_data_catalogue_search_failed"
+                                    "uk_data" -> "uk_data_catalogue_search_failed"
+                                    else -> "data_gov_catalogue_search_failed"
+                                }
                             } else "single_provider_rss_news_search_failed")
                             message = error.message ?: "公开资料来源暂时不可用，请稍后重试。"
                         } finally {
