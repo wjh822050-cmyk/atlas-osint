@@ -26,9 +26,23 @@ enum class RssNewsProvider(val displayName: String, internal val feedUrls: List<
         "https://feeds.bbci.co.uk/news/business/rss.xml",
         "https://feeds.bbci.co.uk/news/technology/rss.xml",
         "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
-        "https://feeds.bbci.co.uk/news/health/rss.xml"
+        "https://feeds.bbci.co.uk/news/health/rss.xml",
+        "https://feeds.bbci.co.uk/news/uk/rss.xml",
+        "https://feeds.bbci.co.uk/news/politics/rss.xml",
+        "https://feeds.bbci.co.uk/news/education/rss.xml",
+        "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",
+        "https://feeds.bbci.co.uk/news/world/africa/rss.xml",
+        "https://feeds.bbci.co.uk/news/world/asia/rss.xml"
     )),
-    DEUTSCHE_WELLE("Deutsche Welle", listOf("https://rss.dw.com/rdf/rss-en-all")),
+    DEUTSCHE_WELLE("Deutsche Welle", listOf(
+        "https://rss.dw.com/rdf/rss-en-all",
+        "https://rss.dw.com/rdf/rss-en-top",
+        "https://rss.dw.com/rdf/rss-en-world",
+        "https://rss.dw.com/rdf/rss-en-ger",
+        "https://rss.dw.com/rdf/rss-en-eu",
+        "https://rss.dw.com/rdf/rss-en-asia",
+        "https://rss.dw.com/rdf/rss-en-bus"
+    )),
     AL_JAZEERA("Al Jazeera", listOf("https://www.aljazeera.com/xml/rss/all.xml")),
     EURONEWS("Euronews", listOf(
         "https://www.euronews.com/rss",
@@ -36,12 +50,8 @@ enum class RssNewsProvider(val displayName: String, internal val feedUrls: List<
         "https://www.euronews.com/rss?format=mrss&level=vertical&name=my-europe",
         "https://www.euronews.com/rss?format=mrss&level=theme&name=news",
         "https://www.euronews.com/rss?format=mrss&level=vertical&name=business",
-        "https://www.euronews.com/rss?format=mrss&level=vertical&name=next",
-        "https://www.euronews.com/rss?format=mrss&level=vertical&name=travel",
-        "https://www.euronews.com/rss?format=mrss&level=vertical&name=culture",
         "https://www.euronews.com/rss?format=mrss&level=vertical&name=earth",
-        "https://www.euronews.com/rss?format=mrss&level=vertical&name=health",
-        "https://www.euronews.com/rss?format=mrss&level=theme&name=sport"
+        "https://www.euronews.com/rss?format=mrss&level=vertical&name=health"
     ))
 }
 
