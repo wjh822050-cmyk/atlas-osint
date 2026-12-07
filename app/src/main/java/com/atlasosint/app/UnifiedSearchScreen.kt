@@ -84,17 +84,17 @@ private class UnifiedSearchCoordinator(
             },
             async {
                 runSource("美国 Data.gov") {
-                    dataGovClient.search(query, 20).map { it.toUnifiedSearchResult() }
+                    dataGovClient.search(query, 40).map { it.toUnifiedSearchResult() }
                 }
             },
             async {
                 runSource("欧盟 data.europa.eu") {
-                    euDataClient.search(query, 20).map { it.toUnifiedSearchResult() }
+                    euDataClient.search(query, 40).map { it.toUnifiedSearchResult() }
                 }
             },
             async {
                 runSource("英国 data.gov.uk") {
-                    ukDataClient.search(query, 20).map { it.toUnifiedSearchResult() }
+                    ukDataClient.search(query, 40).map { it.toUnifiedSearchResult() }
                 }
             }
         )
