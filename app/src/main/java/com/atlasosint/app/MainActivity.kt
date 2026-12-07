@@ -130,15 +130,29 @@ private fun AtlasApp(
 }
 
 
+private data class NewsArticleRow(
+    val title: String,
+    val url: String,
+    val sourceName: String,
+    val publishedAt: String?,
+    val collectedAt: String,
+    val excerpt: String,
+    val contentHash: String
+)
+
 @Composable
 private fun GdeltSearchScreen(store: LocalEvidenceStore) {
     val scope = rememberCoroutineScope()
-    val articles = remember { mutableStateListOf<GdeltArticle>() }
+    val articles = remember { mutableStateListOf<NewsArticleRow>() }
     val savedUrls = remember { mutableStateListOf<String>() }
-    val client = remember { GdeltNewsClient() }
+    val gdeltClient = remember { GdeltNewsClient() }
+    val rssClient = remember { RssNewsClient() }
     var query by remember { mutableStateOf("") }
+    var selectedProvider by remember { mutableStateOf("GDELT") }
     var isSearching by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("输入关键词，检索 GDELT 收录的近期全球新闻。") }
+    var message by remember {
+        mutableStateOf("选择新闻源并输入关键词。GDELT 与 BBC RSS 相互独立；RSS 在下载的世界新闻条目中进行本地关键词筛选。")
+    }
 
     LazyColumn(
         Modifier.fillMaxSize().padding(16.dp),
@@ -147,9 +161,23 @@ private fun GdeltSearchScreen(store: LocalEvidenceStore) {
         item {
             Text("全球新闻检索", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "数据源：GDELT Project · 无需 API Key · 最近 3 个月覆盖范围内检索。每次最多返回 50 条。",
+                "备用来源：BBC News World RSS（免费公开订阅）。RSS 返回标题、摘要和原文链接，不代表完整文章内容。",
                 style = MaterialTheme.typography.bodySmall
             )
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = selectedProvider == "GDELT",
+                    onClick = { if (!isSearching) selectedProvider = "GDELT" },
+                    label = { Text("GDELT") }
+                )
+                FilterChip(
+                    selected = selectedProvider == "BBC RSS",
+                    onClick = { if (!isSearching) selectedProvider = "BBC RSS" },
+                    label = { Text("BBC RSS") }
+                )
+            }
         }
         item {
             OutlinedTextField(
@@ -166,23 +194,54 @@ private fun GdeltSearchScreen(store: LocalEvidenceStore) {
                 onClick = {
                     if (isSearching) return@Button
                     isSearching = true
-                    message = "正在连接 GDELT 新闻源…"
+                    articles.clear()
+                    savedUrls.clear()
+                    message = if (selectedProvider == "GDELT") {
+                        "正在连接 GDELT 新闻源…"
+                    } else {
+                        "正在获取 BBC 世界新闻 RSS，并在本地筛选关键词…"
+                    }
                     scope.launch {
                         try {
-                            val results = client.search(query, timespan = "1d", maxRecords = 25)
+                            val results = if (selectedProvider == "GDELT") {
+                                gdeltClient.search(query, timespan = "1d", maxRecords = 25).map {
+                                    NewsArticleRow(
+                                        it.title, it.url, "GDELT Project", it.publishedAt,
+                                        it.collectedAt, it.excerpt, it.contentHash
+                                    )
+                                }
+                            } else {
+                                rssClient.search(query, maxRecords = 30).map {
+                                    NewsArticleRow(
+                                        it.title, it.url, "BBC News · World RSS", it.publishedAt,
+                                        it.collectedAt, it.excerpt, it.contentHash
+                                    )
+                                }
+                            }
                             articles.clear()
                             articles.addAll(results)
-                            savedUrls.clear()
                             message = if (results.isEmpty()) {
-                                "本次没有检索到匹配新闻。可以更换关键词后重试。"
+                                if (selectedProvider == "BBC RSS") {
+                                    "RSS 已获取，但当前订阅条目中没有匹配关键词。RSS 不是全文搜索服务，请换用标题/摘要中的关键词。"
+                                } else {
+                                    "本次没有检索到匹配新闻。可以更换关键词后重试。"
+                                }
                             } else {
                                 "检索完成：找到 ${results.size} 条新闻。选择需要保存的资料。"
                             }
-                            AtlasLogger.info("gdelt_news_search_succeeded")
+                            AtlasLogger.info(if (selectedProvider == "GDELT") {
+                                "gdelt_news_search_succeeded"
+                            } else {
+                                "bbc_rss_news_search_succeeded"
+                            })
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            AtlasLogger.warn("gdelt_news_search_failed")
+                            AtlasLogger.warn(if (selectedProvider == "GDELT") {
+                                "gdelt_news_search_failed"
+                            } else {
+                                "bbc_rss_news_search_failed"
+                            })
                             message = error.message ?: "新闻源暂时不可用，请稍后重试。"
                         } finally {
                             isSearching = false
@@ -190,7 +249,7 @@ private fun GdeltSearchScreen(store: LocalEvidenceStore) {
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (isSearching) "正在检索…" else "检索全球新闻") }
+            ) { Text(if (isSearching) "正在检索…" else "检索新闻") }
         }
         item { Text(message, style = MaterialTheme.typography.bodySmall) }
         items(articles, key = { it.url }) { article ->
@@ -202,7 +261,7 @@ private fun GdeltSearchScreen(store: LocalEvidenceStore) {
                     Text(article.title, style = MaterialTheme.typography.titleMedium)
                     Text(article.url, style = MaterialTheme.typography.bodySmall)
                     Text(
-                        "来源：GDELT Project" +
+                        "来源：${article.sourceName}" +
                             (article.publishedAt?.let { " · 发布时间：$it" } ?: " · 发布时间未知"),
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -218,7 +277,7 @@ private fun GdeltSearchScreen(store: LocalEvidenceStore) {
                                         store.saveIfAbsent(
                                             title = article.title,
                                             url = article.url,
-                                            sourceName = "GDELT Project",
+                                            sourceName = article.sourceName,
                                             sourceType = "news",
                                             publishedAt = article.publishedAt,
                                             collectedAt = article.collectedAt,
@@ -232,11 +291,11 @@ private fun GdeltSearchScreen(store: LocalEvidenceStore) {
                                     } else {
                                         "这条新闻已经存在于本地证据库。"
                                     }
-                                    AtlasLogger.info("gdelt_article_saved_locally")
+                                    AtlasLogger.info("news_article_saved_locally")
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (error: Exception) {
-                                    AtlasLogger.error("gdelt_article_save_failed", error)
+                                    AtlasLogger.error("news_article_save_failed", error)
                                     message = "保存失败，请稍后重试。"
                                 }
                             }
