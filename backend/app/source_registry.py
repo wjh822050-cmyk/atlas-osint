@@ -16,8 +16,8 @@ SOURCE_REGISTRY = [
         "documentation_url": "https://blog.gdeltproject.org/gdelt-2-0-our-global-world-in-realtime/",
         "terms_url": "https://www.gdeltproject.org/about.html",
         "authentication_required": False,
-        "status": "catalogued_not_connected",
-        "enabled": False,
+        "status": "connector_implemented_not_live_verified",
+        "enabled": True,
     },
     {
         "id": "openalex",
