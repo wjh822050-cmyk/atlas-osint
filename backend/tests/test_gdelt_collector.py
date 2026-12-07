@@ -1,11 +1,43 @@
+from datetime import datetime, timezone
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from app import security
-from app.database import get_db
+from app.database import Base, get_db
 from app.gdelt_collector import GDELTProviderError, search_articles
 from app.main import app
+
+
+@pytest.fixture
+def client(monkeypatch):
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    testing_sessions = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        db = testing_sessions()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    monkeypatch.setattr(security.settings, "app_env", "development")
+    monkeypatch.setattr(security.settings, "api_key", "test-api-key")
+    with TestClient(app) as test_client:
+        yield test_client
+    app.dependency_overrides.clear()
+    Base.metadata.drop_all(bind=engine)
+    engine.dispose()
 
 
 def _article(title="Example headline", url="https://news.example.org/story/1"):
@@ -121,7 +153,7 @@ def test_gdelt_collection_endpoint_saves_and_deduplicates(client, monkeypatch, f
                 "source_name": "GDELT Project",
                 "source_type": "news",
                 "published_at": None,
-                "collected_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+                "collected_at": datetime.now(timezone.utc),
                 "excerpt": "provider=GDELT Project | language=English",
                 "content_hash": "a" * 64,
             },
