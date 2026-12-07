@@ -118,11 +118,130 @@ private fun AtlasApp(
             Surface(Modifier.fillMaxSize().padding(padding)) {
                 when (selected) {
                     0 -> OverviewScreen(connectivityMonitor)
-                    1 -> PlaceholderScreen("全球公开资料检索", "公开数据源接入后启用；目前不会显示虚构的检索结果。")
+                    1 -> GdeltSearchScreen(evidenceStore)
                     2 -> EvidenceScreen(evidenceStore)
                     3 -> PlaceholderScreen("监测中心", "监测任务与提醒服务接入后启用。")
                     4 -> PlaceholderScreen("分析记录", "调查项目、笔记和报告工作流将在后续阶段实现。")
                     else -> AtlasConfigScreen(configStore, connectivityMonitor)
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun GdeltSearchScreen(store: LocalEvidenceStore) {
+    val scope = rememberCoroutineScope()
+    val articles = remember { mutableStateListOf<GdeltArticle>() }
+    val savedUrls = remember { mutableStateListOf<String>() }
+    val client = remember { GdeltNewsClient() }
+    var query by remember { mutableStateOf("") }
+    var isSearching by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("输入关键词，检索 GDELT 收录的近期全球新闻。") }
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Text("全球新闻检索", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                "数据源：GDELT Project · 无需 API Key · 最近 3 个月覆盖范围内检索。每次最多返回 50 条。",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        item {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it.take(200) },
+                label = { Text("关键词或短语") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+        }
+        item {
+            Button(
+                enabled = !isSearching && query.trim().length >= 2,
+                onClick = {
+                    if (isSearching) return@Button
+                    isSearching = true
+                    message = "正在连接 GDELT 新闻源…"
+                    scope.launch {
+                        try {
+                            val results = client.search(query, timespan = "1d", maxRecords = 25)
+                            articles.clear()
+                            articles.addAll(results)
+                            savedUrls.clear()
+                            message = if (results.isEmpty()) {
+                                "本次没有检索到匹配新闻。可以更换关键词后重试。"
+                            } else {
+                                "检索完成：找到 ${results.size} 条新闻。选择需要保存的资料。"
+                            }
+                            AtlasLogger.info("gdelt_news_search_succeeded")
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            AtlasLogger.warn("gdelt_news_search_failed")
+                            message = error.message ?: "新闻源暂时不可用，请稍后重试。"
+                        } finally {
+                            isSearching = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (isSearching) "正在检索…" else "检索全球新闻") }
+        }
+        item { Text(message, style = MaterialTheme.typography.bodySmall) }
+        items(articles, key = { it.url }) { article ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(article.title, style = MaterialTheme.typography.titleMedium)
+                    Text(article.url, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "来源：GDELT Project" +
+                            (article.publishedAt?.let { " · 发布时间：$it" } ?: " · 发布时间未知"),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (article.excerpt.isNotBlank()) {
+                        Text(article.excerpt, style = MaterialTheme.typography.bodySmall)
+                    }
+                    OutlinedButton(
+                        enabled = article.url !in savedUrls,
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    val (_, inserted) = withContext(Dispatchers.IO) {
+                                        store.saveIfAbsent(
+                                            title = article.title,
+                                            url = article.url,
+                                            sourceName = "GDELT Project",
+                                            sourceType = "news",
+                                            publishedAt = article.publishedAt,
+                                            collectedAt = article.collectedAt,
+                                            excerpt = article.excerpt,
+                                            contentHash = article.contentHash
+                                        )
+                                    }
+                                    savedUrls.add(article.url)
+                                    message = if (inserted) {
+                                        "已保存到本地证据库；断网后仍可查看。"
+                                    } else {
+                                        "这条新闻已经存在于本地证据库。"
+                                    }
+                                    AtlasLogger.info("gdelt_article_saved_locally")
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    AtlasLogger.error("gdelt_article_save_failed", error)
+                                    message = "保存失败，请稍后重试。"
+                                }
+                            }
+                        }
+                    ) { Text(if (article.url in savedUrls) "已处理" else "保存到本地证据库") }
                 }
             }
         }
@@ -148,11 +267,11 @@ private fun OverviewScreen(connectivityMonitor: ConnectivityMonitor) {
                     Text("本地证据数据库：已启用")
                     Text("网络状态：" + if (online) "已连接互联网" else "离线或网络不可用")
                     Text("远端数据同步：尚未接入")
-                    Text("公开资料检索：尚未接入")
+                    Text("公开资料检索：GDELT 新闻源已接入")
                 }
             }
         }
-        item { FeatureCard("公开资料检索", "后续接入新闻、学术、企业与政府开放数据") }
+        item { FeatureCard("公开资料检索", "已接入 GDELT 全球新闻检索；其他来源逐项接入") }
         item { FeatureCard("证据与来源核验", "保存原始链接、来源信息、时间戳和内容指纹") }
         item { FeatureCard("实体与事件分析", "建立证据、实体及提及关系的本地数据基础") }
         item { FeatureCard("监测与分析报告", "后续支持变化提醒和可追溯报告") }
