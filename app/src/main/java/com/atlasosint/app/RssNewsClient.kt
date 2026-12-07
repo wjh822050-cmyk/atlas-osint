@@ -55,42 +55,55 @@ internal object RssFeedHosts {
 
 class UrlConnectionRssTransport : RssHttpTransport {
     override fun get(url: URL, connectTimeoutMillis: Int, readTimeoutMillis: Int): RssHttpResponse {
-        require(url.protocol == "https" && url.host in RssFeedHosts.allowed) {
-            "RSS feed host is not allowlisted"
-        }
-        val connection = url.openConnection() as? HttpURLConnection
-            ?: throw IOException("Unsupported RSS connection")
-        try {
-            connection.requestMethod = "GET"
-            connection.connectTimeout = connectTimeoutMillis
-            connection.readTimeout = readTimeoutMillis
-            connection.instanceFollowRedirects = false
-            connection.useCaches = false
-            connection.setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml")
-            connection.setRequestProperty("User-Agent", "ATLAS-OSINT-Android/1.0 (personal public-source reader)")
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                var total = 0
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    if (total > MAX_RESPONSE_BYTES) throw IOException("RSS response is too large")
-                    output.write(buffer, 0, count)
+        var currentUrl = url
+        repeat(MAX_REDIRECTS + 1) { redirectCount ->
+            require(currentUrl.protocol == "https" && currentUrl.host in RssFeedHosts.allowed) {
+                "RSS redirect target is not an allowlisted HTTPS host"
+            }
+            val connection = currentUrl.openConnection() as? HttpURLConnection
+                ?: throw IOException("Unsupported RSS connection")
+            try {
+                connection.requestMethod = "GET"
+                connection.connectTimeout = connectTimeoutMillis
+                connection.readTimeout = readTimeoutMillis
+                connection.instanceFollowRedirects = false
+                connection.useCaches = false
+                connection.setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml")
+                connection.setRequestProperty("User-Agent", "ATLAS-OSINT-Android/1.0 (personal public-source reader)")
+                val status = connection.responseCode
+                if (status in REDIRECT_CODES) {
+                    if (redirectCount == MAX_REDIRECTS) throw IOException("RSS redirect limit exceeded")
+                    val location = connection.getHeaderField("Location")
+                        ?: throw IOException("RSS redirect has no Location header")
+                    currentUrl = URL(currentUrl, location)
+                    return@repeat
                 }
-                output.toString(StandardCharsets.UTF_8.name())
-            }.orEmpty()
-            return RssHttpResponse(status, connection.contentType, body)
-        } finally {
-            connection.disconnect()
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_RESPONSE_BYTES) throw IOException("RSS response is too large")
+                        output.write(buffer, 0, count)
+                    }
+                    output.toString(StandardCharsets.UTF_8.name())
+                }.orEmpty()
+                return RssHttpResponse(status, connection.contentType, body)
+            } finally {
+                connection.disconnect()
+            }
         }
+        throw IOException("RSS redirect could not be resolved")
     }
 
     companion object {
         private const val MAX_RESPONSE_BYTES = 512 * 1024
+        private const val MAX_REDIRECTS = 3
+        private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
     }
 }
 
@@ -139,11 +152,10 @@ class RssNewsClient(
             collected.distinctBy { it.url }
                 .filter { article ->
                     val searchableText = normalizeForSearch("${article.title} ${article.excerpt}")
-                    matchingTerms.all { term ->
-                        searchableText.split(Regex("\\s+")).any { word ->
-                            word == term || word.contains(term)
-                        }
-                    }
+                    // RSS feeds are broad current-article feeds, not query endpoints.
+                    // OR matching avoids dropping an otherwise relevant article just because
+                    // the publisher omitted one of several words from its short summary.
+                    matchingTerms.any { term -> searchableText.contains(term) }
                 }
                 .take(maxRecords)
         }
