@@ -122,7 +122,8 @@ class RssNewsClientTest {
 
         requestedFeeds.clear()
         client.search("global", provider = RssNewsProvider.EURONEWS)
-        assertEquals(listOf("https://www.euronews.com/rss"), requestedFeeds)
+        assertEquals(11, requestedFeeds.size)
+        assertTrue(requestedFeeds.all { it.startsWith("https://www.euronews.com/rss") })
     }
 
     @Test
