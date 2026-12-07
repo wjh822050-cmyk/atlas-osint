@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -125,6 +127,10 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
         UnifiedSearchCoordinator(RssNewsClient(), DataGovClient(), EuDataClient(), UkDataClient())
     }
     var query by remember { mutableStateOf("") }
+    var selectedSource by remember { mutableStateOf("全部来源") }
+    var selectedRegion by remember { mutableStateOf("全部地区") }
+    var selectedCategory by remember { mutableStateOf("全部类别") }
+    var selectedTimeRange by remember { mutableStateOf(UnifiedSearchTimeRange.ALL) }
     var isSearching by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("输入关键词后，一次检索已接入的 4 个国际新闻来源和 3 个政府数据目录。单个来源不可用时，其他来源仍会继续返回结果。") }
 
@@ -186,8 +192,49 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
                 }
             ) { Text(if (isSearching) "正在检索…" else "检索全部来源") }
         }
+        item {
+            val sourceOptions = listOf("全部来源") + results.map { it.sourceName }.distinct().sorted()
+            val regionValues = results.mapNotNull { it.region }.distinct().sorted()
+            val regionOptions = listOf("全部地区") + regionValues +
+                if (results.any { it.region == null }) listOf("未标注") else emptyList()
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("筛选结果", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterDropdown("来源", selectedSource, sourceOptions) { selectedSource = it }
+                    FilterDropdown("地区", selectedRegion, regionOptions) { selectedRegion = it }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterDropdown(
+                        "类别",
+                        selectedCategory,
+                        listOf("全部类别", "国际新闻", "政府数据目录")
+                    ) { selectedCategory = it }
+                    FilterDropdown(
+                        "时间",
+                        selectedTimeRange.label,
+                        UnifiedSearchTimeRange.entries.map { it.label }
+                    ) { label ->
+                        selectedTimeRange = UnifiedSearchTimeRange.entries.first { it.label == label }
+                    }
+                }
+            }
+        }
         item { Text(message, style = MaterialTheme.typography.bodySmall) }
-        items(results, key = { it.id }) { result ->
+        val visibleResults = filterUnifiedSearchResults(
+            results = results,
+            sourceName = selectedSource.takeUnless { it == "全部来源" },
+            region = selectedRegion.takeUnless { it == "全部地区" },
+            sourceType = when (selectedCategory) {
+                "国际新闻" -> UnifiedSearchSourceType.NEWS
+                "政府数据目录" -> UnifiedSearchSourceType.GOVERNMENT
+                else -> null
+            },
+            timeRange = selectedTimeRange
+        )
+        item {
+            Text("显示 ${visibleResults.size} / ${results.size} 条结果", style = MaterialTheme.typography.bodySmall)
+        }
+        items(visibleResults, key = { it.id }) { result ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(result.title, style = MaterialTheme.typography.titleMedium)
