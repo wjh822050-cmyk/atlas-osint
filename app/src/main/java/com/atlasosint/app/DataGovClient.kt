@@ -19,7 +19,8 @@ data class GovernmentDataset(
     val modifiedAt: String?,
     val excerpt: String?,
     val collectedAt: String,
-    val contentHash: String
+    val contentHash: String,
+    val sourceName: String = "Data.gov"
 )
 
 data class DataGovHttpResponse(val statusCode: Int, val body: String)
