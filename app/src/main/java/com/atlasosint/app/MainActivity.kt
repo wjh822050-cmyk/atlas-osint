@@ -155,7 +155,7 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
     var selectedProvider by remember { mutableStateOf(RssNewsProvider.ALL) }
     var isSearching by remember { mutableStateOf(false) }
     var message by remember {
-        mutableStateOf("输入关键词，在 BBC 与 Deutsche Welle 的 RSS 条目中筛选新闻。")
+        mutableStateOf("输入关键词，在 BBC、Deutsche Welle 和 Al Jazeera 的 RSS 条目中筛选新闻。")
     }
 
     LazyColumn(
@@ -165,14 +165,14 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
         item {
             Text("全球新闻检索", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "可分别选择 BBC、Deutsche Welle，或同时检索全部来源。支持多关键词筛选；RSS 返回标题、摘要和原文链接，不代表完整文章内容。",
+                "可分别选择 BBC、Deutsche Welle、Al Jazeera，或同时检索全部来源。支持多关键词筛选；RSS 返回标题、摘要和原文链接，不代表完整文章内容。",
                 style = MaterialTheme.typography.bodySmall
             )
         }
         item {
             Text("选择新闻来源", style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(RssNewsProvider.ALL, RssNewsProvider.BBC, RssNewsProvider.DEUTSCHE_WELLE).forEach { provider ->
+                listOf(RssNewsProvider.ALL, RssNewsProvider.BBC, RssNewsProvider.DEUTSCHE_WELLE, RssNewsProvider.AL_JAZEERA).forEach { provider ->
                     FilterChip(
                         selected = selectedProvider == provider,
                         onClick = { selectedProvider = provider },
@@ -204,7 +204,7 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
                         try {
                             val results = rssClient.search(query, provider = selectedProvider, maxRecords = 30).map {
                                 NewsArticleRow(
-                                    it.title, it.url, if (it.url.contains("rss.dw.com")) "Deutsche Welle · RSS" else "BBC News · RSS", it.publishedAt,
+                                    it.title, it.url, when { it.url.contains("rss.dw.com") -> "Deutsche Welle · RSS"; it.url.contains("aljazeera.com") -> "Al Jazeera · RSS"; else -> "BBC News · RSS" }, it.publishedAt,
                                     it.collectedAt, it.excerpt, it.contentHash
                                 )
                             }
@@ -314,11 +314,11 @@ private fun OverviewScreen(connectivityMonitor: ConnectivityMonitor) {
                     Text("本地证据数据库：已启用")
                     Text("网络状态：" + if (online) "已连接互联网" else "离线或网络不可用")
                     Text("远端数据同步：尚未接入")
-                    Text("公开资料检索：BBC 与 Deutsche Welle RSS 已接入")
+                    Text("公开资料检索：BBC、Deutsche Welle 与 Al Jazeera RSS 已接入")
                 }
             }
         }
-        item { FeatureCard("公开资料检索", "已接入 BBC 与 Deutsche Welle RSS；其他可靠来源逐项接入") }
+        item { FeatureCard("公开资料检索", "已接入 BBC、Deutsche Welle 与 Al Jazeera RSS；其他可靠来源逐项接入") }
         item { FeatureCard("证据与来源核验", "保存原始链接、来源信息、时间戳和内容指纹") }
         item { FeatureCard("实体与事件分析", "建立证据、实体及提及关系的本地数据基础") }
         item { FeatureCard("监测与分析报告", "后续支持变化提醒和可追溯报告") }
