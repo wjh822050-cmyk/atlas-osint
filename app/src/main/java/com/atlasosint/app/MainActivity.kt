@@ -152,10 +152,10 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
     val savedUrls = remember { mutableStateListOf<String>() }
     val rssClient = remember { RssNewsClient() }
     var query by remember { mutableStateOf("") }
-    var selectedProvider by remember { mutableStateOf(RssNewsProvider.ALL) }
+    var selectedProvider by remember { mutableStateOf(RssNewsProvider.BBC) }
     var isSearching by remember { mutableStateOf(false) }
     var message by remember {
-        mutableStateOf("输入关键词，在 BBC、Deutsche Welle 和 Al Jazeera 的 RSS 条目中筛选新闻。")
+        mutableStateOf("已默认选择 BBC。选择单一来源后输入关键词进行检索。")
     }
 
     LazyColumn(
@@ -165,14 +165,14 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
         item {
             Text("全球新闻检索", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "可分别选择 BBC、Deutsche Welle、Al Jazeera，或同时检索全部来源。支持多关键词筛选；RSS 返回标题、摘要和原文链接，不代表完整文章内容。",
+                "每次只检索一个来源：BBC、Deutsche Welle 或 Al Jazeera。支持多关键词筛选；RSS 返回标题、摘要和原文链接，不代表完整文章内容。",
                 style = MaterialTheme.typography.bodySmall
             )
         }
         item {
             Text("选择新闻来源", style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(RssNewsProvider.ALL, RssNewsProvider.BBC, RssNewsProvider.DEUTSCHE_WELLE, RssNewsProvider.AL_JAZEERA).forEach { provider ->
+                listOf(RssNewsProvider.BBC, RssNewsProvider.DEUTSCHE_WELLE, RssNewsProvider.AL_JAZEERA).forEach { provider ->
                     FilterChip(
                         selected = selectedProvider == provider,
                         onClick = { selectedProvider = provider },
@@ -215,11 +215,11 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
                             } else {
                                 "检索完成：找到 ${results.size} 条新闻。选择需要保存的资料。"
                             }
-                            AtlasLogger.info("multi_provider_rss_news_search_succeeded")
+                            AtlasLogger.info("single_provider_rss_news_search_succeeded")
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            AtlasLogger.warn("multi_provider_rss_news_search_failed")
+                            AtlasLogger.warn("single_provider_rss_news_search_failed")
                             message = error.message ?: "新闻源暂时不可用，请稍后重试。"
                         } finally {
                             isSearching = false
