@@ -390,11 +390,11 @@ def test_source_registry_lists_curated_sources(client):
     assert response.status_code == 200
     sources = response.json()
     assert {source["id"] for source in sources} == {
-        "bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss", "openalex", "crossref", "sec_edgar", "data_gov"
+        "bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss", "euronews_english_rss", "openalex", "crossref", "sec_edgar", "data_gov"
     }
     implemented_sources = [
         source for source in sources
-        if source["id"] in {"bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss"}
+        if source["id"] in {"bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss", "euronews_english_rss"}
     ]
     catalogue_only_sources = [
         source for source in sources
@@ -419,6 +419,9 @@ def test_source_registry_lists_curated_sources(client):
     al_jazeera = next(source for source in sources if source["id"] == "al_jazeera_english_rss")
     assert al_jazeera["access_mode"] == "rss"
     assert al_jazeera["documentation_url"] == "https://www.aljazeera.com/xml/rss/all.xml"
+    euronews = next(source for source in sources if source["id"] == "euronews_english_rss")
+    assert euronews["access_mode"] == "rss"
+    assert euronews["documentation_url"] == "https://www.euronews.com/rss"
 
 
 def test_source_registry_category_filter(client):
