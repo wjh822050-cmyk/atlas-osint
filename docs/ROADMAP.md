@@ -85,10 +85,17 @@ Stage 2 implementation is underway. The core contract, Android local schema and 
 - [x] Initial source registry catalogue for GDELT, OpenAlex, Crossref, U.S. SEC EDGAR, and Data.gov.
 - [x] Authenticated backend read endpoint `GET /v1/sources` with optional category filtering.
 - [x] Catalogue entries explicitly remain disabled and marked `catalogued_not_connected`; listing a provider is not a working connector.
-- [ ] Verify the registry endpoint with backend CI on the latest commit.
-- [ ] Add provider-specific adapters, beginning with one stable free source.
-- [ ] Add deterministic fixture tests for provider response parsing and failure handling.
-- [ ] Add timeout, bounded retry, rate limiting, provenance capture, and deduplication to actual collection requests.
+- [x] Verify the registry endpoint with backend CI (commit 1ed947a; run 47744252827).
+- [x] Implement the first provider adapter: GDELT DOC 2.0 article search.
+- [x] Add authenticated `POST /v1/collect/gdelt` with bounded query/window/result limits.
+- [x] Normalize article URLs, titles, publication timestamps, provider provenance, and SHA-256 fingerprints.
+- [x] Add a five-second minimum request interval, bounded retry for timeouts/429/5xx, and safe provider error handling.
+- [x] Deduplicate by original article URL before saving to the evidence table.
+- [ ] Verify the adapter and persistence with deterministic fixture tests in backend CI.
+- [ ] Perform a controlled live-provider smoke test; GDELT may throttle requests.
 - [ ] Integrate collected results with the Android evidence library.
 
 The initial registry is metadata only. It does not contact providers, collect data, or imply that provider terms and rate limits have been exhaustively reviewed. Before enabling each connector, verify its current official documentation and usage requirements.
+
+
+GDELT connector boundary: this adapter uses the DOC 2.0 ArtList endpoint for recent article search only. It requests at most 50 results per call and accepts a bounded set of time windows. It stores source name/type, original article URL, publication/collection timestamps, provider metadata in the excerpt, and a SHA-256 fingerprint. Fixture tests are offline; a passing CI run does not prove live GDELT availability. The upstream service is rate-limited, so requests are serialized with a minimum five-second interval and retries are bounded.
