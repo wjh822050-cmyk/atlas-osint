@@ -86,20 +86,7 @@ SOURCE_REGISTRY = [
         "status": "catalogued_not_connected",
         "enabled": False,
     },
-    {
-        "id": "sec_edgar",
-        "name": "U.S. SEC EDGAR",
-        "category": "company",
-        "jurisdiction": "United States",
-        "languages": ["en"],
-        "access_mode": "documented_api",
-        "official_url": "https://www.sec.gov/edgar",
-        "documentation_url": "https://www.sec.gov/edgar/sec-api-documentation",
-        "terms_url": "https://www.sec.gov/privacy.htm",
-        "authentication_required": False,
-        "status": "catalogued_not_connected",
-        "enabled": False,
-    },
+
 ]
 
 
