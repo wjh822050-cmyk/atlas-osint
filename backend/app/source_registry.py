@@ -1,0 +1,87 @@
+"""Curated metadata for the initial public-source registry.
+
+This is a catalogue only: entries are not live connectors and are disabled until
+provider-specific adapters, terms checks, and fixture tests are implemented.
+"""
+
+SOURCE_REGISTRY = [
+    {
+        "id": "gdelt",
+        "name": "GDELT Project",
+        "category": "news",
+        "jurisdiction": "global",
+        "languages": ["multilingual"],
+        "access_mode": "documented_api",
+        "official_url": "https://www.gdeltproject.org/",
+        "documentation_url": "https://blog.gdeltproject.org/gdelt-2-0-our-global-world-in-realtime/",
+        "terms_url": "https://www.gdeltproject.org/about.html",
+        "authentication_required": False,
+        "status": "catalogued_not_connected",
+        "enabled": False,
+    },
+    {
+        "id": "openalex",
+        "name": "OpenAlex",
+        "category": "academic",
+        "jurisdiction": "global",
+        "languages": ["multilingual"],
+        "access_mode": "documented_api",
+        "official_url": "https://openalex.org/",
+        "documentation_url": "https://docs.openalex.org/",
+        "terms_url": "https://openalex.org/terms",
+        "authentication_required": False,
+        "status": "catalogued_not_connected",
+        "enabled": False,
+    },
+    {
+        "id": "crossref",
+        "name": "Crossref REST API",
+        "category": "academic",
+        "jurisdiction": "global",
+        "languages": ["multilingual"],
+        "access_mode": "documented_api",
+        "official_url": "https://www.crossref.org/",
+        "documentation_url": "https://api.crossref.org/",
+        "terms_url": "https://www.crossref.org/documentation/retrieve-metadata/rest-api/",
+        "authentication_required": False,
+        "status": "catalogued_not_connected",
+        "enabled": False,
+    },
+    {
+        "id": "sec_edgar",
+        "name": "U.S. SEC EDGAR",
+        "category": "company",
+        "jurisdiction": "United States",
+        "languages": ["en"],
+        "access_mode": "documented_api",
+        "official_url": "https://www.sec.gov/edgar",
+        "documentation_url": "https://www.sec.gov/edgar/sec-api-documentation",
+        "terms_url": "https://www.sec.gov/privacy.htm",
+        "authentication_required": False,
+        "status": "catalogued_not_connected",
+        "enabled": False,
+    },
+    {
+        "id": "data_gov",
+        "name": "Data.gov",
+        "category": "government",
+        "jurisdiction": "United States",
+        "languages": ["en"],
+        "access_mode": "open_data_catalog",
+        "official_url": "https://www.data.gov/",
+        "documentation_url": "https://resources.data.gov/",
+        "terms_url": "https://www.usa.gov/government-works",
+        "authentication_required": False,
+        "status": "catalogued_not_connected",
+        "enabled": False,
+    },
+]
+
+
+def list_sources(category: str | None = None) -> list[dict]:
+    """Return a copy of the catalogue, optionally filtered by category."""
+    rows = SOURCE_REGISTRY
+    if category is not None:
+        normalized = category.strip().lower()
+        rows = [row for row in rows if row["category"] == normalized]
+    return [dict(row, languages=list(row["languages"])) for row in rows]
