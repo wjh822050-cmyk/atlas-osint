@@ -153,12 +153,14 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
     val savedUrls = remember { mutableStateListOf<String>() }
     val rssClient = remember { RssNewsClient() }
     val dataGovClient = remember { DataGovClient() }
+    val euDataClient = remember { EuDataClient() }
     var query by remember { mutableStateOf("") }
     var selectedProvider by remember { mutableStateOf(RssNewsProvider.BBC) }
+    var selectedGovernmentProvider by remember { mutableStateOf("data_gov") }
     var selectedMode by remember { mutableStateOf("news") }
     var isSearching by remember { mutableStateOf(false) }
     var message by remember {
-        mutableStateOf("已默认选择 BBC。也可切换到政府数据，检索美国 Data.gov 官方目录。")
+        mutableStateOf("已默认选择 BBC。政府数据可分别检索美国 Data.gov 和欧盟 data.europa.eu 官方目录。")
     }
 
     LazyColumn(
@@ -208,7 +210,28 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
             }
         } else {
             item {
-                Text("政府数据来源：Data.gov（美国官方公开数据目录）", style = MaterialTheme.typography.bodyMedium)
+                Text("选择政府数据来源", style = MaterialTheme.typography.titleSmall)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("data_gov" to "美国 Data.gov", "eu_data" to "欧盟 data.europa.eu").forEach { (provider, label) ->
+                        FilterChip(
+                            selected = selectedGovernmentProvider == provider,
+                            onClick = { selectedGovernmentProvider = provider; datasets.clear(); savedUrls.clear() },
+                            label = { Text(label) },
+                            enabled = !isSearching
+                        )
+                    }
+                }
+                Text(
+                    if (selectedGovernmentProvider == "eu_data") {
+                        "欧盟官方公共数据目录：data.europa.eu"
+                    } else {
+                        "美国官方公共数据目录：Data.gov"
+                    },
+                    style = MaterialTheme.typography.bodyMedium
+                )
                 Text("检索目录标题、发布机构和描述；数据集实际内容需打开原始目录页面查看。", style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -231,22 +254,27 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
                     datasets.clear()
                     savedUrls.clear()
                     message = if (selectedMode == "government") {
-                        "正在检索 Data.gov 官方政府数据目录…"
+                        "正在检索 ${if (selectedGovernmentProvider == "eu_data") "欧盟 data.europa.eu" else "美国 Data.gov"} 官方政府数据目录…"
                     } else {
                         "正在获取 ${selectedProvider.displayName} RSS，并在本地筛选关键词…"
                     }
                     scope.launch {
                         try {
                             if (selectedMode == "government") {
-                                val results = dataGovClient.search(query, limit = 20)
+                                val results = if (selectedGovernmentProvider == "eu_data") {
+                                    euDataClient.search(query, limit = 20)
+                                } else {
+                                    dataGovClient.search(query, limit = 20)
+                                }
                                 datasets.clear()
                                 datasets.addAll(results)
+                                val providerLabel = if (selectedGovernmentProvider == "eu_data") "欧盟 data.europa.eu" else "Data.gov"
                                 message = if (results.isEmpty()) {
-                                    "Data.gov 已响应，但没有找到匹配的数据集目录。请尝试更简短或不同的关键词。"
+                                    "$providerLabel 已响应，但没有找到匹配的数据集目录。请尝试更简短或不同的关键词。"
                                 } else {
-                                    "检索完成：找到 ${results.size} 条政府数据目录记录。选择需要保存的资料。"
+                                    "检索完成：找到 ${results.size} 条 $providerLabel 政府数据目录记录。选择需要保存的资料。"
                                 }
-                                AtlasLogger.info("data_gov_catalogue_search_succeeded")
+                                AtlasLogger.info(if (selectedGovernmentProvider == "eu_data") "eu_data_catalogue_search_succeeded" else "data_gov_catalogue_search_succeeded")
                             } else {
                                 val results = rssClient.search(query, provider = selectedProvider, maxRecords = 30).map {
                                     NewsArticleRow(
@@ -270,7 +298,9 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            AtlasLogger.warn(if (selectedMode == "government") "data_gov_catalogue_search_failed" else "single_provider_rss_news_search_failed")
+                            AtlasLogger.warn(if (selectedMode == "government") {
+                                if (selectedGovernmentProvider == "eu_data") "eu_data_catalogue_search_failed" else "data_gov_catalogue_search_failed"
+                            } else "single_provider_rss_news_search_failed")
                             message = error.message ?: "公开资料来源暂时不可用，请稍后重试。"
                         } finally {
                             isSearching = false
@@ -339,7 +369,7 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        "来源：Data.gov" +
+                        "来源：${dataset.sourceName}" +
                             (dataset.publisher?.let { " · 发布机构：$it" } ?: "") +
                             (dataset.modifiedAt?.let { " · 目录更新时间：$it" } ?: ""),
                         style = MaterialTheme.typography.bodySmall
@@ -355,7 +385,7 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
                                         val (_, inserted) = withContext(Dispatchers.IO) {
                                             store.saveIfAbsent(
                                                 title = dataset.title, url = dataset.url,
-                                                sourceName = "Data.gov · 政府数据目录", sourceType = "government",
+                                                sourceName = "${dataset.sourceName} · 政府数据目录", sourceType = "government",
                                                 publishedAt = null, collectedAt = dataset.collectedAt,
                                                 excerpt = dataset.excerpt, contentHash = dataset.contentHash
                                             )
