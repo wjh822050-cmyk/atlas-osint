@@ -25,6 +25,8 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
       - name: Validate PostgreSQL backup scripts
-        run: bash -n scripts/backup-postgres.sh scripts/restore-postgres.sh
+        run: |
+          bash -n scripts/backup-postgres.sh scripts/restore-postgres.sh
+          PYTHONPATH=. pytest -q tests/test_postgres_backup_scripts.py
       - name: Run backend tests
         run: PYTHONPATH=. pytest -q
