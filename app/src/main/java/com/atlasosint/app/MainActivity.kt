@@ -122,7 +122,7 @@ private fun AtlasApp(
             Surface(Modifier.fillMaxSize().padding(padding)) {
                 when (selected) {
                     0 -> OverviewScreen(connectivityMonitor)
-                    1 -> NewsSearchScreen(evidenceStore)
+                    1 -> UnifiedSearchScreen(evidenceStore)
                     2 -> EvidenceScreen(evidenceStore)
                     3 -> PlaceholderScreen("监测中心", "监测任务与提醒服务接入后启用。")
                     4 -> PlaceholderScreen("分析记录", "调查项目、笔记和报告工作流将在后续阶段实现。")
