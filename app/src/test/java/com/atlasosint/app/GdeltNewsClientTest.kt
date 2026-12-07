@@ -6,10 +6,50 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlinx.coroutines.runBlocking
+import java.net.URL
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class GdeltNewsClientTest {
+
+    @Test
+    fun reportsRateLimitSeparatelyAndHonorsRetryAfter() = runBlocking {
+        val delays = mutableListOf<Long>()
+        var calls = 0
+        val client = GdeltNewsClient(
+            transport = GdeltHttpTransport { _, _, _ ->
+                calls++
+                GdeltHttpResponse(429, "application/json", "{}", "12")
+            },
+            waitForRateLimit = {},
+            sleepBeforeRetry = { delays += it }
+        )
+
+        val error = runCatching { client.search("Reuters") }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("HTTP 429"))
+        assertEquals(listOf(12_000L), delays)
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun reportsProviderServerFailureSeparately() = runBlocking {
+        var calls = 0
+        val client = GdeltNewsClient(
+            transport = GdeltHttpTransport { _, _, _ ->
+                calls++
+                GdeltHttpResponse(503, "application/json", "{}")
+            },
+            waitForRateLimit = {},
+            sleepBeforeRetry = {}
+        )
+
+        val error = runCatching { client.search("Reuters") }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("HTTP 503"))
+        assertTrue(error?.message.orEmpty().contains("服务暂时故障"))
+        assertEquals(2, calls)
+    }
+
     @Test
     fun parsesArticleAndPreservesProviderProvenance() {
         val client = GdeltNewsClient(waitForRateLimit = {}, sleepBeforeRetry = {})
