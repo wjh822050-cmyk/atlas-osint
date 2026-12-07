@@ -14,32 +14,35 @@ import java.net.URL
 class DataGovClientTest {
     private val fixture = """
         {
-          "after": "next-page-token",
-          "results": [
-            {
-              "slug": "climate-observations",
-              "title": "Climate Observations",
-              "modified": "2026-11-01T00:00:00",
-              "description": "Public climate observations",
-              "publisher": "NOAA"
-            },
-            {
-              "slug": "water-quality",
-              "title": "Water Quality",
-              "modified": "2026-10-15T00:00:00",
-              "description": "Public water measurements",
-              "publisher": "EPA"
-            },
-            {
-              "slug": "climate-observations",
-              "title": "Duplicate",
-              "publisher": "NOAA"
-            },
-            {
-              "slug": "../invalid-slug",
-              "title": "Invalid URL record"
-            }
-          ]
+          "success": true,
+          "result": {
+            "count": 4,
+            "results": [
+              {
+                "name": "climate-observations",
+                "title": "Climate Observations",
+                "metadata_modified": "2026-11-01T00:00:00",
+                "notes": "Public climate observations",
+                "organization": {"title": "NOAA"}
+              },
+              {
+                "name": "water-quality",
+                "title": "Water Quality",
+                "metadata_modified": "2026-10-15T00:00:00",
+                "notes": "Public water measurements",
+                "organization": {"title": "EPA"}
+              },
+              {
+                "name": "climate-observations",
+                "title": "Duplicate",
+                "organization": {"title": "NOAA"}
+              },
+              {
+                "name": "../invalid-slug",
+                "title": "Invalid URL record"
+              }
+            ]
+          }
         }
     """.trimIndent()
 
@@ -70,9 +73,9 @@ class DataGovClientTest {
 
         val results = client.search("  climate change  ", limit = 1)
         assertEquals(1, results.size)
-        assertTrue(requested.toString().startsWith("https://catalog.data.gov/search?"))
+        assertTrue(requested.toString().startsWith("https://catalog.data.gov/api/3/action/package_search?"))
         assertTrue(requested.toString().contains("q=climate+change"))
-        assertTrue(requested.toString().contains("per_page=1"))
+        assertTrue(requested.toString().contains("rows=1"))
     }
 
     @Test
