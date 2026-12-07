@@ -86,24 +86,47 @@ class RssNewsClient(
         require(maxRecords in 1..50) { "单次最多检索 50 条新闻" }
 
         return withContext(Dispatchers.IO) {
-            val response = try {
-                transport.get(URL(FEED_URL), CONNECT_TIMEOUT_MILLIS, READ_TIMEOUT_MILLIS)
-            } catch (error: IOException) {
-                throw RssSearchException("BBC RSS 新闻源连接失败或超时，请检查网络后重试。")
+            val matchingTerms = normalizeForSearch(normalizedQuery)
+                .split(Regex("\\s+"))
+                .filter(String::isNotBlank)
+                .distinct()
+            require(matchingTerms.isNotEmpty()) { "请输入有效关键词" }
+
+            val collected = mutableListOf<RssNewsArticle>()
+            var successfulFeeds = 0
+            var lastError: IOException? = null
+            FEED_URLS.forEach { feedUrl ->
+                try {
+                    val response = transport.get(URL(feedUrl), CONNECT_TIMEOUT_MILLIS, READ_TIMEOUT_MILLIS)
+                    if (response.statusCode !in 200..299) {
+                        lastError = RssSearchException("BBC RSS 新闻源返回 HTTP ${response.statusCode}。")
+                    } else if (response.contentType?.let { type ->
+                            type.contains("xml", true) || type.contains("rss", true) || type.contains("text/plain", true)
+                        } != true
+                    ) {
+                        lastError = RssSearchException("BBC RSS 返回了非 XML 响应。")
+                    } else {
+                        successfulFeeds++
+                        collected += parseFeed(response.body)
+                    }
+                } catch (error: IOException) {
+                    lastError = error
+                }
             }
-            if (response.statusCode !in 200..299) {
-                throw RssSearchException("BBC RSS 新闻源返回 HTTP ${response.statusCode}。")
+            if (successfulFeeds == 0) {
+                throw RssSearchException(
+                    lastError?.message ?: "BBC RSS 新闻源连接失败或超时，请检查网络后重试。"
+                )
             }
-            if (response.contentType?.let { type ->
-                    type.contains("xml", true) || type.contains("rss", true) || type.contains("text/plain", true)
-                } != true
-            ) {
-                throw RssSearchException("BBC RSS 返回了非 XML 响应。")
-            }
-            parseFeed(response.body)
+
+            collected.distinctBy { it.url }
                 .filter { article ->
-                    article.title.contains(normalizedQuery, ignoreCase = true) ||
-                        article.excerpt.contains(normalizedQuery, ignoreCase = true)
+                    val searchableText = normalizeForSearch("${article.title} ${article.excerpt}")
+                    matchingTerms.all { term ->
+                        searchableText.split(Regex("\\s+")).any { word ->
+                            word == term || word.contains(term)
+                        }
+                    }
                 }
                 .take(maxRecords)
         }
@@ -186,6 +209,12 @@ class RssNewsClient(
         return results.distinctBy { it.url }
     }
 
+    private fun normalizeForSearch(value: String): String =
+        java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .trim()
+
     private fun isSafeHttpUrl(value: String): Boolean = runCatching {
         val uri = java.net.URI(value)
         uri.scheme?.lowercase(Locale.ROOT) in setOf("http", "https") &&
@@ -204,7 +233,13 @@ class RssNewsClient(
         .joinToString("") { "%02x".format(it) }
 
     companion object {
-        private const val FEED_URL = "https://feeds.bbci.co.uk/news/world/rss.xml"
+        private val FEED_URLS = listOf(
+            "https://feeds.bbci.co.uk/news/world/rss.xml",
+            "https://feeds.bbci.co.uk/news/business/rss.xml",
+            "https://feeds.bbci.co.uk/news/technology/rss.xml",
+            "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+            "https://feeds.bbci.co.uk/news/health/rss.xml"
+        )
         private const val CONNECT_TIMEOUT_MILLIS = 10_000
         private const val READ_TIMEOUT_MILLIS = 15_000
         private const val MAX_RESPONSE_BYTES = 512 * 1024
