@@ -108,11 +108,11 @@ SOURCE_REGISTRY = [
         "languages": ["en"],
         "access_mode": "open_data_catalog",
         "official_url": "https://www.data.gov/",
-        "documentation_url": "https://resources.data.gov/",
+        "documentation_url": "https://catalog.data.gov/api/3/action/package_search",
         "terms_url": "https://www.usa.gov/government-works",
         "authentication_required": False,
-        "status": "catalogued_not_connected",
-        "enabled": False,
+        "status": "connector_implemented_not_live_verified",
+        "enabled": True,
     },
 ]
 
