@@ -326,15 +326,15 @@ private fun OverviewScreen(connectivityMonitor: ConnectivityMonitor) {
                     Text("本地证据数据库：已启用")
                     Text("网络状态：" + if (online) "已连接互联网" else "离线或网络不可用")
                     Text("远端数据同步：尚未接入")
-                    Text("公开资料检索：GDELT 新闻源已接入")
+                    Text("公开资料检索：GDELT + BBC RSS 新闻源已接入")
                 }
             }
         }
-        item { FeatureCard("公开资料检索", "已接入 GDELT 全球新闻检索；其他来源逐项接入") }
+        item { FeatureCard("公开资料检索", "已接入 GDELT 和 BBC 世界新闻 RSS；其他来源逐项接入") }
         item { FeatureCard("证据与来源核验", "保存原始链接、来源信息、时间戳和内容指纹") }
         item { FeatureCard("实体与事件分析", "建立证据、实体及提及关系的本地数据基础") }
         item { FeatureCard("监测与分析报告", "后续支持变化提醒和可追溯报告") }
-        item { Text("说明：GDELT 新闻检索直连公开 API；后端远端同步尚未启用。", style = MaterialTheme.typography.bodySmall) }
+        item { Text("说明：GDELT 与 BBC RSS 新闻检索均直连公开来源；后端远端同步尚未启用。", style = MaterialTheme.typography.bodySmall) }
     }
 }
 
