@@ -36,7 +36,11 @@ fun interface RssHttpTransport {
     fun get(url: URL, connectTimeoutMillis: Int, readTimeoutMillis: Int): RssHttpResponse
 }
 
-internal object RssFeedHosts {\n    val allowed = setOf("feeds.bbci.co.uk", "rss.dw.com")\n}\n\nclass UrlConnectionRssTransport : RssHttpTransport {
+internal object RssFeedHosts {
+    val allowed = setOf("feeds.bbci.co.uk", "rss.dw.com")
+}
+
+class UrlConnectionRssTransport : RssHttpTransport {
     override fun get(url: URL, connectTimeoutMillis: Int, readTimeoutMillis: Int): RssHttpResponse {
         require(url.protocol == "https" && url.host in RssFeedHosts.allowed) {
             "RSS feed host is not allowlisted"
