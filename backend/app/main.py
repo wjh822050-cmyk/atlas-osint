@@ -14,7 +14,8 @@ from .config import settings
 from .database import Base, engine, get_db
 from . import models
 from .logging_config import configure_logging
-from .schemas import EvidenceCreate, EvidencePage, EvidenceRead, EntityCreate, EntityRead, GDELTCollectRequest\nfrom .gdelt_collector import GDELTProviderError, search_articles
+from .schemas import EvidenceCreate, EvidencePage, EvidenceRead, EntityCreate, EntityRead, GDELTCollectRequest
+from .gdelt_collector import GDELTProviderError, search_articles
 from .security import require_api_key
 from .source_registry import list_sources
 
