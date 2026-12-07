@@ -1,0 +1,89 @@
+package com.atlasosint.app
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.net.URL
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class RssNewsClientTest {
+    private val fixture = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel>
+          <item>
+            <title>Global climate report released</title>
+            <link>https://www.bbc.com/news/world-123</link>
+            <description><![CDATA[New global climate findings &amp; analysis.]]></description>
+            <pubDate>Mon, 07 Dec 2026 09:00:00 GMT</pubDate>
+          </item>
+          <item>
+            <title>Technology market update</title>
+            <link>https://www.bbc.com/news/technology-456</link>
+            <description>Technology companies report results.</description>
+            <pubDate>Mon, 07 Dec 2026 08:00:00 GMT</pubDate>
+          </item>
+          <item>
+            <title>Unsafe link must be skipped</title>
+            <link>javascript:alert(1)</link>
+          </item>
+          <item>
+            <title>Duplicate URL is ignored</title>
+            <link>https://www.bbc.com/news/world-123</link>
+          </item>
+        </channel></rss>
+    """.trimIndent()
+
+    @Test
+    fun parsesRssItemsNormalizesDatesAndDeduplicatesUrls() {
+        val client = RssNewsClient()
+        val articles = client.parseFeed(fixture)
+
+        assertEquals(2, articles.size)
+        assertEquals("Global climate report released", articles.first().title)
+        assertEquals("2026-12-07T09:00:00Z", articles.first().publishedAt)
+        assertEquals(64, articles.first().contentHash.length)
+        assertTrue(articles.first().excerpt.contains("global climate"))
+    }
+
+    @Test
+    fun filtersFeedItemsByKeywordAndKeepsProviderUrl() = runBlocking {
+        val client = RssNewsClient(
+            transport = RssHttpTransport { _, _, _ ->
+                RssHttpResponse(200, "application/rss+xml; charset=utf-8", fixture)
+            }
+        )
+
+        val results = client.search("technology")
+        assertEquals(1, results.size)
+        assertEquals("Technology market update", results.single().title)
+        assertEquals("https://www.bbc.com/news/technology-456", results.single().url)
+    }
+
+    @Test
+    fun rejectsNonSuccessfulProviderResponses() = runBlocking {
+        val client = RssNewsClient(
+            transport = RssHttpTransport { _, _, _ ->
+                RssHttpResponse(503, "text/plain", "unavailable")
+            }
+        )
+
+        val error = runCatching { client.search("global") }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("HTTP 503"))
+    }
+
+    @Test
+    fun rejectsOversizedFeedAndInvalidSearchInput() {
+        val client = RssNewsClient()
+        val oversized = "<rss>" + "x".repeat(512 * 1024) + "</rss>"
+        val sizeError = runCatching { client.parseFeed(oversized) }.exceptionOrNull()
+        val queryError = runCatching { runBlocking { client.search("x") } }.exceptionOrNull()
+
+        assertTrue(sizeError?.message.orEmpty().contains("大小限制"))
+        assertTrue(queryError is IllegalArgumentException)
+    }
+}
