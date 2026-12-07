@@ -79,7 +79,8 @@ class RssNewsClientTest {
         assertEquals("Technology market update", results.single().title)
         assertEquals(6, requestedFeeds.size)
         assertTrue(requestedFeeds.any { it.contains("/news/world/rss.xml") })
-        assertTrue(requestedFeeds.any { it.contains("/news/technology/rss.xml") })\n        assertTrue(requestedFeeds.contains("https://rss.dw.com/rdf/rss-en-all"))
+        assertTrue(requestedFeeds.any { it.contains("/news/technology/rss.xml") })
+        assertTrue(requestedFeeds.contains("https://rss.dw.com/rdf/rss-en-all"))
     }
 
     @Test
