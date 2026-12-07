@@ -65,6 +65,24 @@ class RssNewsClientTest {
     }
 
     @Test
+    fun matchesMultipleKeywordsAcrossTitleAndExcerptAndLoadsMultipleFeeds() = runBlocking {
+        val requestedFeeds = mutableListOf<String>()
+        val client = RssNewsClient(
+            transport = RssHttpTransport { url, _, _ ->
+                requestedFeeds += url.toString()
+                RssHttpResponse(200, "application/rss+xml; charset=utf-8", fixture)
+            }
+        )
+
+        val results = client.search("TECHNOLOGY companies")
+        assertEquals(1, results.size)
+        assertEquals("Technology market update", results.single().title)
+        assertEquals(5, requestedFeeds.size)
+        assertTrue(requestedFeeds.any { it.contains("/news/world/rss.xml") })
+        assertTrue(requestedFeeds.any { it.contains("/news/technology/rss.xml") })
+    }
+
+    @Test
     fun rejectsNonSuccessfulProviderResponses() = runBlocking {
         val client = RssNewsClient(
             transport = RssHttpTransport { _, _, _ ->
