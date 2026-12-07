@@ -149,13 +149,16 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val articles = remember { mutableStateListOf<NewsArticleRow>() }
+    val datasets = remember { mutableStateListOf<GovernmentDataset>() }
     val savedUrls = remember { mutableStateListOf<String>() }
     val rssClient = remember { RssNewsClient() }
+    val dataGovClient = remember { DataGovClient() }
     var query by remember { mutableStateOf("") }
     var selectedProvider by remember { mutableStateOf(RssNewsProvider.BBC) }
+    var selectedMode by remember { mutableStateOf("news") }
     var isSearching by remember { mutableStateOf(false) }
     var message by remember {
-        mutableStateOf("已默认选择 BBC。选择单一来源后输入关键词进行检索。")
+        mutableStateOf("已默认选择 BBC。也可切换到政府数据，检索美国 Data.gov 官方目录。")
     }
 
     LazyColumn(
@@ -163,29 +166,56 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Text("全球新闻检索", style = MaterialTheme.typography.headlineSmall)
+            Text("全球公开资料检索", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "每次只检索一个来源：BBC、Deutsche Welle、Al Jazeera 或 Euronews。支持多关键词筛选；RSS 返回标题、摘要和原文链接，不代表完整文章内容。",
+                "当前接入新闻 RSS 与政府公开数据目录。政府数据检索只返回目录元数据，不会自动下载数据集文件。",
                 style = MaterialTheme.typography.bodySmall
             )
         }
         item {
-            Text("选择新闻来源", style = MaterialTheme.typography.titleSmall)
+            Text("资料类型", style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(RssNewsProvider.BBC, RssNewsProvider.DEUTSCHE_WELLE, RssNewsProvider.AL_JAZEERA, RssNewsProvider.EURONEWS).forEach { provider ->
-                    FilterChip(
-                        selected = selectedProvider == provider,
-                        onClick = { selectedProvider = provider },
-                        label = { Text(provider.displayName) },
-                        enabled = !isSearching
-                    )
+                FilterChip(
+                    selected = selectedMode == "news",
+                    onClick = { selectedMode = "news"; articles.clear(); datasets.clear(); savedUrls.clear() },
+                    label = { Text("国际新闻") },
+                    enabled = !isSearching
+                )
+                FilterChip(
+                    selected = selectedMode == "government",
+                    onClick = { selectedMode = "government"; articles.clear(); datasets.clear(); savedUrls.clear() },
+                    label = { Text("政府数据") },
+                    enabled = !isSearching
+                )
+            }
+        }
+        if (selectedMode == "news") {
+            item {
+                Text("选择新闻来源", style = MaterialTheme.typography.titleSmall)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(RssNewsProvider.BBC, RssNewsProvider.DEUTSCHE_WELLE, RssNewsProvider.AL_JAZEERA, RssNewsProvider.EURONEWS).forEach { provider ->
+                        FilterChip(
+                            selected = selectedProvider == provider,
+                            onClick = { selectedProvider = provider },
+                            label = { Text(provider.displayName) },
+                            enabled = !isSearching
+                        )
+                    }
                 }
+            }
+        } else {
+            item {
+                Text("政府数据来源：Data.gov（美国官方公开数据目录）", style = MaterialTheme.typography.bodyMedium)
+                Text("检索目录标题、发布机构和描述；数据集实际内容需打开原始目录页面查看。", style = MaterialTheme.typography.bodySmall)
             }
         }
         item {
             OutlinedTextField(
                 value = query,
-                onValueChange = { query = it.take(200) },
+                onValueChange = { query = it.take(if (selectedMode == "government") 160 else 200) },
                 label = { Text("关键词或短语") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
@@ -198,44 +228,62 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
                     if (isSearching) return@Button
                     isSearching = true
                     articles.clear()
+                    datasets.clear()
                     savedUrls.clear()
-                    message = "正在获取 ${selectedProvider.displayName} RSS，并在本地筛选关键词…"
+                    message = if (selectedMode == "government") {
+                        "正在检索 Data.gov 官方政府数据目录…"
+                    } else {
+                        "正在获取 ${selectedProvider.displayName} RSS，并在本地筛选关键词…"
+                    }
                     scope.launch {
                         try {
-                            val results = rssClient.search(query, provider = selectedProvider, maxRecords = 30).map {
-                                NewsArticleRow(
-                                    it.title, it.url, when { it.url.contains("rss.dw.com") -> "Deutsche Welle · RSS"; it.url.contains("aljazeera.com") -> "Al Jazeera · RSS"; it.url.contains("euronews.com") -> "Euronews · RSS"; else -> "BBC News · RSS" }, it.publishedAt,
-                                    it.collectedAt, it.excerpt, it.contentHash
-                                )
-                            }
-                            articles.clear()
-                            articles.addAll(results)
-                            message = if (results.isEmpty()) {
-                                "RSS 已获取，但当前订阅条目中没有匹配关键词。RSS 不是全文搜索服务，请换用标题/摘要中的关键词。"
+                            if (selectedMode == "government") {
+                                val results = dataGovClient.search(query, limit = 20)
+                                datasets.clear()
+                                datasets.addAll(results)
+                                message = if (results.isEmpty()) {
+                                    "Data.gov 已响应，但没有找到匹配的数据集目录。请尝试更简短或不同的关键词。"
+                                } else {
+                                    "检索完成：找到 ${results.size} 条政府数据目录记录。选择需要保存的资料。"
+                                }
+                                AtlasLogger.info("data_gov_catalogue_search_succeeded")
                             } else {
-                                "检索完成：找到 ${results.size} 条新闻。选择需要保存的资料。"
+                                val results = rssClient.search(query, provider = selectedProvider, maxRecords = 30).map {
+                                    NewsArticleRow(
+                                        it.title, it.url, when {
+                                            it.url.contains("rss.dw.com") -> "Deutsche Welle · RSS"
+                                            it.url.contains("aljazeera.com") -> "Al Jazeera · RSS"
+                                            it.url.contains("euronews.com") -> "Euronews · RSS"
+                                            else -> "BBC News · RSS"
+                                        }, it.publishedAt, it.collectedAt, it.excerpt, it.contentHash
+                                    )
+                                }
+                                articles.clear()
+                                articles.addAll(results)
+                                message = if (results.isEmpty()) {
+                                    "RSS 已获取，但当前订阅条目中没有匹配关键词。RSS 不是全文搜索服务，请换用标题/摘要中的关键词。"
+                                } else {
+                                    "检索完成：找到 ${results.size} 条新闻。选择需要保存的资料。"
+                                }
+                                AtlasLogger.info("single_provider_rss_news_search_succeeded")
                             }
-                            AtlasLogger.info("single_provider_rss_news_search_succeeded")
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            AtlasLogger.warn("single_provider_rss_news_search_failed")
-                            message = error.message ?: "新闻源暂时不可用，请稍后重试。"
+                            AtlasLogger.warn(if (selectedMode == "government") "data_gov_catalogue_search_failed" else "single_provider_rss_news_search_failed")
+                            message = error.message ?: "公开资料来源暂时不可用，请稍后重试。"
                         } finally {
                             isSearching = false
                         }
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (isSearching) "正在检索…" else "检索新闻") }
+            ) { Text(if (isSearching) "正在检索…" else if (selectedMode == "government") "检索政府数据" else "检索新闻") }
         }
         item { Text(message, style = MaterialTheme.typography.bodySmall) }
         items(articles, key = { it.url }) { article ->
             Card(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(article.title, style = MaterialTheme.typography.titleMedium)
                     Text(
                         article.url,
@@ -248,46 +296,82 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
                             (article.publishedAt?.let { " · 发布时间：$it" } ?: " · 发布时间未知"),
                         style = MaterialTheme.typography.bodySmall
                     )
-                    if (article.excerpt.isNotBlank()) {
-                        Text(article.excerpt, style = MaterialTheme.typography.bodySmall)
-                    }
+                    if (article.excerpt.isNotBlank()) Text(article.excerpt, style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { openSourceUrl(context, article.url) }) { Text("打开原文") }
                         OutlinedButton(
-                            onClick = { openSourceUrl(context, article.url) }
-                        ) { Text("打开原文") }
-                        OutlinedButton(
-                        enabled = article.url !in savedUrls,
-                        onClick = {
-                            scope.launch {
-                                try {
-                                    val (_, inserted) = withContext(Dispatchers.IO) {
-                                        store.saveIfAbsent(
-                                            title = article.title,
-                                            url = article.url,
-                                            sourceName = article.sourceName,
-                                            sourceType = "news",
-                                            publishedAt = article.publishedAt,
-                                            collectedAt = article.collectedAt,
-                                            excerpt = article.excerpt,
-                                            contentHash = article.contentHash
-                                        )
+                            enabled = article.url !in savedUrls,
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        val (_, inserted) = withContext(Dispatchers.IO) {
+                                            store.saveIfAbsent(
+                                                title = article.title, url = article.url,
+                                                sourceName = article.sourceName, sourceType = "news",
+                                                publishedAt = article.publishedAt, collectedAt = article.collectedAt,
+                                                excerpt = article.excerpt, contentHash = article.contentHash
+                                            )
+                                        }
+                                        savedUrls.add(article.url)
+                                        message = if (inserted) "已保存到本地证据库；断网后仍可查看。" else "这条新闻已经存在于本地证据库。"
+                                        AtlasLogger.info("news_article_saved_locally")
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (error: Exception) {
+                                        AtlasLogger.error("news_article_save_failed", error)
+                                        message = "保存失败，请稍后重试。"
                                     }
-                                    savedUrls.add(article.url)
-                                    message = if (inserted) {
-                                        "已保存到本地证据库；断网后仍可查看。"
-                                    } else {
-                                        "这条新闻已经存在于本地证据库。"
-                                    }
-                                    AtlasLogger.info("news_article_saved_locally")
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    AtlasLogger.error("news_article_save_failed", error)
-                                    message = "保存失败，请稍后重试。"
                                 }
                             }
-                        }
                         ) { Text(if (article.url in savedUrls) "已处理" else "保存到本地证据库") }
+                    }
+                }
+            }
+        }
+        items(datasets, key = { it.url }) { dataset ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(dataset.title, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        dataset.url,
+                        modifier = Modifier.clickable { openSourceUrl(context, dataset.url) },
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "来源：Data.gov" +
+                            (dataset.publisher?.let { " · 发布机构：$it" } ?: "") +
+                            (dataset.modifiedAt?.let { " · 目录更新时间：$it" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (!dataset.excerpt.isNullOrBlank()) Text(dataset.excerpt, style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { openSourceUrl(context, dataset.url) }) { Text("打开数据目录") }
+                        OutlinedButton(
+                            enabled = dataset.url !in savedUrls,
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        val (_, inserted) = withContext(Dispatchers.IO) {
+                                            store.saveIfAbsent(
+                                                title = dataset.title, url = dataset.url,
+                                                sourceName = "Data.gov · 政府数据目录", sourceType = "government",
+                                                publishedAt = null, collectedAt = dataset.collectedAt,
+                                                excerpt = dataset.excerpt, contentHash = dataset.contentHash
+                                            )
+                                        }
+                                        savedUrls.add(dataset.url)
+                                        message = if (inserted) "政府数据目录记录已保存到本地证据库。" else "这条政府数据目录记录已经存在于本地证据库。"
+                                        AtlasLogger.info("government_dataset_saved_locally")
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (error: Exception) {
+                                        AtlasLogger.error("government_dataset_save_failed", error)
+                                        message = "保存失败，请稍后重试。"
+                                    }
+                                }
+                            }
+                        ) { Text(if (dataset.url in savedUrls) "已处理" else "保存到本地证据库") }
                     }
                 }
             }
