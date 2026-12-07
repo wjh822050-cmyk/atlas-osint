@@ -1,5 +1,6 @@
 package com.atlasosint.app
 
+import androidx.compose.runtime.Composable
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
