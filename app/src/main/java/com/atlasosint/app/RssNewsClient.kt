@@ -3,6 +3,9 @@ package com.atlasosint.app
 import android.text.Html
 import android.util.Xml
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayOutputStream
@@ -134,27 +137,25 @@ class RssNewsClient(
                 .distinct()
             require(matchingTerms.isNotEmpty()) { "请输入有效关键词" }
 
-            val collected = mutableListOf<RssNewsArticle>()
-            var successfulFeeds = 0
-            var lastError: IOException? = null
-            provider.feedUrls.forEach { feedUrl ->
-                try {
-                    val response = transport.get(URL(feedUrl), CONNECT_TIMEOUT_MILLIS, READ_TIMEOUT_MILLIS)
-                    if (response.statusCode !in 200..299) {
-                        lastError = RssSearchException("新闻 RSS 来源返回 HTTP ${response.statusCode}。")
-                    } else if (response.contentType?.let { type ->
-                            type.contains("xml", true) || type.contains("rss", true) || type.contains("text/plain", true)
-                        } != true
-                    ) {
-                        lastError = RssSearchException("新闻 RSS 来源返回了非 XML 响应。")
-                    } else {
-                        successfulFeeds++
-                        collected += parseFeed(response.body)
+            val feedResults = coroutineScope {
+                provider.feedUrls.map { feedUrl ->
+                    async(Dispatchers.IO) {
+                        try {
+                            val response = transport.get(URL(feedUrl), CONNECT_TIMEOUT_MILLIS, READ_TIMEOUT_MILLIS)
+                            when {
+                                response.statusCode !in 200..299 -> Triple(false, emptyList<RssNewsArticle>(), RssSearchException("新闻 RSS 来源返回 HTTP ${response.statusCode}。"))
+                                response.contentType?.let { type -> type.contains("xml", true) || type.contains("rss", true) || type.contains("text/plain", true) } != true -> Triple(false, emptyList<RssNewsArticle>(), RssSearchException("新闻 RSS 来源返回了非 XML 响应。"))
+                                else -> Triple(true, parseFeed(response.body), null)
+                            }
+                        } catch (error: IOException) {
+                            Triple(false, emptyList<RssNewsArticle>(), error)
+                        }
                     }
-                } catch (error: IOException) {
-                    lastError = error
-                }
+                }.awaitAll()
             }
+            val successfulFeeds = feedResults.count { it.first }
+            val collected = feedResults.flatMap { it.second }
+            val lastError = feedResults.mapNotNull { it.third }.lastOrNull()
             if (successfulFeeds == 0) {
                 throw RssSearchException(
                     lastError?.message ?: "新闻 RSS 来源均连接失败或超时，请检查网络后重试。"
