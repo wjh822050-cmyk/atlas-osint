@@ -91,7 +91,7 @@ class RssNewsClientTest {
         val results = client.search("TECHNOLOGY companies")
         assertEquals(1, results.size)
         assertEquals("Technology market update", results.single().title)
-        assertEquals(10, requestedFeeds.size)
+        assertEquals(11, requestedFeeds.size)
         assertTrue(requestedFeeds.any { it.contains("/news/world/rss.xml") })
         assertTrue(requestedFeeds.any { it.contains("/news/technology/rss.xml") })
         assertTrue(requestedFeeds.any { it.contains("/news/politics/rss.xml") })
@@ -102,7 +102,7 @@ class RssNewsClientTest {
 
     @Test
     fun selectedProviderRequestsOnlyItsOwnFeeds() = runBlocking {
-        val requestedFeeds = mutableListOf<String>()
+        val requestedFeeds = java.util.Collections.synchronizedList(mutableListOf<String>())
         val client = RssNewsClient(
             transport = RssHttpTransport { url, _, _ ->
                 requestedFeeds += url.toString()
@@ -111,7 +111,7 @@ class RssNewsClientTest {
         )
 
         client.search("global", provider = RssNewsProvider.BBC)
-        assertEquals(5, requestedFeeds.size)
+        assertEquals(11, requestedFeeds.size)
         assertTrue(requestedFeeds.all { it.contains("feeds.bbci.co.uk") })
 
         requestedFeeds.clear()
