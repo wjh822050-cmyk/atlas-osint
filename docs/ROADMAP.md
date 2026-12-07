@@ -91,10 +91,15 @@ Stage 2 implementation is underway. The core contract, Android local schema and 
 - [x] Add Euronews English RSS as a fourth independent provider, with its own HTTPS host allowlist entry, source selection, and source attribution.
 - [x] Add Android RSS fixture tests for parsing, date normalization, URL validation/deduplication, keyword filtering, provider errors, and size/input limits.
 - [x] Add BBC News World RSS to the source registry with its feed and terms references.
-- [ ] Verify the latest combined Android unit tests and APK build in GitHub Actions.
-- [ ] Perform a controlled live RSS smoke test on an Android device; CI fixture tests do not prove the live feed is reachable.
-- [ ] Validate live access to both BBC and Deutsche Welle RSS on the current Android build, then add further independent providers before expanding into government open data, company filings, academic sources, international organizations, legal notices, and multilingual web sources.
+- [x] Add four independent English-language RSS providers: BBC, Deutsche Welle, Al Jazeera, and Euronews; each has a separate source selection and attribution.
+- [x] Add a bounded backend connector for the official U.S. Data.gov CKAN catalogue API; it searches catalogue metadata only and does not download dataset files.
+- [x] Protect the Data.gov search endpoint with the existing API-key dependency and enforce query/result limits, an 8-second upstream timeout, no redirects, bounded output fields, and isolated timeout/provider errors.
+- [x] Add deterministic API tests for Data.gov result handling, authentication, invalid inputs, and timeout isolation.
+- [ ] Run backend CI for the Data.gov connector and verify the Android build remains green.
+- [ ] Perform a controlled live Data.gov API smoke test; fixture-based CI does not prove upstream availability.
+- [ ] Add the government-source search flow to the Android app so results can be reviewed and saved to the local evidence library.
+- [ ] Expand government coverage beyond the U.S. using official national and international public-data portals, one independently tested connector at a time.
 
-The source registry is metadata, not a promise that every listed provider is connected. BBC RSS supplies selected BBC topic feeds, while Deutsche Welle, Al Jazeera, and Euronews each supply their own English-language feed. All four currently provide published item metadata (headline, summary, publication time when available, and original link); this is not full-text article retrieval or a comprehensive global search engine. The app displays provider attribution and links to the original story. Review each provider's current terms before redistribution or commercial use.
+The source registry is metadata, not a promise that every provider is live-verified. The four news providers expose published item metadata and original links, not full-text article retrieval. Data.gov is the first government-data pilot and currently searches dataset catalogue metadata only; it does not download underlying datasets and does not represent global government coverage. Review each provider's current terms before redistribution or commercial use.
 
 
