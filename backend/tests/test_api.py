@@ -390,15 +390,15 @@ def test_source_registry_lists_curated_sources(client):
     assert response.status_code == 200
     sources = response.json()
     assert {source["id"] for source in sources} == {
-        "bbc_news_world_rss", "deutsche_welle_rss", "openalex", "crossref", "sec_edgar", "data_gov"
+        "bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss", "openalex", "crossref", "sec_edgar", "data_gov"
     }
     implemented_sources = [
         source for source in sources
-        if source["id"] in {"bbc_news_world_rss", "deutsche_welle_rss"}
+        if source["id"] in {"bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss"}
     ]
     catalogue_only_sources = [
         source for source in sources
-        if source["id"] not in {"bbc_news_world_rss", "deutsche_welle_rss"}
+        if source["id"] not in {"bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss"}
     ]
     assert all(source["enabled"] is True for source in implemented_sources)
     assert all(
@@ -416,6 +416,9 @@ def test_source_registry_lists_curated_sources(client):
     dw = next(source for source in sources if source["id"] == "deutsche_welle_rss")
     assert dw["access_mode"] == "rss"
     assert dw["documentation_url"] == "https://rss.dw.com/rdf/rss-en-all"
+    al_jazeera = next(source for source in sources if source["id"] == "al_jazeera_english_rss")
+    assert al_jazeera["access_mode"] == "rss"
+    assert al_jazeera["documentation_url"] == "https://www.aljazeera.com/xml/rss/all.xml"
 
 
 def test_source_registry_category_filter(client):
