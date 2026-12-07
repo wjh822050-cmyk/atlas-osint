@@ -14,8 +14,7 @@ from .config import settings
 from .database import Base, engine, get_db
 from . import models
 from .logging_config import configure_logging
-from .schemas import EvidenceCreate, EvidencePage, EvidenceRead, EntityCreate, EntityRead, GDELTCollectRequest
-from .gdelt_collector import GDELTProviderError, search_articles
+from .schemas import EvidenceCreate, EvidencePage, EvidenceRead, EntityCreate, EntityRead
 from .security import require_api_key
 from .source_registry import list_sources
 
@@ -172,47 +171,3 @@ def get_source_registry(category: str | None = None):
         raise HTTPException(status_code=422, detail="category must not be blank")
     return list_sources(category)
 
-
-
-@app.post("/v1/collect/gdelt", dependencies=[Depends(require_api_key)])
-def collect_gdelt_articles(payload: GDELTCollectRequest, db: Session = Depends(get_db)):
-    """Search recent GDELT coverage and save new articles as traceable evidence."""
-    try:
-        articles = search_articles(payload.query, payload.timespan, payload.maxrecords)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except GDELTProviderError as exc:
-        logger.warning("gdelt_provider_unavailable")
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-    urls = [item["url"] for item in articles]
-    existing_urls = set()
-    if urls:
-        existing_urls = set(
-            db.scalars(select(models.Evidence.url).where(models.Evidence.url.in_(urls))).all()
-        )
-    new_rows = []
-    seen_urls = set(existing_urls)
-    for item in articles:
-        if item["url"] in seen_urls:
-            continue
-        new_rows.append(models.Evidence(**item))
-        seen_urls.add(item["url"])
-    try:
-        db.add_all(new_rows)
-        db.commit()
-        for row in new_rows:
-            db.refresh(row)
-    except SQLAlchemyError as exc:
-        db.rollback()
-        logger.error("gdelt_evidence_persistence_failed", extra={"exception_type": type(exc).__name__})
-        raise HTTPException(status_code=503, detail="Collected evidence could not be saved") from exc
-
-    return {
-        "provider": "GDELT Project",
-        "query": payload.query,
-        "fetched_count": len(articles),
-        "saved_count": len(new_rows),
-        "duplicate_count": len(articles) - len(new_rows),
-        "items": [EvidenceRead.model_validate(row).model_dump(mode="json") for row in new_rows],
-    }
