@@ -37,13 +37,13 @@ class AtlasConfigStore(context: Context) {
             "Network retries must be between 0 and 5"
         }
         val normalizedUrl = config.apiBaseUrl?.trim()?.takeIf { it.isNotEmpty() }?.let(::validateBaseUrl)
-        preferences.edit().apply {
+        val persisted = preferences.edit().apply {
             if (normalizedUrl == null) remove(KEY_API_BASE_URL) else putString(KEY_API_BASE_URL, normalizedUrl)
             putInt(KEY_CONNECT_TIMEOUT, config.connectTimeoutMillis)
             putInt(KEY_READ_TIMEOUT, config.readTimeoutMillis)
             putInt(KEY_MAX_RETRIES, config.maxNetworkRetries)
-            apply()
-        }
+        }.commit()
+        check(persisted) { "Failed to persist runtime configuration" }
     }
 
     private fun validateBaseUrl(value: String): String {
