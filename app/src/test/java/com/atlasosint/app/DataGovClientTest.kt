@@ -14,47 +14,50 @@ import java.net.URL
 class DataGovClientTest {
     private val fixture = """
         {
-          "success": true,
-          "result": {
-            "results": [
-              {
-                "name": "climate-observations",
-                "title": "Climate Observations",
-                "metadata_modified": "2026-11-01T00:00:00",
-                "notes": "Public climate observations",
-                "organization": {"title": "NOAA"}
-              },
-              {
-                "name": "water-quality",
-                "title": "Water Quality",
-                "metadata_modified": "2026-10-15T00:00:00",
-                "notes": "Public water measurements",
-                "organization": {"title": "EPA"}
-              },
-              {
-                "name": "climate-observations",
-                "title": "Duplicate",
-                "organization": {"title": "NOAA"}
-              }
-            ]
-          }
+          "after": "next-page-token",
+          "results": [
+            {
+              "slug": "climate-observations",
+              "title": "Climate Observations",
+              "modified": "2026-11-01T00:00:00",
+              "description": "Public climate observations",
+              "publisher": "NOAA"
+            },
+            {
+              "slug": "water-quality",
+              "title": "Water Quality",
+              "modified": "2026-10-15T00:00:00",
+              "description": "Public water measurements",
+              "publisher": "EPA"
+            },
+            {
+              "slug": "climate-observations",
+              "title": "Duplicate",
+              "publisher": "NOAA"
+            },
+            {
+              "slug": "../invalid-slug",
+              "title": "Invalid URL record"
+            }
+          ]
         }
     """.trimIndent()
 
     @Test
-    fun parsesCatalogueMetadataAndDeduplicatesDatasetUrls() {
+    fun parsesCurrentCatalogueMetadataAndDeduplicatesDatasetUrls() {
         val results = DataGovClient().parseResponse(fixture)
 
         assertEquals(2, results.size)
         assertEquals("Climate Observations", results.first().title)
         assertEquals("NOAA", results.first().publisher)
         assertEquals("2026-11-01T00:00:00", results.first().modifiedAt)
-        assertTrue(results.first().url.startsWith("https://catalog.data.gov/dataset/"))
+        assertEquals("Public climate observations", results.first().excerpt)
+        assertEquals("https://catalog.data.gov/dataset/climate-observations", results.first().url)
         assertEquals(64, results.first().contentHash.length)
     }
 
     @Test
-    fun requestsOnlyTheOfficialDataGovCatalogueAndBoundsResults() = runBlocking {
+    fun requestsOnlyTheOfficialPublicCatalogueAndBoundsResults() = runBlocking {
         var requested: URL? = null
         val client = DataGovClient(
             transport = DataGovHttpTransport { url, connect, read ->
@@ -67,9 +70,9 @@ class DataGovClientTest {
 
         val results = client.search("  climate change  ", limit = 1)
         assertEquals(1, results.size)
-        assertTrue(requested.toString().startsWith("https://catalog.data.gov/api/3/action/package_search?"))
+        assertTrue(requested.toString().startsWith("https://catalog.data.gov/search?"))
         assertTrue(requested.toString().contains("q=climate+change"))
-        assertTrue(requested.toString().contains("rows=1"))
+        assertTrue(requested.toString().contains("per_page=1"))
     }
 
     @Test
@@ -87,6 +90,6 @@ class DataGovClientTest {
         assertTrue(runCatching { unavailable.search("climate") }.exceptionOrNull()?.message.orEmpty().contains("HTTP 503"))
 
         val malformed = DataGovClient()
-        assertTrue(runCatching { malformed.parseResponse("""{"success":false}""") }.exceptionOrNull() != null)
+        assertTrue(runCatching { malformed.parseResponse("""{"items":[]}""") }.exceptionOrNull() != null)
     }
 }
