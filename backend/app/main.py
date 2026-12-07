@@ -191,11 +191,13 @@ def collect_gdelt_articles(payload: GDELTCollectRequest, db: Session = Depends(g
         existing_urls = set(
             db.scalars(select(models.Evidence.url).where(models.Evidence.url.in_(urls))).all()
         )
-    new_rows = [
-        models.Evidence(**item)
-        for item in articles
-        if item["url"] not in existing_urls
-    ]
+    new_rows = []
+    seen_urls = set(existing_urls)
+    for item in articles:
+        if item["url"] in seen_urls:
+            continue
+        new_rows.append(models.Evidence(**item))
+        seen_urls.add(item["url"])
     try:
         db.add_all(new_rows)
         db.commit()
