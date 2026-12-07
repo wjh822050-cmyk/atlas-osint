@@ -16,7 +16,7 @@ A feature is complete only when the user flow works, failure states are handled,
 
 ### P1 — Global public-source search
 - [ ] Unified search interface with source/provider filters and date ranges.
-- [ ] Start with a small set of stable, documented sources: GDELT/news feeds, OpenAlex/Crossref, SEC EDGAR, and selected government open-data portals.
+- [ ] Start with a small set of stable, documented sources: independent news feeds, OpenAlex/Crossref, SEC EDGAR, and selected government open-data portals.
 - [ ] Show provider, original URL, publication date when known, collection time, and search limitations.
 - [ ] Per-provider timeout, rate limiting, retry, and graceful partial results.
 - [ ] Save a result directly into the evidence library.
@@ -82,19 +82,16 @@ Stage 2 implementation is underway. The core contract, Android local schema and 
 
 ## Stage 3 — Global public-source collection status
 
-- [x] Initial source registry catalogue for GDELT, BBC News World RSS, OpenAlex, Crossref, U.S. SEC EDGAR, and Data.gov.
+- [x] Initial source registry catalogue for BBC News World RSS, OpenAlex, Crossref, U.S. SEC EDGAR, and Data.gov.
 - [x] Authenticated backend read endpoint `GET /v1/sources` with optional category filtering.
 - [x] Catalogue entries explicitly distinguish implemented connectors from catalogue-only providers.
-- [x] Implement the GDELT DOC 2.0 article-search connector with bounded requests, normalization, provenance, SHA-256 fingerprints, URL deduplication, a five-second minimum request interval, and bounded retry/error handling.
-- [x] Add Android GDELT search UI and local evidence-library saving.
 - [x] Add the independent BBC News World RSS connector in the Android app; parse RSS XML, normalize publication dates, preserve original links and source attribution, filter downloaded headlines/summaries locally, and cap response size, timeouts, and result count.
 - [x] Add Android RSS fixture tests for parsing, date normalization, URL validation/deduplication, keyword filtering, provider errors, and size/input limits.
 - [x] Add BBC News World RSS to the source registry with its feed and terms references.
 - [ ] Verify the latest combined Android unit tests and APK build in GitHub Actions.
 - [ ] Perform a controlled live RSS smoke test on an Android device; CI fixture tests do not prove the live feed is reachable.
-- [ ] Perform a controlled GDELT live-provider smoke test; current observed HTTP 429 indicates upstream throttling.
 - [ ] Add and validate additional independent news providers before expanding into government open data, company filings, academic sources, international organizations, legal notices, and multilingual web sources.
 
 The source registry is metadata, not a promise that every listed provider is connected. BBC RSS currently supplies only the BBC News World feed and its published item metadata (headline, summary, publication time, and original link); it is not full-text article retrieval or a global multi-provider search engine. The app displays BBC attribution and links to the original BBC story. BBC's published terms distinguish personal use from business use; this implementation is intended for the user's personal app, and any wider redistribution or commercial use requires checking current BBC permissions.
 
-GDELT connector boundary: the adapter uses the DOC 2.0 ArtList endpoint for recent article search only. It requests at most 50 results per call and accepts bounded time windows. Fixture tests are offline; a passing CI run does not prove live GDELT availability. The upstream service is rate-limited, so requests are serialized with a minimum five-second interval and retries are bounded.
+
