@@ -17,6 +17,25 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+enum class RssNewsProvider(val displayName: String, internal val feedUrls: List<String>) {
+    ALL("全部来源", listOf(
+        "https://feeds.bbci.co.uk/news/world/rss.xml",
+        "https://feeds.bbci.co.uk/news/business/rss.xml",
+        "https://feeds.bbci.co.uk/news/technology/rss.xml",
+        "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+        "https://feeds.bbci.co.uk/news/health/rss.xml",
+        "https://rss.dw.com/rdf/rss-en-all"
+    )),
+    BBC("BBC", listOf(
+        "https://feeds.bbci.co.uk/news/world/rss.xml",
+        "https://feeds.bbci.co.uk/news/business/rss.xml",
+        "https://feeds.bbci.co.uk/news/technology/rss.xml",
+        "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+        "https://feeds.bbci.co.uk/news/health/rss.xml"
+    )),
+    DEUTSCHE_WELLE("Deutsche Welle", listOf("https://rss.dw.com/rdf/rss-en-all"))
+}
+
 data class RssNewsArticle(
     val title: String,
     val url: String,
@@ -84,7 +103,7 @@ class UrlConnectionRssTransport : RssHttpTransport {
 class RssNewsClient(
     private val transport: RssHttpTransport = UrlConnectionRssTransport()
 ) {
-    suspend fun search(query: String, maxRecords: Int = 30): List<RssNewsArticle> {
+    suspend fun search(query: String, provider: RssNewsProvider = RssNewsProvider.ALL, maxRecords: Int = 30): List<RssNewsArticle> {
         val normalizedQuery = query.trim()
         require(normalizedQuery.length in 2..200) { "关键词需为 2–200 个字符" }
         require(maxRecords in 1..50) { "单次最多检索 50 条新闻" }
@@ -99,7 +118,7 @@ class RssNewsClient(
             val collected = mutableListOf<RssNewsArticle>()
             var successfulFeeds = 0
             var lastError: IOException? = null
-            FEED_URLS.forEach { feedUrl ->
+            provider.feedUrls.forEach { feedUrl ->
                 try {
                     val response = transport.get(URL(feedUrl), CONNECT_TIMEOUT_MILLIS, READ_TIMEOUT_MILLIS)
                     if (response.statusCode !in 200..299) {
@@ -237,14 +256,6 @@ class RssNewsClient(
         .joinToString("") { "%02x".format(it) }
 
     companion object {
-        private val FEED_URLS = listOf(
-            "https://feeds.bbci.co.uk/news/world/rss.xml",
-            "https://feeds.bbci.co.uk/news/business/rss.xml",
-            "https://feeds.bbci.co.uk/news/technology/rss.xml",
-            "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
-            "https://feeds.bbci.co.uk/news/health/rss.xml",
-            "https://rss.dw.com/rdf/rss-en-all"
-        )
         private const val CONNECT_TIMEOUT_MILLIS = 10_000
         private const val READ_TIMEOUT_MILLIS = 15_000
         private const val MAX_RESPONSE_BYTES = 512 * 1024
