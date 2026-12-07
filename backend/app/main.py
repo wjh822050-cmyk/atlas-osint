@@ -15,6 +15,7 @@ from .database import Base, engine, get_db
 from . import models
 from .logging_config import configure_logging
 from .government_data import search_data_gov
+from .eu_government_data import search_eu_data
 import httpx
 from .schemas import EvidenceCreate, EvidencePage, EvidenceRead, EntityCreate, EntityRead
 from .security import require_api_key
@@ -191,5 +192,25 @@ def collect_data_gov(q: str, limit: int = 10):
         raise HTTPException(status_code=504, detail="Government source timed out") from exc
     except (httpx.HTTPError, ValueError) as exc:
         logger.warning("government_source_unavailable", extra={"source_id": "data_gov", "exception_type": type(exc).__name__})
+        raise HTTPException(status_code=502, detail="Government source is temporarily unavailable") from exc
+
+@app.get("/v1/collect/government/eu-data", dependencies=[Depends(require_api_key)])
+def collect_eu_data(q: str, limit: int = 10):
+    """Search official EU data.europa.eu catalogue metadata; dataset files are not downloaded."""
+    normalized_query = q.strip()
+    if not 2 <= len(normalized_query) <= 160:
+        raise HTTPException(status_code=422, detail="q must contain 2..160 characters")
+    if not 1 <= limit <= 20:
+        raise HTTPException(status_code=422, detail="limit must be 1..20")
+    try:
+        return {
+            "source_id": "eu_data",
+            "query": normalized_query,
+            "items": search_eu_data(normalized_query, limit),
+        }
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="Government source timed out") from exc
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("government_source_unavailable", extra={"source_id": "eu_data", "exception_type": type(exc).__name__})
         raise HTTPException(status_code=502, detail="Government source is temporarily unavailable") from exc
 
