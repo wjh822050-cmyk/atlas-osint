@@ -82,18 +82,19 @@ Stage 2 implementation is underway. The core contract, Android local schema and 
 
 ## Stage 3 — Global public-source collection status
 
-- [x] Initial source registry catalogue for BBC News World RSS, Deutsche Welle RSS, Al Jazeera English RSS, OpenAlex, Crossref, U.S. SEC EDGAR, and Data.gov.
+- [x] Initial source registry catalogue for BBC News World RSS, Deutsche Welle RSS, Al Jazeera English RSS, Euronews English RSS, OpenAlex, Crossref, U.S. SEC EDGAR, and Data.gov.
 - [x] Authenticated backend read endpoint `GET /v1/sources` with optional category filtering.
 - [x] Catalogue entries explicitly distinguish implemented connectors from catalogue-only providers.
 - [x] Add the independent BBC News World RSS connector in the Android app; parse RSS XML, normalize publication dates, preserve original links and source attribution, filter downloaded headlines/summaries locally, and cap response size, timeouts, and result count.
 - [x] Add Deutsche Welle English global RSS as a second independent provider, with a separate host allowlist entry and source attribution; provider failures are isolated so available feeds can still return partial results.
 - [x] Add Al Jazeera English global RSS as a third independent provider, with a separate HTTPS host allowlist entry, source selection, and source attribution.
+- [x] Add Euronews English RSS as a fourth independent provider, with its own HTTPS host allowlist entry, source selection, and source attribution.
 - [x] Add Android RSS fixture tests for parsing, date normalization, URL validation/deduplication, keyword filtering, provider errors, and size/input limits.
 - [x] Add BBC News World RSS to the source registry with its feed and terms references.
 - [ ] Verify the latest combined Android unit tests and APK build in GitHub Actions.
 - [ ] Perform a controlled live RSS smoke test on an Android device; CI fixture tests do not prove the live feed is reachable.
 - [ ] Validate live access to both BBC and Deutsche Welle RSS on the current Android build, then add further independent providers before expanding into government open data, company filings, academic sources, international organizations, legal notices, and multilingual web sources.
 
-The source registry is metadata, not a promise that every listed provider is connected. BBC RSS supplies selected BBC topic feeds, while Deutsche Welle supplies its English global feed and Al Jazeera supplies its English global feed. All three currently provide published item metadata (headline, summary, publication time when available, and original link); this is not full-text article retrieval or a comprehensive global search engine. The app displays provider attribution and links to the original story. Review each provider's current terms before redistribution or commercial use.
+The source registry is metadata, not a promise that every listed provider is connected. BBC RSS supplies selected BBC topic feeds, while Deutsche Welle, Al Jazeera, and Euronews each supply their own English-language feed. All four currently provide published item metadata (headline, summary, publication time when available, and original link); this is not full-text article retrieval or a comprehensive global search engine. The app displays provider attribution and links to the original story. Review each provider's current terms before redistribution or commercial use.
 
 
