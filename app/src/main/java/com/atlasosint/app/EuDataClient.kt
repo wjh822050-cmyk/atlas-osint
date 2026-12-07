@@ -67,15 +67,24 @@ class EuDataClient(
     suspend fun search(query: String, limit: Int = 10): List<GovernmentDataset> {
         val normalized = query.trim()
         require(normalized.length in 2..160) { "关键词需为 2–160 个字符" }
-        require(limit in 1..20) { "单次最多检索 20 条欧盟政府数据目录记录" }
+        require(limit in 1..40) { "单次最多检索 40 条欧盟政府数据目录记录" }
         val encoded = URLEncoder.encode(normalized, StandardCharsets.UTF_8.name())
-        val endpoint = URL(API_URL + "?q=" + encoded + "&rows=" + limit + "&start=0")
         return withContext(Dispatchers.IO) {
-            val response = transport.get(endpoint, CONNECT_TIMEOUT_MILLIS, READ_TIMEOUT_MILLIS)
-            if (response.statusCode !in 200..299) {
-                throw IOException("欧盟 data.europa.eu 返回 HTTP " + response.statusCode)
+            val collected = mutableListOf<GovernmentDataset>()
+            var offset = 0
+            while (offset < limit) {
+                val pageSize = minOf(PAGE_SIZE, limit - offset)
+                val endpoint = URL(API_URL + "?q=" + encoded + "&rows=" + pageSize + "&start=" + offset)
+                val response = transport.get(endpoint, CONNECT_TIMEOUT_MILLIS, READ_TIMEOUT_MILLIS)
+                if (response.statusCode !in 200..299) {
+                    throw IOException("欧盟 data.europa.eu 返回 HTTP " + response.statusCode)
+                }
+                val page = parseResponse(response.body)
+                collected += page
+                if (page.size < pageSize) break
+                offset += pageSize
             }
-            parseResponse(response.body).take(limit)
+            collected.distinctBy { it.url }.take(limit)
         }
     }
 
@@ -134,5 +143,6 @@ class EuDataClient(
         private const val READ_TIMEOUT_MILLIS = 8_000
         private const val MAX_RESPONSE_BYTES = 1024 * 1024
         private const val MAX_RESULTS = 20
+        private const val PAGE_SIZE = 20
     }
 }
