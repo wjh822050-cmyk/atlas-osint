@@ -161,7 +161,7 @@ private fun GdeltSearchScreen(store: LocalEvidenceStore) {
         item {
             Text("全球新闻检索", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "备用来源：BBC News World RSS（免费公开订阅）。RSS 返回标题、摘要和原文链接，不代表完整文章内容。",
+                "备用来源：BBC 多栏目 RSS（世界、商业、科技、科学、健康）。支持多关键词筛选；RSS 返回标题、摘要和原文链接，不代表完整文章内容。",
                 style = MaterialTheme.typography.bodySmall
             )
         }
