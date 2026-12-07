@@ -82,20 +82,19 @@ Stage 2 implementation is underway. The core contract, Android local schema and 
 
 ## Stage 3 — Global public-source collection status
 
-- [x] Initial source registry catalogue for GDELT, OpenAlex, Crossref, U.S. SEC EDGAR, and Data.gov.
+- [x] Initial source registry catalogue for GDELT, BBC News World RSS, OpenAlex, Crossref, U.S. SEC EDGAR, and Data.gov.
 - [x] Authenticated backend read endpoint `GET /v1/sources` with optional category filtering.
-- [x] Catalogue entries explicitly remain disabled and marked `catalogued_not_connected`; listing a provider is not a working connector.
-- [x] Verify the registry endpoint with backend CI (commit 1ed947a; run 47744252827).
-- [x] Implement the first provider adapter: GDELT DOC 2.0 article search.
-- [x] Add authenticated `POST /v1/collect/gdelt` with bounded query/window/result limits.
-- [x] Normalize article URLs, titles, publication timestamps, provider provenance, and SHA-256 fingerprints.
-- [x] Add a five-second minimum request interval, bounded retry for timeouts/429/5xx, and safe provider error handling.
-- [x] Deduplicate by original article URL before saving to the evidence table.
-- [ ] Verify the adapter and persistence with deterministic fixture tests in backend CI.
-- [ ] Perform a controlled live-provider smoke test; GDELT may throttle requests.
-- [ ] Integrate collected results with the Android evidence library.
+- [x] Catalogue entries explicitly distinguish implemented connectors from catalogue-only providers.
+- [x] Implement the GDELT DOC 2.0 article-search connector with bounded requests, normalization, provenance, SHA-256 fingerprints, URL deduplication, a five-second minimum request interval, and bounded retry/error handling.
+- [x] Add Android GDELT search UI and local evidence-library saving.
+- [x] Add the independent BBC News World RSS connector in the Android app; parse RSS XML, normalize publication dates, preserve original links and source attribution, filter downloaded headlines/summaries locally, and cap response size, timeouts, and result count.
+- [x] Add Android RSS fixture tests for parsing, date normalization, URL validation/deduplication, keyword filtering, provider errors, and size/input limits.
+- [x] Add BBC News World RSS to the source registry with its feed and terms references.
+- [ ] Verify the latest combined Android unit tests and APK build in GitHub Actions.
+- [ ] Perform a controlled live RSS smoke test on an Android device; CI fixture tests do not prove the live feed is reachable.
+- [ ] Perform a controlled GDELT live-provider smoke test; current observed HTTP 429 indicates upstream throttling.
+- [ ] Add and validate additional independent news providers before expanding into government open data, company filings, academic sources, international organizations, legal notices, and multilingual web sources.
 
-The initial registry is metadata only. It does not contact providers, collect data, or imply that provider terms and rate limits have been exhaustively reviewed. Before enabling each connector, verify its current official documentation and usage requirements.
+The source registry is metadata, not a promise that every listed provider is connected. BBC RSS currently supplies only the BBC News World feed and its published item metadata (headline, summary, publication time, and original link); it is not full-text article retrieval or a global multi-provider search engine. The app displays BBC attribution and links to the original BBC story. BBC's published terms distinguish personal use from business use; this implementation is intended for the user's personal app, and any wider redistribution or commercial use requires checking current BBC permissions.
 
-
-GDELT connector boundary: this adapter uses the DOC 2.0 ArtList endpoint for recent article search only. It requests at most 50 results per call and accepts a bounded set of time windows. It stores source name/type, original article URL, publication/collection timestamps, provider metadata in the excerpt, and a SHA-256 fingerprint. Fixture tests are offline; a passing CI run does not prove live GDELT availability. The upstream service is rate-limited, so requests are serialized with a minimum five-second interval and retries are bounded.
+GDELT connector boundary: the adapter uses the DOC 2.0 ArtList endpoint for recent article search only. It requests at most 50 results per call and accepts bounded time windows. Fixture tests are offline; a passing CI run does not prove live GDELT availability. The upstream service is rate-limited, so requests are serialized with a minimum five-second interval and retries are bounded.
