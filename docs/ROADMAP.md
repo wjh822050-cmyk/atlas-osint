@@ -78,3 +78,17 @@ A feature must:
 ## Stage 2 — Core infrastructure status
 
 Stage 2 implementation is underway. The core contract, Android local schema and migrations, backend Alembic migrations, local backup/restore, structured logs, crash capture, connectivity monitoring/retry policy, configuration store, and package boundaries have been added. Acceptance still depends on the latest shared commit passing Android unit tests + APK build and backend tests. Known boundaries: local/backup data is not encrypted until Stage 8; the live retry flow currently covers only the backend health check, not data sync or source collection; PostgreSQL backup scripts require the user's own Compose database and off-device backup retention.
+
+
+## Stage 3 — Global public-source collection status
+
+- [x] Initial source registry catalogue for GDELT, OpenAlex, Crossref, U.S. SEC EDGAR, and Data.gov.
+- [x] Authenticated backend read endpoint `GET /v1/sources` with optional category filtering.
+- [x] Catalogue entries explicitly remain disabled and marked `catalogued_not_connected`; listing a provider is not a working connector.
+- [ ] Verify the registry endpoint with backend CI on the latest commit.
+- [ ] Add provider-specific adapters, beginning with one stable free source.
+- [ ] Add deterministic fixture tests for provider response parsing and failure handling.
+- [ ] Add timeout, bounded retry, rate limiting, provenance capture, and deduplication to actual collection requests.
+- [ ] Integrate collected results with the Android evidence library.
+
+The initial registry is metadata only. It does not contact providers, collect data, or imply that provider terms and rate limits have been exhaustively reviewed. Before enabling each connector, verify its current official documentation and usage requirements.
