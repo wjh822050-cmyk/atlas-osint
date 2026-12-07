@@ -14,7 +14,7 @@ import java.net.URL
 class UkDataClientTest {
     private val fixture = """
         {
-          "help": "https://data.gov.uk/api/3/action/help_show?name=package_search",
+          "help": "https://ckan.publishing.service.gov.uk/api/3/action/help_show?name=package_search",
           "success": true,
           "result": {
             "count": 2,
@@ -78,9 +78,9 @@ class UkDataClientTest {
         )
         val results = client.search("  climate change  ", limit = 1)
         assertEquals(1, results.size)
-        assertEquals("https://data.gov.uk/api/action/package_search", requested.toString())
-        assertTrue(requestBody.orEmpty().contains("\"q\":\"climate change\""))
-        assertTrue(requestBody.orEmpty().contains("\"rows\":1"))
+        assertEquals("https://ckan.publishing.service.gov.uk/api/3/action/package_search", requested.toString())
+        assertTrue(requestBody.orEmpty().contains(""q":"climate change""))
+        assertTrue(requestBody.orEmpty().contains(""rows":1"))
     }
 
     @Test

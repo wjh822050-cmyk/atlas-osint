@@ -59,7 +59,7 @@ class UrlConnectionUkDataTransport : UkDataHttpTransport {
     }
 
     companion object {
-        private const val ALLOWED_HOST = "data.gov.uk"
+        private const val ALLOWED_HOST = "ckan.publishing.service.gov.uk"
         private const val MAX_RESPONSE_BYTES = 1024 * 1024
     }
 }
@@ -135,7 +135,7 @@ class UkDataClient(
     }
 
     companion object {
-        private const val API_URL = "https://data.gov.uk/api/action/package_search"
+        private const val API_URL = "https://ckan.publishing.service.gov.uk/api/3/action/package_search"
         private const val CONNECT_TIMEOUT_MILLIS = 8_000
         private const val READ_TIMEOUT_MILLIS = 8_000
         private const val MAX_RESPONSE_BYTES = 1024 * 1024

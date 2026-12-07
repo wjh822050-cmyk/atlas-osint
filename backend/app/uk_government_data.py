@@ -5,7 +5,7 @@ import re
 import httpx
 
 
-UK_DATA_API = "https://data.gov.uk/api/action/package_search"
+UK_DATA_API = "https://ckan.publishing.service.gov.uk/api/3/action/package_search"
 REQUEST_TIMEOUT_SECONDS = 8.0
 MAX_RESULTS = 20
 USER_AGENT = "ATLAS-OSINT-Personal/1.0 (public-data research)"
