@@ -84,6 +84,25 @@ class RssNewsClientTest {
     }
 
     @Test
+    fun selectedProviderRequestsOnlyItsOwnFeeds() = runBlocking {
+        val requestedFeeds = mutableListOf<String>()
+        val client = RssNewsClient(
+            transport = RssHttpTransport { url, _, _ ->
+                requestedFeeds += url.toString()
+                RssHttpResponse(200, "application/rss+xml; charset=utf-8", fixture)
+            }
+        )
+
+        client.search("global", provider = RssNewsProvider.BBC)
+        assertEquals(5, requestedFeeds.size)
+        assertTrue(requestedFeeds.all { it.contains("feeds.bbci.co.uk") })
+
+        requestedFeeds.clear()
+        client.search("global", provider = RssNewsProvider.DEUTSCHE_WELLE)
+        assertEquals(listOf("https://rss.dw.com/rdf/rss-en-all"), requestedFeeds)
+    }
+
+    @Test
     fun rejectsNonSuccessfulProviderResponses() = runBlocking {
         val client = RssNewsClient(
             transport = RssHttpTransport { _, _, _ ->
