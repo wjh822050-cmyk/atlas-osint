@@ -18,15 +18,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 enum class RssNewsProvider(val displayName: String, internal val feedUrls: List<String>) {
-    ALL("全部来源", listOf(
-        "https://feeds.bbci.co.uk/news/world/rss.xml",
-        "https://feeds.bbci.co.uk/news/business/rss.xml",
-        "https://feeds.bbci.co.uk/news/technology/rss.xml",
-        "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
-        "https://feeds.bbci.co.uk/news/health/rss.xml",
-        "https://rss.dw.com/rdf/rss-en-all",
-        "https://www.aljazeera.com/xml/rss/all.xml"
-    )),
     BBC("BBC", listOf(
         "https://feeds.bbci.co.uk/news/world/rss.xml",
         "https://feeds.bbci.co.uk/news/business/rss.xml",
@@ -105,7 +96,7 @@ class UrlConnectionRssTransport : RssHttpTransport {
 class RssNewsClient(
     private val transport: RssHttpTransport = UrlConnectionRssTransport()
 ) {
-    suspend fun search(query: String, provider: RssNewsProvider = RssNewsProvider.ALL, maxRecords: Int = 30): List<RssNewsArticle> {
+    suspend fun search(query: String, provider: RssNewsProvider = RssNewsProvider.BBC, maxRecords: Int = 30): List<RssNewsArticle> {
         val normalizedQuery = query.trim()
         require(normalizedQuery.length in 2..200) { "关键词需为 2–200 个字符" }
         require(maxRecords in 1..50) { "单次最多检索 50 条新闻" }
