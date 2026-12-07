@@ -122,7 +122,7 @@ private fun AtlasApp(
             Surface(Modifier.fillMaxSize().padding(padding)) {
                 when (selected) {
                     0 -> OverviewScreen(connectivityMonitor)
-                    1 -> GdeltSearchScreen(evidenceStore)
+                    1 -> NewsSearchScreen(evidenceStore)
                     2 -> EvidenceScreen(evidenceStore)
                     3 -> PlaceholderScreen("监测中心", "监测任务与提醒服务接入后启用。")
                     4 -> PlaceholderScreen("分析记录", "调查项目、笔记和报告工作流将在后续阶段实现。")
@@ -145,18 +145,16 @@ private data class NewsArticleRow(
 )
 
 @Composable
-private fun GdeltSearchScreen(store: LocalEvidenceStore) {
+private fun NewsSearchScreen(store: LocalEvidenceStore) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val articles = remember { mutableStateListOf<NewsArticleRow>() }
     val savedUrls = remember { mutableStateListOf<String>() }
-    val gdeltClient = remember { GdeltNewsClient() }
     val rssClient = remember { RssNewsClient() }
     var query by remember { mutableStateOf("") }
-    var selectedProvider by remember { mutableStateOf("GDELT") }
     var isSearching by remember { mutableStateOf(false) }
     var message by remember {
-        mutableStateOf("选择新闻源并输入关键词。GDELT 与 BBC RSS 相互独立；RSS 在下载的世界新闻条目中进行本地关键词筛选。")
+        mutableStateOf("输入关键词，在 BBC 多栏目 RSS 条目中筛选新闻。")
     }
 
     LazyColumn(
@@ -169,20 +167,6 @@ private fun GdeltSearchScreen(store: LocalEvidenceStore) {
                 "备用来源：BBC 多栏目 RSS（世界、商业、科技、科学、健康）。支持多关键词筛选；RSS 返回标题、摘要和原文链接，不代表完整文章内容。",
                 style = MaterialTheme.typography.bodySmall
             )
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = selectedProvider == "GDELT",
-                    onClick = { if (!isSearching) selectedProvider = "GDELT" },
-                    label = { Text("GDELT") }
-                )
-                FilterChip(
-                    selected = selectedProvider == "BBC RSS",
-                    onClick = { if (!isSearching) selectedProvider = "BBC RSS" },
-                    label = { Text("BBC RSS") }
-                )
-            }
         }
         item {
             OutlinedTextField(
@@ -201,52 +185,27 @@ private fun GdeltSearchScreen(store: LocalEvidenceStore) {
                     isSearching = true
                     articles.clear()
                     savedUrls.clear()
-                    message = if (selectedProvider == "GDELT") {
-                        "正在连接 GDELT 新闻源…"
-                    } else {
-                        "正在获取 BBC 世界新闻 RSS，并在本地筛选关键词…"
-                    }
+                    message = "正在获取 BBC 多栏目 RSS，并在本地筛选关键词…"
                     scope.launch {
                         try {
-                            val results = if (selectedProvider == "GDELT") {
-                                gdeltClient.search(query, timespan = "1d", maxRecords = 25).map {
-                                    NewsArticleRow(
-                                        it.title, it.url, "GDELT Project", it.publishedAt,
-                                        it.collectedAt, it.excerpt, it.contentHash
-                                    )
-                                }
-                            } else {
-                                rssClient.search(query, maxRecords = 30).map {
-                                    NewsArticleRow(
-                                        it.title, it.url, "BBC News · World RSS", it.publishedAt,
-                                        it.collectedAt, it.excerpt, it.contentHash
-                                    )
-                                }
+                            val results = rssClient.search(query, maxRecords = 30).map {
+                                NewsArticleRow(
+                                    it.title, it.url, "BBC News · RSS", it.publishedAt,
+                                    it.collectedAt, it.excerpt, it.contentHash
+                                )
                             }
                             articles.clear()
                             articles.addAll(results)
                             message = if (results.isEmpty()) {
-                                if (selectedProvider == "BBC RSS") {
-                                    "RSS 已获取，但当前订阅条目中没有匹配关键词。RSS 不是全文搜索服务，请换用标题/摘要中的关键词。"
-                                } else {
-                                    "本次没有检索到匹配新闻。可以更换关键词后重试。"
-                                }
+                                "RSS 已获取，但当前订阅条目中没有匹配关键词。RSS 不是全文搜索服务，请换用标题/摘要中的关键词。"
                             } else {
                                 "检索完成：找到 ${results.size} 条新闻。选择需要保存的资料。"
                             }
-                            AtlasLogger.info(if (selectedProvider == "GDELT") {
-                                "gdelt_news_search_succeeded"
-                            } else {
-                                "bbc_rss_news_search_succeeded"
-                            })
+                            AtlasLogger.info("bbc_rss_news_search_succeeded")
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            AtlasLogger.warn(if (selectedProvider == "GDELT") {
-                                "gdelt_news_search_failed"
-                            } else {
-                                "bbc_rss_news_search_failed"
-                            })
+                            AtlasLogger.warn("bbc_rss_news_search_failed")
                             message = error.message ?: "新闻源暂时不可用，请稍后重试。"
                         } finally {
                             isSearching = false
@@ -341,15 +300,15 @@ private fun OverviewScreen(connectivityMonitor: ConnectivityMonitor) {
                     Text("本地证据数据库：已启用")
                     Text("网络状态：" + if (online) "已连接互联网" else "离线或网络不可用")
                     Text("远端数据同步：尚未接入")
-                    Text("公开资料检索：GDELT + BBC RSS 新闻源已接入")
+                    Text("公开资料检索：BBC 多栏目 RSS 已接入")
                 }
             }
         }
-        item { FeatureCard("公开资料检索", "已接入 GDELT 和 BBC 世界新闻 RSS；其他来源逐项接入") }
+        item { FeatureCard("公开资料检索", "已接入 BBC 多栏目 RSS；其他可靠来源逐项接入") }
         item { FeatureCard("证据与来源核验", "保存原始链接、来源信息、时间戳和内容指纹") }
         item { FeatureCard("实体与事件分析", "建立证据、实体及提及关系的本地数据基础") }
         item { FeatureCard("监测与分析报告", "后续支持变化提醒和可追溯报告") }
-        item { Text("说明：GDELT 与 BBC RSS 新闻检索均直连公开来源；后端远端同步尚未启用。", style = MaterialTheme.typography.bodySmall) }
+        item { Text("说明：BBC RSS 检索直连公开来源；仅返回订阅条目的标题、摘要和原文链接。后端远端同步尚未启用。", style = MaterialTheme.typography.bodySmall) }
     }
 }
 
