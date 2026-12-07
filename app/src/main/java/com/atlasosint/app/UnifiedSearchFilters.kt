@@ -1,10 +1,10 @@
 package com.atlasosint.app
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 enum class UnifiedSearchTimeRange(val label: String, val maxAgeMillis: Long?) {
     ALL("不限时间", null),
@@ -53,7 +53,7 @@ internal fun FilterDropdown(
     onSelected: (String) -> Unit
 ) {
     var expanded by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    androidx.compose.material3.Box {
+    Box {
         androidx.compose.material3.OutlinedButton(onClick = { expanded = true }) {
             androidx.compose.material3.Text("$label：$selected")
         }
