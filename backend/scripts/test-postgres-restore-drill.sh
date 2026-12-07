@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "\${BASH_SOURCE[0]}")/../.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 
 # Isolate the Compose project and its volume from normal development data.
-export COMPOSE_PROJECT_NAME="\${COMPOSE_PROJECT_NAME:-atlas-restore-drill-\${GITHUB_RUN_ID:-local}}"
-export POSTGRES_PASSWORD="\${POSTGRES_PASSWORD:-restore-drill-only-password}"
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-atlas-restore-drill-${GITHUB_RUN_ID:-local}}"
+export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-restore-drill-only-password}"
 BACKUP_DIR="$(mktemp -d)"
 export BACKUP_DIR
 
