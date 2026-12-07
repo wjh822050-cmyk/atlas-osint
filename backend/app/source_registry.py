@@ -1,7 +1,7 @@
-"""Curated metadata for the initial public-source registry.
+"""Curated metadata for public-source connectors and planned providers.
 
-This is a catalogue only: entries are not live connectors and are disabled until
-provider-specific adapters, terms checks, and fixture tests are implemented.
+A connector marked implemented is available through the API but may still require
+a controlled live-provider smoke test. Catalogue-only providers remain disabled.
 """
 
 SOURCE_REGISTRY = [
