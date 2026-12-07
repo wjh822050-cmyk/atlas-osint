@@ -80,7 +80,7 @@ class RssNewsClientTest {
 
     @Test
     fun defaultSearchUsesOnlyTheSelectedBbcProviderFeeds() = runBlocking {
-        val requestedFeeds = mutableListOf<String>()
+        val requestedFeeds = java.util.Collections.synchronizedList(mutableListOf<String>())
         val client = RssNewsClient(
             transport = RssHttpTransport { url, _, _ ->
                 requestedFeeds += url.toString()
@@ -91,9 +91,11 @@ class RssNewsClientTest {
         val results = client.search("TECHNOLOGY companies")
         assertEquals(1, results.size)
         assertEquals("Technology market update", results.single().title)
-        assertEquals(5, requestedFeeds.size)
+        assertEquals(10, requestedFeeds.size)
         assertTrue(requestedFeeds.any { it.contains("/news/world/rss.xml") })
         assertTrue(requestedFeeds.any { it.contains("/news/technology/rss.xml") })
+        assertTrue(requestedFeeds.any { it.contains("/news/politics/rss.xml") })
+        assertTrue(requestedFeeds.any { it.contains("/news/world/asia/rss.xml") })
         assertTrue(requestedFeeds.all { it.contains("feeds.bbci.co.uk") })
         assertTrue(requestedFeeds.none { it.contains("rss.dw.com") || it.contains("aljazeera.com") || it.contains("euronews.com") })
     }
@@ -114,7 +116,9 @@ class RssNewsClientTest {
 
         requestedFeeds.clear()
         client.search("global", provider = RssNewsProvider.DEUTSCHE_WELLE)
-        assertEquals(listOf("https://rss.dw.com/rdf/rss-en-all"), requestedFeeds)
+        assertEquals(7, requestedFeeds.size)
+        assertTrue(requestedFeeds.contains("https://rss.dw.com/rdf/rss-en-all"))
+        assertTrue(requestedFeeds.contains("https://rss.dw.com/rdf/rss-en-world"))
 
         requestedFeeds.clear()
         client.search("global", provider = RssNewsProvider.AL_JAZEERA)
@@ -122,7 +126,7 @@ class RssNewsClientTest {
 
         requestedFeeds.clear()
         client.search("global", provider = RssNewsProvider.EURONEWS)
-        assertEquals(11, requestedFeeds.size)
+        assertEquals(7, requestedFeeds.size)
         assertTrue(requestedFeeds.all { it.startsWith("https://www.euronews.com/rss") })
     }
 
