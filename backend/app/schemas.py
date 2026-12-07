@@ -180,3 +180,14 @@ class EntityRead(BaseModel):
         if value.tzinfo is None:
             return value.replace(tzinfo=timezone.utc)
         return value.astimezone(timezone.utc)
+
+
+class GDELTCollectRequest(BaseModel):
+    query: str = Field(min_length=2, max_length=200)
+    timespan: str = Field(default="1d", pattern=r"^(15min|1h|6h|12h|1d|3d|7d|30d|3m)$")
+    maxrecords: int = Field(default=25, ge=1, le=50)
+
+    @field_validator("query")
+    @classmethod
+    def normalize_gdelt_query(cls, value: str) -> str:
+        return _strip_required_text(value)
