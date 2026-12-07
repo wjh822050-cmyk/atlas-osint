@@ -38,7 +38,7 @@ fun interface RssHttpTransport {
 
 class UrlConnectionRssTransport : RssHttpTransport {
     override fun get(url: URL, connectTimeoutMillis: Int, readTimeoutMillis: Int): RssHttpResponse {
-        require(url.protocol == "https" && url.host == "feeds.bbci.co.uk") {
+        require(url.protocol == "https" && url.host in ALLOWED_FEED_HOSTS) {
             "RSS feed host is not allowlisted"
         }
         val connection = url.openConnection() as? HttpURLConnection
@@ -99,12 +99,12 @@ class RssNewsClient(
                 try {
                     val response = transport.get(URL(feedUrl), CONNECT_TIMEOUT_MILLIS, READ_TIMEOUT_MILLIS)
                     if (response.statusCode !in 200..299) {
-                        lastError = RssSearchException("BBC RSS 新闻源返回 HTTP ${response.statusCode}。")
+                        lastError = RssSearchException("新闻 RSS 来源返回 HTTP ${response.statusCode}。")
                     } else if (response.contentType?.let { type ->
                             type.contains("xml", true) || type.contains("rss", true) || type.contains("text/plain", true)
                         } != true
                     ) {
-                        lastError = RssSearchException("BBC RSS 返回了非 XML 响应。")
+                        lastError = RssSearchException("新闻 RSS 来源返回了非 XML 响应。")
                     } else {
                         successfulFeeds++
                         collected += parseFeed(response.body)
@@ -115,7 +115,7 @@ class RssNewsClient(
             }
             if (successfulFeeds == 0) {
                 throw RssSearchException(
-                    lastError?.message ?: "BBC RSS 新闻源连接失败或超时，请检查网络后重试。"
+                    lastError?.message ?: "新闻 RSS 来源均连接失败或超时，请检查网络后重试。"
                 )
             }
 
@@ -204,7 +204,7 @@ class RssNewsClient(
         } catch (error: RssSearchException) {
             throw error
         } catch (_: Exception) {
-            throw RssSearchException("BBC RSS 新闻数据格式无效。")
+            throw RssSearchException("新闻 RSS 数据格式无效。")
         }
         return results.distinctBy { it.url }
     }
@@ -233,12 +233,14 @@ class RssNewsClient(
         .joinToString("") { "%02x".format(it) }
 
     companion object {
+        private val ALLOWED_FEED_HOSTS = setOf("feeds.bbci.co.uk", "rss.dw.com")
         private val FEED_URLS = listOf(
             "https://feeds.bbci.co.uk/news/world/rss.xml",
             "https://feeds.bbci.co.uk/news/business/rss.xml",
             "https://feeds.bbci.co.uk/news/technology/rss.xml",
             "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
-            "https://feeds.bbci.co.uk/news/health/rss.xml"
+            "https://feeds.bbci.co.uk/news/health/rss.xml",
+            "https://rss.dw.com/rdf/rss-en-all"
         )
         private const val CONNECT_TIMEOUT_MILLIS = 10_000
         private const val READ_TIMEOUT_MILLIS = 15_000
