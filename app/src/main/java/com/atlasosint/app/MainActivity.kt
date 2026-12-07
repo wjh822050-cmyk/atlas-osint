@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.atlasosint.app.core.config.AtlasConfigStore
 import com.atlasosint.app.core.config.AtlasRuntimeConfig
+import com.atlasosint.app.core.config.saveConfigBeforeHealthCheck
 import com.atlasosint.app.core.logging.AtlasLogger
 import com.atlasosint.app.core.network.AtlasHttpClient
 import com.atlasosint.app.core.network.AtlasHttpStatusException
@@ -663,9 +664,9 @@ private fun AtlasConfigScreen(
                     isCheckingBackend = true
                     scope.launch {
                         try {
-                            // commit() completes the disk write before this health check can read settings.
-                            withContext(Dispatchers.IO) { configStore.save(config) }
-                            val response = httpClient.get("/health/ready")
+                            val response = saveConfigBeforeHealthCheck(configStore, config) {
+                                httpClient.get("/health/ready")
+                            }
                             message = "后端健康检查成功：" + response.body.take(200)
                             AtlasLogger.info("backend_health_check_succeeded")
                         } catch (cancelled: CancellationException) {
