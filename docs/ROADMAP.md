@@ -95,10 +95,13 @@ Stage 2 implementation is underway. The core contract, Android local schema and 
 - [x] Add a bounded backend connector for the current official U.S. Data.gov catalogue search API; it searches catalogue metadata only and does not download dataset files.
 - [x] Protect the backend Data.gov search endpoint with the existing API-key dependency and enforce query/result limits, an 8-second upstream timeout, no redirects, bounded output fields, and isolated timeout/provider errors.
 - [x] Add deterministic backend tests for the current Data.gov response schema, metadata normalization, invalid inputs, authentication, and timeout isolation.
-- [x] Add the Android government-data search flow using the current public catalogue API; results can be reviewed and saved to the local evidence library.
+- [x] Add the Android government-data search flow for the U.S. Data.gov catalogue; results can be reviewed and saved to the local evidence library.
+- [x] Add the EU data.europa.eu Search API connector using its documented public CKAN package-search endpoint; results can be reviewed and saved to the local evidence library.
 - [ ] Run backend CI for the Data.gov API migration and verify the Android build remains green.
 - [ ] Perform a controlled live in-app Data.gov search smoke test; fixture-based CI does not prove device-side upstream availability.
-- [ ] Expand government coverage beyond the U.S. using official national and international public-data portals, one independently tested connector at a time.
+- [ ] Run backend CI and Android build for the EU government-data connector.
+- [ ] Perform a controlled live in-app EU catalogue search smoke test; fixture-based CI does not prove device-side upstream availability.
+- [ ] Expand government coverage beyond the U.S. and EU using official national and international public-data portals, one independently tested connector at a time.
 
 The source registry is metadata, not a promise that every provider is live-verified. The four news providers expose published item metadata and original links, not full-text article retrieval. Data.gov is the first government-data pilot and searches dataset catalogue metadata only; it does not download underlying datasets and does not represent global government coverage. Review each provider's current terms before redistribution or commercial use.
 
