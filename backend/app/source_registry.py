@@ -6,20 +6,6 @@ a controlled live-provider smoke test. Catalogue-only providers remain disabled.
 
 SOURCE_REGISTRY = [
     {
-        "id": "gdelt",
-        "name": "GDELT Project",
-        "category": "news",
-        "jurisdiction": "global",
-        "languages": ["multilingual"],
-        "access_mode": "documented_api",
-        "official_url": "https://www.gdeltproject.org/",
-        "documentation_url": "https://blog.gdeltproject.org/gdelt-2-0-our-global-world-in-realtime/",
-        "terms_url": "https://www.gdeltproject.org/about.html",
-        "authentication_required": False,
-        "status": "connector_implemented_not_live_verified",
-        "enabled": True,
-    },
-    {
         "id": "bbc_news_world_rss",
         "name": "BBC News · World RSS",
         "category": "news",
