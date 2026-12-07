@@ -86,12 +86,13 @@ Stage 2 implementation is underway. The core contract, Android local schema and 
 - [x] Authenticated backend read endpoint `GET /v1/sources` with optional category filtering.
 - [x] Catalogue entries explicitly distinguish implemented connectors from catalogue-only providers.
 - [x] Add the independent BBC News World RSS connector in the Android app; parse RSS XML, normalize publication dates, preserve original links and source attribution, filter downloaded headlines/summaries locally, and cap response size, timeouts, and result count.
+- [x] Add Deutsche Welle English global RSS as a second independent provider, with a separate host allowlist entry and source attribution; provider failures are isolated so available feeds can still return partial results.
 - [x] Add Android RSS fixture tests for parsing, date normalization, URL validation/deduplication, keyword filtering, provider errors, and size/input limits.
 - [x] Add BBC News World RSS to the source registry with its feed and terms references.
 - [ ] Verify the latest combined Android unit tests and APK build in GitHub Actions.
 - [ ] Perform a controlled live RSS smoke test on an Android device; CI fixture tests do not prove the live feed is reachable.
-- [ ] Add and validate additional independent news providers before expanding into government open data, company filings, academic sources, international organizations, legal notices, and multilingual web sources.
+- [ ] Validate live access to both BBC and Deutsche Welle RSS on the current Android build, then add further independent providers before expanding into government open data, company filings, academic sources, international organizations, legal notices, and multilingual web sources.
 
-The source registry is metadata, not a promise that every listed provider is connected. BBC RSS currently supplies only the BBC News World feed and its published item metadata (headline, summary, publication time, and original link); it is not full-text article retrieval or a global multi-provider search engine. The app displays BBC attribution and links to the original BBC story. BBC's published terms distinguish personal use from business use; this implementation is intended for the user's personal app, and any wider redistribution or commercial use requires checking current BBC permissions.
+The source registry is metadata, not a promise that every listed provider is connected. BBC RSS supplies selected BBC topic feeds, while Deutsche Welle supplies its English global feed. Both currently provide published item metadata (headline, summary, publication time when available, and original link); this is not full-text article retrieval or a comprehensive global search engine. The app displays provider attribution and links to the original story. Review each provider's current terms before redistribution or commercial use.
 
 
