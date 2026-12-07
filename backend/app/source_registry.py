@@ -108,7 +108,7 @@ SOURCE_REGISTRY = [
         "languages": ["en"],
         "access_mode": "open_data_catalog",
         "official_url": "https://www.data.gov/",
-        "documentation_url": "https://catalog.data.gov/api/3/action/package_search",
+        "documentation_url": "https://catalog.data.gov/search",
         "terms_url": "https://www.usa.gov/government-works",
         "authentication_required": False,
         "status": "connector_implemented_not_live_verified",
