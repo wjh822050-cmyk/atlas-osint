@@ -390,15 +390,15 @@ def test_source_registry_lists_curated_sources(client):
     assert response.status_code == 200
     sources = response.json()
     assert {source["id"] for source in sources} == {
-        "gdelt", "bbc_news_world_rss", "openalex", "crossref", "sec_edgar", "data_gov"
+        "bbc_news_world_rss", "openalex", "crossref", "sec_edgar", "data_gov"
     }
     implemented_sources = [
         source for source in sources
-        if source["id"] in {"gdelt", "bbc_news_world_rss"}
+        if source["id"] == "bbc_news_world_rss"
     ]
     catalogue_only_sources = [
         source for source in sources
-        if source["id"] not in {"gdelt", "bbc_news_world_rss"}
+        if source["id"] != "bbc_news_world_rss"
     ]
     assert all(source["enabled"] is True for source in implemented_sources)
     assert all(
