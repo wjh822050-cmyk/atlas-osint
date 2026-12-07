@@ -378,3 +378,36 @@ def test_request_logs_do_not_include_sensitive_payload_or_api_key(client, caplog
     assert private_title not in caplog.text
     assert private_url not in caplog.text
     assert "private excerpt text" not in caplog.text
+
+
+def test_source_registry_requires_api_key(client):
+    response = client.get("/v1/sources")
+    assert response.status_code == 401
+
+
+def test_source_registry_lists_curated_sources(client):
+    response = client.get("/v1/sources", headers={"X-API-Key": "test-api-key"})
+    assert response.status_code == 200
+    sources = response.json()
+    assert {source["id"] for source in sources} == {
+        "gdelt", "openalex", "crossref", "sec_edgar", "data_gov"
+    }
+    assert all(source["enabled"] is False for source in sources)
+    assert all(source["status"] == "catalogued_not_connected" for source in sources)
+
+
+def test_source_registry_category_filter(client):
+    response = client.get(
+        "/v1/sources?category=academic",
+        headers={"X-API-Key": "test-api-key"},
+    )
+    assert response.status_code == 200
+    assert {source["id"] for source in response.json()} == {"openalex", "crossref"}
+
+
+def test_source_registry_rejects_blank_category(client):
+    response = client.get(
+        "/v1/sources?category=%20",
+        headers={"X-API-Key": "test-api-key"},
+    )
+    assert response.status_code == 422
