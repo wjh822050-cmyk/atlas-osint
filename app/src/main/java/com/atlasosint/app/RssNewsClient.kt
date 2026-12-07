@@ -26,7 +26,8 @@ enum class RssNewsProvider(val displayName: String, internal val feedUrls: List<
         "https://feeds.bbci.co.uk/news/health/rss.xml"
     )),
     DEUTSCHE_WELLE("Deutsche Welle", listOf("https://rss.dw.com/rdf/rss-en-all")),
-    AL_JAZEERA("Al Jazeera", listOf("https://www.aljazeera.com/xml/rss/all.xml"))
+    AL_JAZEERA("Al Jazeera", listOf("https://www.aljazeera.com/xml/rss/all.xml")),
+    EURONEWS("Euronews", listOf("https://www.euronews.com/rss"))
 }
 
 data class RssNewsArticle(
@@ -49,7 +50,7 @@ fun interface RssHttpTransport {
 }
 
 internal object RssFeedHosts {
-    val allowed = setOf("feeds.bbci.co.uk", "rss.dw.com", "www.aljazeera.com")
+    val allowed = setOf("feeds.bbci.co.uk", "rss.dw.com", "www.aljazeera.com", "www.euronews.com")
 }
 
 class UrlConnectionRssTransport : RssHttpTransport {
