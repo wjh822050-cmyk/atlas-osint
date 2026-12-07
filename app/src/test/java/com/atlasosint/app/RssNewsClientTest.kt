@@ -77,10 +77,11 @@ class RssNewsClientTest {
         val results = client.search("TECHNOLOGY companies")
         assertEquals(1, results.size)
         assertEquals("Technology market update", results.single().title)
-        assertEquals(6, requestedFeeds.size)
+        assertEquals(7, requestedFeeds.size)
         assertTrue(requestedFeeds.any { it.contains("/news/world/rss.xml") })
         assertTrue(requestedFeeds.any { it.contains("/news/technology/rss.xml") })
         assertTrue(requestedFeeds.contains("https://rss.dw.com/rdf/rss-en-all"))
+        assertTrue(requestedFeeds.contains("https://www.aljazeera.com/xml/rss/all.xml"))
     }
 
     @Test
@@ -100,6 +101,10 @@ class RssNewsClientTest {
         requestedFeeds.clear()
         client.search("global", provider = RssNewsProvider.DEUTSCHE_WELLE)
         assertEquals(listOf("https://rss.dw.com/rdf/rss-en-all"), requestedFeeds)
+
+        requestedFeeds.clear()
+        client.search("global", provider = RssNewsProvider.AL_JAZEERA)
+        assertEquals(listOf("https://www.aljazeera.com/xml/rss/all.xml"), requestedFeeds)
     }
 
     @Test
