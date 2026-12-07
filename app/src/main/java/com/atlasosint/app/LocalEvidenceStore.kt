@@ -191,6 +191,43 @@ class LocalEvidenceStore(
         return recordId
     }
 
+    /** Save a provider result once per original URL; returns its ID and whether it was inserted. */
+    @Synchronized
+    fun saveIfAbsent(
+        title: String,
+        url: String,
+        sourceName: String,
+        sourceType: String,
+        publishedAt: String?,
+        collectedAt: String,
+        excerpt: String?,
+        contentHash: String?
+    ): Pair<String, Boolean> {
+        val normalizedUrl = url.trim()
+        readableDatabase.query(
+            "evidence",
+            arrayOf("record_id"),
+            "url = ?",
+            arrayOf(normalizedUrl),
+            null,
+            null,
+            null,
+            "1"
+        ).use { cursor ->
+            if (cursor.moveToFirst()) return cursor.getString(0) to false
+        }
+        return save(
+            title = title,
+            url = normalizedUrl,
+            sourceName = sourceName,
+            sourceType = sourceType,
+            publishedAt = publishedAt,
+            collectedAt = collectedAt,
+            excerpt = excerpt,
+            contentHash = contentHash
+        ) to true
+    }
+
     @Synchronized
     fun updateEvidence(
         id: String,
