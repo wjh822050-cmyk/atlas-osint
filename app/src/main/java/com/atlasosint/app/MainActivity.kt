@@ -154,7 +154,7 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
     var query by remember { mutableStateOf("") }
     var isSearching by remember { mutableStateOf(false) }
     var message by remember {
-        mutableStateOf("输入关键词，在 BBC 多栏目 RSS 条目中筛选新闻。")
+        mutableStateOf("输入关键词，在 BBC 与 Deutsche Welle 的 RSS 条目中筛选新闻。")
     }
 
     LazyColumn(
@@ -164,7 +164,7 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
         item {
             Text("全球新闻检索", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "备用来源：BBC 多栏目 RSS（世界、商业、科技、科学、健康）。支持多关键词筛选；RSS 返回标题、摘要和原文链接，不代表完整文章内容。",
+                "新闻来源：BBC 多栏目 RSS 与 Deutsche Welle 全球 RSS。支持多关键词筛选；RSS 返回标题、摘要和原文链接，不代表完整文章内容。",
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -185,12 +185,12 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
                     isSearching = true
                     articles.clear()
                     savedUrls.clear()
-                    message = "正在获取 BBC 多栏目 RSS，并在本地筛选关键词…"
+                    message = "正在获取 BBC 与 Deutsche Welle RSS，并在本地筛选关键词…"
                     scope.launch {
                         try {
                             val results = rssClient.search(query, maxRecords = 30).map {
                                 NewsArticleRow(
-                                    it.title, it.url, "BBC News · RSS", it.publishedAt,
+                                    it.title, it.url, if (it.url.contains("rss.dw.com")) "Deutsche Welle · RSS" else "BBC News · RSS", it.publishedAt,
                                     it.collectedAt, it.excerpt, it.contentHash
                                 )
                             }
@@ -201,11 +201,11 @@ private fun NewsSearchScreen(store: LocalEvidenceStore) {
                             } else {
                                 "检索完成：找到 ${results.size} 条新闻。选择需要保存的资料。"
                             }
-                            AtlasLogger.info("bbc_rss_news_search_succeeded")
+                            AtlasLogger.info("multi_provider_rss_news_search_succeeded")
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            AtlasLogger.warn("bbc_rss_news_search_failed")
+                            AtlasLogger.warn("multi_provider_rss_news_search_failed")
                             message = error.message ?: "新闻源暂时不可用，请稍后重试。"
                         } finally {
                             isSearching = false
