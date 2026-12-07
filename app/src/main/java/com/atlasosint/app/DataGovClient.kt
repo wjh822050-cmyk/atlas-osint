@@ -80,7 +80,7 @@ class DataGovClient(
         require(normalized.length in 2..160) { "关键词需为 2–160 个字符" }
         require(limit in 1..20) { "单次最多检索 20 条政府数据目录记录" }
         val encoded = URLEncoder.encode(normalized, StandardCharsets.UTF_8.name())
-        val endpoint = URL(API_URL + "?q=" + encoded + "&per_page=" + limit)
+        val endpoint = URL(API_URL + "?q=" + encoded + "&rows=" + limit)
         return withContext(Dispatchers.IO) {
             val response = transport.get(endpoint, CONNECT_TIMEOUT_MILLIS, READ_TIMEOUT_MILLIS)
             if (response.statusCode !in 200..299) {
@@ -96,25 +96,27 @@ class DataGovClient(
         }
         try {
             val root = JSONObject(body)
-            val results = root.optJSONArray("results")
+            val result = root.optJSONObject("result")
+                ?: throw IOException("Data.gov 返回了无效结果")
+            val results = result.optJSONArray("results")
                 ?: throw IOException("Data.gov 返回了无效数据集列表")
             val collectedAt = Instant.now().toString()
             val items = mutableListOf<GovernmentDataset>()
             for (index in 0 until minOf(results.length(), MAX_RESULTS)) {
                 val item = results.optJSONObject(index) ?: continue
-                val slug = item.optString("slug").trim()
+                val slug = item.optString("name").trim().ifBlank { item.optString("slug").trim() }
                 val title = item.optString("title").trim()
-                if (!slug.matches(Regex("[A-Za-z0-9-]{1,200}")) || title.isBlank()) continue
-                val dcat = item.optJSONObject("dcat")
-                val publisher = item.optString("publisher")
+                if (!slug.matches(Regex("[A-Za-z0-9._-]{1,200}")) || title.isBlank()) continue
+                val organization = item.optJSONObject("organization")
+                val publisher = organization?.optString("title")
+                    ?.takeIf { !it.isNullOrBlank() && it != "null" }
+                    ?: item.optString("publisher").takeIf { it.isNotBlank() && it != "null" }
+                val modifiedAt = item.optString("metadata_modified")
                     .takeIf { it.isNotBlank() && it != "null" }
-                    ?: dcat?.optJSONObject("publisher")?.optString("name")
-                val modifiedAt = item.optString("modified")
+                    ?: item.optString("modified").takeIf { it.isNotBlank() && it != "null" }
+                val excerpt = item.optString("notes")
                     .takeIf { it.isNotBlank() && it != "null" }
-                    ?: dcat?.optString("modified")?.takeIf { it.isNotBlank() && it != "null" }
-                val excerpt = item.optString("description")
-                    .takeIf { it.isNotBlank() && it != "null" }
-                    ?: dcat?.optString("description")?.takeIf { it.isNotBlank() && it != "null" }
+                    ?: item.optString("description").takeIf { it.isNotBlank() && it != "null" }
                 val datasetUrl = "https://catalog.data.gov/dataset/" + slug
                 val hashInput = listOf(title, datasetUrl, modifiedAt.orEmpty(), excerpt.orEmpty()).joinToString("|")
                 val hash = MessageDigest.getInstance("SHA-256")
@@ -139,7 +141,7 @@ class DataGovClient(
     }
 
     companion object {
-        private const val API_URL = "https://catalog.data.gov/search"
+        private const val API_URL = "https://catalog.data.gov/api/3/action/package_search"
         private const val CONNECT_TIMEOUT_MILLIS = 8_000
         private const val READ_TIMEOUT_MILLIS = 8_000
         private const val MAX_RESPONSE_BYTES = 1024 * 1024
