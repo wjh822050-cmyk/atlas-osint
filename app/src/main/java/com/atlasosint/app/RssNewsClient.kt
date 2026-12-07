@@ -87,7 +87,7 @@ class RssNewsClient(
 
         return withContext(Dispatchers.IO) {
             val response = try {
-                transport.get(FEED_URL, CONNECT_TIMEOUT_MILLIS, READ_TIMEOUT_MILLIS)
+                transport.get(URL(FEED_URL), CONNECT_TIMEOUT_MILLIS, READ_TIMEOUT_MILLIS)
             } catch (error: IOException) {
                 throw RssSearchException("BBC RSS 新闻源连接失败或超时，请检查网络后重试。")
             }
