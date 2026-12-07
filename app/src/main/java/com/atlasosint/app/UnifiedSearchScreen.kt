@@ -160,6 +160,10 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
                     isSearching = true
                     results.clear()
                     savedUrls.clear()
+                    selectedSource = "全部来源"
+                    selectedRegion = "全部地区"
+                    selectedCategory = "全部类别"
+                    selectedTimeRange = UnifiedSearchTimeRange.ALL
                     message = "正在并行检索全部 7 个来源…"
                     scope.launch {
                         try {
