@@ -81,7 +81,7 @@ class RssNewsClientTest {
         assertTrue(requestedFeeds.any { it.contains("/news/world/rss.xml") })
         assertTrue(requestedFeeds.any { it.contains("/news/technology/rss.xml") })
         assertTrue(requestedFeeds.all { it.contains("feeds.bbci.co.uk") })
-        assertTrue(requestedFeeds.none { it.contains("rss.dw.com") || it.contains("aljazeera.com") })
+        assertTrue(requestedFeeds.none { it.contains("rss.dw.com") || it.contains("aljazeera.com") || it.contains("euronews.com") })
     }
 
     @Test
@@ -105,6 +105,10 @@ class RssNewsClientTest {
         requestedFeeds.clear()
         client.search("global", provider = RssNewsProvider.AL_JAZEERA)
         assertEquals(listOf("https://www.aljazeera.com/xml/rss/all.xml"), requestedFeeds)
+
+        requestedFeeds.clear()
+        client.search("global", provider = RssNewsProvider.EURONEWS)
+        assertEquals(listOf("https://www.euronews.com/rss"), requestedFeeds)
     }
 
     @Test
