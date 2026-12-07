@@ -27,7 +27,19 @@ enum class RssNewsProvider(val displayName: String, internal val feedUrls: List<
     )),
     DEUTSCHE_WELLE("Deutsche Welle", listOf("https://rss.dw.com/rdf/rss-en-all")),
     AL_JAZEERA("Al Jazeera", listOf("https://www.aljazeera.com/xml/rss/all.xml")),
-    EURONEWS("Euronews", listOf("https://www.euronews.com/rss"))
+    EURONEWS("Euronews", listOf(
+        "https://www.euronews.com/rss",
+        "https://www.euronews.com/rss?format=mrss&level=theme&name=european-union",
+        "https://www.euronews.com/rss?format=mrss&level=vertical&name=my-europe",
+        "https://www.euronews.com/rss?format=mrss&level=theme&name=news",
+        "https://www.euronews.com/rss?format=mrss&level=vertical&name=business",
+        "https://www.euronews.com/rss?format=mrss&level=vertical&name=next",
+        "https://www.euronews.com/rss?format=mrss&level=vertical&name=travel",
+        "https://www.euronews.com/rss?format=mrss&level=vertical&name=culture",
+        "https://www.euronews.com/rss?format=mrss&level=vertical&name=earth",
+        "https://www.euronews.com/rss?format=mrss&level=vertical&name=health",
+        "https://www.euronews.com/rss?format=mrss&level=theme&name=sport"
+    ))
 }
 
 data class RssNewsArticle(
