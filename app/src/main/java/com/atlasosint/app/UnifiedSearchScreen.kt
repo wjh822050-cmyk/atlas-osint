@@ -100,9 +100,14 @@ private class UnifiedSearchCoordinator(
         )
         val outcomes = jobs.awaitAll()
         val merged = mergeUnifiedSearchResults(outcomes.flatMap { it.results })
-        val failures = outcomes.filter { it.error != null }
-            .map { "${it.sourceLabel}：${it.error}" }
-        merged to failures
+        val sourceReports = outcomes.map { outcome ->
+            if (outcome.error != null) {
+                "${outcome.sourceLabel}：获取失败（${outcome.error}）"
+            } else {
+                "${outcome.sourceLabel}：已响应，匹配 ${outcome.results.size} 条"
+            }
+        }
+        merged to sourceReports
     }
 
     private suspend fun runSource(
@@ -167,21 +172,15 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
                     message = "正在并行检索全部 7 个来源…"
                     scope.launch {
                         try {
-                            val (merged, failures) = coordinator.search(query.trim())
+                            val (merged, sourceReports) = coordinator.search(query.trim())
                             results.addAll(merged)
                             message = buildString {
                                 append("检索完成：汇总 ")
                                 append(merged.size)
-                                append(" 条去重结果。")
-                                if (failures.isNotEmpty()) {
-                                    append(" 有 ")
-                                    append(failures.size)
-                                    append(" 个来源暂不可用，其他来源结果已保留。")
-                                    append("\n")
-                                    append(failures.joinToString("\n"))
-                                } else {
-                                    append(" 所有来源均已响应。")
-                                }
+                                append(" 条去重结果。各来源获取情况：")
+                                append("\n")
+                                append(sourceReports.joinToString("\n"))
+                                append("\n注意：来源显示“已响应、匹配 0 条”代表请求成功，但当前公开订阅内容中没有匹配项；不代表该媒体全球全部报道均已检索。")
                             }
                             AtlasLogger.info("unified_public_source_search_completed")
                         } catch (cancelled: CancellationException) {
