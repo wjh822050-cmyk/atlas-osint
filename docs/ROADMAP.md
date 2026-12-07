@@ -16,7 +16,7 @@ A feature is complete only when the user flow works, failure states are handled,
 
 ### P1 — Global public-source search
 - [ ] Unified search interface with source/provider filters and date ranges.
-- [ ] Start with a small set of stable, documented sources: independent news feeds, OpenAlex/Crossref, SEC EDGAR, and selected government open-data portals.
+- [ ] Start with a small set of stable, documented sources: four independent international news RSS feeds.
 - [ ] Show provider, original URL, publication date when known, collection time, and search limitations.
 - [ ] Per-provider timeout, rate limiting, retry, and graceful partial results.
 - [ ] Save a result directly into the evidence library.
@@ -92,20 +92,6 @@ Stage 2 implementation is underway. The core contract, Android local schema and 
 - [x] Add Android RSS fixture tests for parsing, date normalization, URL validation/deduplication, keyword filtering, provider errors, and size/input limits.
 - [x] Add BBC News World RSS to the source registry with its feed and terms references.
 - [x] Add four independent English-language RSS providers: BBC, Deutsche Welle, Al Jazeera, and Euronews; each has a separate source selection and attribution.
-- [x] Add a bounded backend connector for the current official U.S. Data.gov catalogue search API; it searches catalogue metadata only and does not download dataset files.
-- [x] Protect the backend Data.gov search endpoint with the existing API-key dependency and enforce query/result limits, an 8-second upstream timeout, no redirects, bounded output fields, and isolated timeout/provider errors.
-- [x] Add deterministic backend tests for the current Data.gov response schema, metadata normalization, invalid inputs, authentication, and timeout isolation.
-- [x] Add the Android government-data search flow for the U.S. Data.gov catalogue; results can be reviewed and saved to the local evidence library.
-- [x] Add the EU data.europa.eu Search API connector using its documented public CKAN package-search endpoint; results can be reviewed and saved to the local evidence library.
-- [ ] Run backend CI for the Data.gov API migration and verify the Android build remains green.
-- [ ] Perform a controlled live in-app Data.gov search smoke test; fixture-based CI does not prove device-side upstream availability.
-- [ ] Run backend CI and Android build for the EU government-data connector.
-- [ ] Perform a controlled live in-app EU catalogue search smoke test; fixture-based CI does not prove device-side upstream availability.
-- [x] Add the UK Data.gov.uk connector using the official CKAN `package_search` POST API, with bounded request/result sizes, an 8-second timeout, no redirects, and independent Android/backend tests.
-- [ ] Run backend CI and Android APK build for the UK connector.
-- [ ] Perform a controlled live in-app UK catalogue search smoke test; fixture-based CI does not prove device-side upstream availability.
-- [ ] After UK smoke test, freeze the initial government catalogue set at U.S. Data.gov, EU data.europa.eu, and UK Data.gov.uk while the remaining planned national/international slots are assessed; do not add portals without a coverage gap.
 
-The source registry is metadata, not a promise that every provider is live-verified. The four news providers expose published item metadata and original links, not full-text article retrieval. Data.gov and data.gov.uk search dataset catalogue metadata only; they do not download underlying datasets and do not represent global government coverage. The UK connector follows the official CKAN API guidance: POST JSON to `https://data.gov.uk/api/action/package_search`; the provider states that an API key is not required and no API rate limits are imposed. Review each provider's current terms before redistribution or commercial use.
 
 

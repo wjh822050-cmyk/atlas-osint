@@ -7,7 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import main as api_main, models, security
+from app import models, security
 from app.database import Base, get_db
 from app.main import app
 
@@ -390,15 +390,15 @@ def test_source_registry_lists_curated_sources(client):
     assert response.status_code == 200
     sources = response.json()
     assert {source["id"] for source in sources} == {
-        "bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss", "euronews_english_rss", "openalex", "crossref", "sec_edgar", "data_gov", "eu_data", "uk_data"
+        "bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss", "euronews_english_rss", "openalex", "crossref", "sec_edgar"
     }
     implemented_sources = [
         source for source in sources
-        if source["id"] in {"bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss", "euronews_english_rss", "data_gov", "eu_data", "uk_data"}
+        if source["id"] in {"bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss", "euronews_english_rss"}
     ]
     catalogue_only_sources = [
         source for source in sources
-        if source["id"] not in {"bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss", "euronews_english_rss", "data_gov", "eu_data", "uk_data"}
+        if source["id"] not in {"bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss", "euronews_english_rss"}
     ]
     assert all(source["enabled"] is True for source in implemented_sources)
     assert all(
@@ -440,164 +440,4 @@ def test_source_registry_rejects_blank_category(client):
     )
     assert response.status_code == 422
 
-
-def test_eu_data_connector_requires_api_key(client):
-    response = client.get("/v1/collect/government/eu-data?q=climate")
-    assert response.status_code == 401
-
-
-def test_eu_data_connector_returns_normalized_catalogue_results(client, monkeypatch):
-    expected = [{
-        "source_id": "eu_data",
-        "title": "European Climate Dataset",
-        "url": "https://data.europa.eu/data/datasets/european-climate",
-        "publisher": "European Environment Agency",
-        "modified_at": "2026-11-15T10:00:00Z",
-        "excerpt": "European climate observations",
-    }]
-    calls = []
-    def fake_search(query, limit):
-        calls.append((query, limit))
-        return expected
-
-    monkeypatch.setattr(api_main, "search_eu_data", fake_search)
-    response = client.get(
-        "/v1/collect/government/eu-data?q=%20climate%20&limit=5",
-        headers={"X-API-Key": "test-api-key"},
-    )
-    assert response.status_code == 200
-    assert response.json() == {"source_id": "eu_data", "query": "climate", "items": expected}
-    assert calls == [("climate", 5)]
-
-
-@pytest.mark.parametrize("path", [
-    "/v1/collect/government/eu-data?q=x",
-    "/v1/collect/government/eu-data?q=climate&limit=21",
-])
-def test_eu_data_connector_rejects_invalid_query_and_limit(client, path):
-    response = client.get(path, headers={"X-API-Key": "test-api-key"})
-    assert response.status_code == 422
-
-
-def test_eu_data_connector_isolates_provider_timeout(client, monkeypatch):
-    import httpx
-
-    def timeout(query, limit):
-        raise httpx.TimeoutException("private upstream details")
-
-    monkeypatch.setattr(api_main, "search_eu_data", timeout)
-    response = client.get(
-        "/v1/collect/government/eu-data?q=climate",
-        headers={"X-API-Key": "test-api-key"},
-    )
-    assert response.status_code == 504
-    assert response.json()["detail"] == "Government source timed out"
-
-
-def test_uk_data_connector_requires_api_key(client):
-    response = client.get("/v1/collect/government/uk-data?q=climate")
-    assert response.status_code == 401
-
-
-def test_uk_data_connector_returns_normalized_catalogue_results(client, monkeypatch):
-    expected = [{
-        "source_id": "uk_data",
-        "title": "UK Climate Observations",
-        "url": "https://www.data.gov.uk/dataset/uk-climate-observations",
-        "publisher": "Met Office",
-        "modified_at": "2026-11-20T09:00:00Z",
-        "excerpt": "Public climate observations",
-    }]
-    calls = []
-
-    def fake_search(query, limit):
-        calls.append((query, limit))
-        return expected
-
-    monkeypatch.setattr(api_main, "search_uk_data", fake_search)
-    response = client.get(
-        "/v1/collect/government/uk-data?q=%20climate%20&limit=5",
-        headers={"X-API-Key": "test-api-key"},
-    )
-    assert response.status_code == 200
-    assert response.json() == {"source_id": "uk_data", "query": "climate", "items": expected}
-    assert calls == [("climate", 5)]
-
-
-@pytest.mark.parametrize("path", [
-    "/v1/collect/government/uk-data?q=x",
-    "/v1/collect/government/uk-data?q=climate&limit=21",
-])
-def test_uk_data_connector_rejects_invalid_query_and_limit(client, path):
-    response = client.get(path, headers={"X-API-Key": "test-api-key"})
-    assert response.status_code == 422
-
-
-def test_uk_data_connector_isolates_provider_timeout(client, monkeypatch):
-    import httpx
-
-    def timeout(query, limit):
-        raise httpx.TimeoutException("private upstream details")
-
-    monkeypatch.setattr(api_main, "search_uk_data", timeout)
-    response = client.get(
-        "/v1/collect/government/uk-data?q=climate",
-        headers={"X-API-Key": "test-api-key"},
-    )
-    assert response.status_code == 504
-    assert response.json()["detail"] == "Government source timed out"
-
-
-def test_data_gov_connector_requires_api_key(client):
-    response = client.get("/v1/collect/government/data-gov?q=climate")
-    assert response.status_code == 401
-
-
-def test_data_gov_connector_returns_normalized_catalogue_results(client, monkeypatch):
-    expected = [{
-        "source_id": "data_gov",
-        "title": "Climate Data",
-        "url": "https://catalog.data.gov/dataset/climate-data",
-        "publisher": "NOAA",
-        "modified_at": "2026-11-01T00:00:00",
-        "excerpt": "Public climate observations",
-    }]
-    calls = []
-    def fake_search(query, limit):
-        calls.append((query, limit))
-        return expected
-
-    monkeypatch.setattr(api_main, "search_data_gov", fake_search)
-    response = client.get(
-        "/v1/collect/government/data-gov?q=%20climate%20&limit=5",
-        headers={"X-API-Key": "test-api-key"},
-    )
-
-    assert response.status_code == 200
-    assert response.json() == {"source_id": "data_gov", "query": "climate", "items": expected}
-    assert calls == [("climate", 5)]
-
-
-@pytest.mark.parametrize("path", [
-    "/v1/collect/government/data-gov?q=x",
-    "/v1/collect/government/data-gov?q=climate&limit=21",
-])
-def test_data_gov_connector_rejects_invalid_query_and_limit(client, path):
-    response = client.get(path, headers={"X-API-Key": "test-api-key"})
-    assert response.status_code == 422
-
-
-def test_data_gov_connector_isolates_provider_timeout(client, monkeypatch):
-    import httpx
-
-    def timeout(query, limit):
-        raise httpx.TimeoutException("private upstream details")
-
-    monkeypatch.setattr(api_main, "search_data_gov", timeout)
-    response = client.get(
-        "/v1/collect/government/data-gov?q=climate",
-        headers={"X-API-Key": "test-api-key"},
-    )
-    assert response.status_code == 504
-    assert response.json()["detail"] == "Government source timed out"
 
