@@ -2,6 +2,8 @@ package com.atlasosint.app
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
