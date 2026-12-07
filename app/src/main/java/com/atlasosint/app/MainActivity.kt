@@ -1,11 +1,15 @@
 package com.atlasosint.app
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -142,6 +146,7 @@ private data class NewsArticleRow(
 
 @Composable
 private fun GdeltSearchScreen(store: LocalEvidenceStore) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val articles = remember { mutableStateListOf<NewsArticleRow>() }
     val savedUrls = remember { mutableStateListOf<String>() }
@@ -259,7 +264,12 @@ private fun GdeltSearchScreen(store: LocalEvidenceStore) {
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(article.title, style = MaterialTheme.typography.titleMedium)
-                    Text(article.url, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        article.url,
+                        modifier = Modifier.clickable { openSourceUrl(context, article.url) },
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     Text(
                         "来源：${article.sourceName}" +
                             (article.publishedAt?.let { " · 发布时间：$it" } ?: " · 发布时间未知"),
@@ -268,7 +278,11 @@ private fun GdeltSearchScreen(store: LocalEvidenceStore) {
                     if (article.excerpt.isNotBlank()) {
                         Text(article.excerpt, style = MaterialTheme.typography.bodySmall)
                     }
-                    OutlinedButton(
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { openSourceUrl(context, article.url) }
+                        ) { Text("打开原文") }
+                        OutlinedButton(
                         enabled = article.url !in savedUrls,
                         onClick = {
                             scope.launch {
@@ -300,7 +314,8 @@ private fun GdeltSearchScreen(store: LocalEvidenceStore) {
                                 }
                             }
                         }
-                    ) { Text(if (article.url in savedUrls) "已处理" else "保存到本地证据库") }
+                        ) { Text(if (article.url in savedUrls) "已处理" else "保存到本地证据库") }
+                    }
                 }
             }
         }
@@ -690,7 +705,15 @@ private fun EvidenceScreen(store: LocalEvidenceStore) {
                 Column(Modifier.padding(12.dp)) {
                     Text(item.title, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
-                    Text(item.url, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        item.url,
+                        modifier = Modifier.clickable { openSourceUrl(context, item.url) },
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    TextButton(onClick = { openSourceUrl(context, item.url) }) {
+                        Text("打开原文")
+                    }
                     Text(
                         "保存时间：" + java.text.DateFormat.getDateTimeInstance()
                             .format(java.util.Date(item.createdAt)),
@@ -864,6 +887,21 @@ private fun AtlasConfigScreen(
             ) { Text(if (isCheckingBackend) "正在检查…" else "保存并测试后端连接") }
         }
         if (message.isNotBlank()) item { Text(message, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+private fun openSourceUrl(context: android.content.Context, value: String) {
+    val uri = runCatching { Uri.parse(value) }.getOrNull()
+    if (uri == null || uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) {
+        Toast.makeText(context, "来源链接无效，无法打开。", Toast.LENGTH_SHORT).show()
+        return
+    }
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "设备上没有可打开网页的浏览器。", Toast.LENGTH_SHORT).show()
+    } catch (_: Exception) {
+        Toast.makeText(context, "打开来源失败，请稍后重试。", Toast.LENGTH_SHORT).show()
     }
 }
 
