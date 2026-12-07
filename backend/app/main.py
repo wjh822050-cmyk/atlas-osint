@@ -16,6 +16,7 @@ from . import models
 from .logging_config import configure_logging
 from .schemas import EvidenceCreate, EvidencePage, EvidenceRead, EntityCreate, EntityRead
 from .security import require_api_key
+from .source_registry import list_sources
 
 
 configure_logging(settings.log_level)
@@ -160,3 +161,12 @@ def list_entities(limit: int = 50, db: Session = Depends(get_db)):
     if not 1 <= limit <= 100:
         raise HTTPException(status_code=422, detail="limit must be 1..100")
     return db.scalars(select(models.Entity).order_by(models.Entity.name).limit(limit)).all()
+
+
+
+@app.get("/v1/sources", dependencies=[Depends(require_api_key)])
+def get_source_registry(category: str | None = None):
+    """List curated public sources; catalogue entries are not live connectors."""
+    if category is not None and not category.strip():
+        raise HTTPException(status_code=422, detail="category must not be blank")
+    return list_sources(category)
