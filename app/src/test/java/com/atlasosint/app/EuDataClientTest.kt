@@ -79,7 +79,7 @@ class EuDataClientTest {
     fun rejectsInvalidQueriesAndMalformedPayloads() {
         val client = EuDataClient()
         assertTrue(runCatching { runBlocking { client.search("x") } }.exceptionOrNull() is IllegalArgumentException)
-        assertTrue(runCatching { runBlocking { client.parseResponse("""{"success":false}""") }.exceptionOrNull() != null)
+        assertTrue(runCatching { runBlocking { client.parseResponse("""{"success":false}""") } }.exceptionOrNull() != null)
     }
 
     @Test
