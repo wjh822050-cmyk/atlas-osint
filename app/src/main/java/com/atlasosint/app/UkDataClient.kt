@@ -71,7 +71,7 @@ class UkDataClient(
     suspend fun search(query: String, limit: Int = 10): List<GovernmentDataset> {
         val normalized = query.trim()
         require(normalized.length in 2..160) { "关键词需为 2–160 个字符" }
-        require(limit in 1..20) { "单次最多检索 20 条英国政府数据目录记录" }
+        require(limit in 1..40) { "单次最多检索 40 条英国政府数据目录记录" }
         val requestBody = JSONObject()
             .put("q", normalized)
             .put("rows", limit)
@@ -139,6 +139,6 @@ class UkDataClient(
         private const val CONNECT_TIMEOUT_MILLIS = 8_000
         private const val READ_TIMEOUT_MILLIS = 8_000
         private const val MAX_RESPONSE_BYTES = 1024 * 1024
-        private const val MAX_RESULTS = 20
+        private const val MAX_RESULTS = 40
     }
 }
