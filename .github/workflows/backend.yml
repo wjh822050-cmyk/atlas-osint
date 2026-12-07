@@ -30,3 +30,15 @@ jobs:
           PYTHONPATH=. pytest -q tests/test_postgres_backup_scripts.py
       - name: Run backend tests
         run: PYTHONPATH=. pytest -q
+
+  postgres-restore-drill:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: restore-drill-only-password
+      COMPOSE_PROJECT_NAME: atlas-restore-drill-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate restore drill script
+        run: bash -n backend/scripts/test-postgres-restore-drill.sh
+      - name: Run isolated PostgreSQL backup and restore drill
+        run: bash backend/scripts/test-postgres-restore-drill.sh
