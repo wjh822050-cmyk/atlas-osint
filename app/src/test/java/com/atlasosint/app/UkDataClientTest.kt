@@ -78,7 +78,7 @@ class UkDataClientTest {
         )
         val results = client.search("  climate change  ", limit = 1)
         assertEquals(1, results.size)
-        assertEquals("https://ckan.publishing.service.gov.uk/api/3/action/package_search", requested.toString())
+        assertEquals("https://data.gov.uk/api/action/package_search", requested.toString())
         assertTrue(requestBody.orEmpty().contains("\"q\":\"climate change\""))
         assertTrue(requestBody.orEmpty().contains("\"rows\":1"))
     }
