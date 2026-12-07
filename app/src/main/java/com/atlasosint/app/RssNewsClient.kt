@@ -237,7 +237,6 @@ class RssNewsClient(
         .joinToString("") { "%02x".format(it) }
 
     companion object {
-        private val ALLOWED_FEED_HOSTS = setOf("feeds.bbci.co.uk", "rss.dw.com")
         private val FEED_URLS = listOf(
             "https://feeds.bbci.co.uk/news/world/rss.xml",
             "https://feeds.bbci.co.uk/news/business/rss.xml",
