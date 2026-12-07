@@ -390,14 +390,29 @@ def test_source_registry_lists_curated_sources(client):
     assert response.status_code == 200
     sources = response.json()
     assert {source["id"] for source in sources} == {
-        "gdelt", "openalex", "crossref", "sec_edgar", "data_gov"
+        "gdelt", "bbc_news_world_rss", "openalex", "crossref", "sec_edgar", "data_gov"
     }
-    gdelt = next(source for source in sources if source["id"] == "gdelt")
-    other_sources = [source for source in sources if source["id"] != "gdelt"]
-    assert gdelt["enabled"] is True
-    assert gdelt["status"] == "connector_implemented_not_live_verified"
-    assert all(source["enabled"] is False for source in other_sources)
-    assert all(source["status"] == "catalogued_not_connected" for source in other_sources)
+    implemented_sources = [
+        source for source in sources
+        if source["id"] in {"gdelt", "bbc_news_world_rss"}
+    ]
+    catalogue_only_sources = [
+        source for source in sources
+        if source["id"] not in {"gdelt", "bbc_news_world_rss"}
+    ]
+    assert all(source["enabled"] is True for source in implemented_sources)
+    assert all(
+        source["status"] == "connector_implemented_not_live_verified"
+        for source in implemented_sources
+    )
+    assert all(source["enabled"] is False for source in catalogue_only_sources)
+    assert all(
+        source["status"] == "catalogued_not_connected"
+        for source in catalogue_only_sources
+    )
+    bbc = next(source for source in sources if source["id"] == "bbc_news_world_rss")
+    assert bbc["access_mode"] == "rss"
+    assert bbc["documentation_url"] == "https://feeds.bbci.co.uk/news/world/rss.xml"
 
 
 def test_source_registry_category_filter(client):
