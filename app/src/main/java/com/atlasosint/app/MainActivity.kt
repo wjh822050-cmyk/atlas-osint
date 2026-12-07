@@ -563,7 +563,15 @@ private fun AtlasConfigScreen(
     var readTimeout by remember { mutableStateOf(initial.readTimeoutMillis.toString()) }
     var retries by remember { mutableStateOf(initial.maxNetworkRetries.toString()) }
     var message by remember { mutableStateOf("") }
+    var isSavingConfig by remember { mutableStateOf(false) }
     var isCheckingBackend by remember { mutableStateOf(false) }
+
+    fun buildRuntimeConfig(): AtlasRuntimeConfig = AtlasRuntimeConfig(
+        apiBaseUrl = apiBaseUrl.takeIf { it.isNotBlank() },
+        connectTimeoutMillis = connectTimeout.toInt(),
+        readTimeoutMillis = readTimeout.toInt(),
+        maxNetworkRetries = retries.toInt()
+    )
 
     LazyColumn(
         Modifier.fillMaxSize().padding(16.dp),
@@ -615,40 +623,48 @@ private fun AtlasConfigScreen(
         }
         item {
             Button(
+                enabled = !isSavingConfig && !isCheckingBackend,
                 onClick = {
-                    try {
-                        configStore.save(
-                            AtlasRuntimeConfig(
-                                apiBaseUrl = apiBaseUrl.takeIf { it.isNotBlank() },
-                                connectTimeoutMillis = connectTimeout.toInt(),
-                                readTimeoutMillis = readTimeout.toInt(),
-                                maxNetworkRetries = retries.toInt()
-                            )
-                        )
-                        message = "配置已保存。"
+                    if (isSavingConfig || isCheckingBackend) return@Button
+                    val config = try {
+                        buildRuntimeConfig()
                     } catch (error: Exception) {
                         message = error.message ?: "配置无效，请检查输入。"
+                        return@Button
+                    }
+                    isSavingConfig = true
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { configStore.save(config) }
+                            message = "配置已保存。"
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            message = error.message ?: "配置保存失败，请重试。"
+                        } finally {
+                            isSavingConfig = false
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("保存配置") }
+            ) { Text(if (isSavingConfig) "正在保存…" else "保存配置") }
         }
         item {
             Button(
-                enabled = online && apiBaseUrl.isNotBlank() && !isCheckingBackend,
+                enabled = online && apiBaseUrl.isNotBlank() && !isCheckingBackend && !isSavingConfig,
                 onClick = {
-                    if (isCheckingBackend) return@Button
+                    if (isCheckingBackend || isSavingConfig) return@Button
+                    val config = try {
+                        buildRuntimeConfig().copy(apiBaseUrl = apiBaseUrl)
+                    } catch (error: Exception) {
+                        message = error.message ?: "配置无效，请检查输入。"
+                        return@Button
+                    }
                     isCheckingBackend = true
                     scope.launch {
                         try {
-                            configStore.save(
-                                AtlasRuntimeConfig(
-                                    apiBaseUrl = apiBaseUrl,
-                                    connectTimeoutMillis = connectTimeout.toInt(),
-                                    readTimeoutMillis = readTimeout.toInt(),
-                                    maxNetworkRetries = retries.toInt()
-                                )
-                            )
+                            // commit() completes the disk write before this health check can read settings.
+                            withContext(Dispatchers.IO) { configStore.save(config) }
                             val response = httpClient.get("/health/ready")
                             message = "后端健康检查成功：" + response.body.take(200)
                             AtlasLogger.info("backend_health_check_succeeded")
