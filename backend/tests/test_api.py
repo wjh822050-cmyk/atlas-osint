@@ -390,7 +390,7 @@ def test_source_registry_lists_curated_sources(client):
     assert response.status_code == 200
     sources = response.json()
     assert {source["id"] for source in sources} == {
-        "bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss", "euronews_english_rss", "openalex", "crossref", "sec_edgar"
+        "bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss", "euronews_english_rss", "openalex", "crossref"
     }
     implemented_sources = [
         source for source in sources
