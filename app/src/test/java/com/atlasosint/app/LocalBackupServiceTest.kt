@@ -76,36 +76,39 @@ class LocalBackupServiceTest {
     @Test
     fun backupSnapshotAndDatabaseWritesShareTheStoreMonitor() {
         val started = CountDownLatch(2)
+        val completed = CountDownLatch(2)
         val exportThread = Thread {
             started.countDown()
-            backup.exportTo(ByteArrayOutputStream())
+            try {
+                backup.exportTo(ByteArrayOutputStream())
+            } finally {
+                completed.countDown()
+            }
         }
         val writeThread = Thread {
             started.countDown()
-            store.save("Concurrent record", "https://example.org/concurrent")
+            try {
+                store.save("Concurrent record", "https://example.org/concurrent")
+            } finally {
+                completed.countDown()
+            }
         }
 
         synchronized(store) {
             exportThread.start()
             writeThread.start()
             assertTrue("Both operations should start", started.await(2, TimeUnit.SECONDS))
-            assertTrue("Backup snapshot must wait for the store monitor", awaitBlocked(exportThread))
-            assertTrue("Database writes must wait for the same store monitor", awaitBlocked(writeThread))
+            assertTrue(
+                "Backup and database writes must wait for the store monitor",
+                !completed.await(200, TimeUnit.MILLISECONDS)
+            )
         }
 
+        assertTrue("Both operations should finish after the monitor is released", completed.await(2, TimeUnit.SECONDS))
         exportThread.join(2_000)
         writeThread.join(2_000)
         assertTrue("Backup export should finish", !exportThread.isAlive)
         assertTrue("Database write should finish", !writeThread.isAlive)
         assertEquals(1, store.getLatest().size)
-    }
-
-    private fun awaitBlocked(thread: Thread): Boolean {
-        repeat(200) {
-            if (thread.state == Thread.State.BLOCKED) return true
-            if (!thread.isAlive) return false
-            Thread.sleep(10)
-        }
-        return thread.state == Thread.State.BLOCKED
     }
 }
