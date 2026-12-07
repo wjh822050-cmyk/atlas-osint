@@ -27,7 +27,8 @@ data class GdeltArticle(
 data class GdeltHttpResponse(
     val statusCode: Int,
     val contentType: String?,
-    val body: String
+    val body: String,
+    val retryAfter: String? = null
 )
 
 fun interface GdeltHttpTransport {
@@ -61,7 +62,7 @@ class UrlConnectionGdeltTransport : GdeltHttpTransport {
                 }
                 output.toString(StandardCharsets.UTF_8.name())
             }.orEmpty()
-            return GdeltHttpResponse(status, connection.contentType, body)
+            return GdeltHttpResponse(status, connection.contentType, body, connection.getHeaderField("Retry-After"))
         } finally {
             connection.disconnect()
         }
@@ -102,12 +103,22 @@ class GdeltNewsClient(
                     throw GdeltSearchException("新闻源连接超时或网络不可用，请稍后重试。")
                 }
 
-                if (response.statusCode == 429 || response.statusCode >= 500) {
+                if (response.statusCode == 429 || response.statusCode in 500..599) {
                     if (attempt + 1 < MAX_ATTEMPTS) {
-                        sleepBeforeRetry(RETRY_DELAY_MILLIS)
+                        val retryDelay = if (response.statusCode == 429) {
+                            retryAfterMillis(response.retryAfter)
+                        } else {
+                            RETRY_DELAY_MILLIS
+                        }
+                        sleepBeforeRetry(retryDelay)
                         return@repeat
                     }
-                    throw GdeltSearchException("GDELT 暂时限流或不可用，请等待后重试。")
+                    val message = if (response.statusCode == 429) {
+                        "GDELT 新闻源触发访问限流（HTTP 429），请等待一段时间后再试。"
+                    } else {
+                        "GDELT 新闻服务暂时故障（HTTP ${response.statusCode}），请稍后重试。"
+                    }
+                    throw GdeltSearchException(message)
                 }
                 if (response.statusCode !in 200..299) {
                     throw GdeltSearchException("GDELT 返回 HTTP ${response.statusCode}。")
@@ -120,6 +131,15 @@ class GdeltNewsClient(
             throw GdeltSearchException(
                 if (lastError != null) "新闻源暂时不可用，请稍后重试。" else "新闻源请求失败，请稍后重试。"
             )
+        }
+    }
+
+    private fun retryAfterMillis(value: String?): Long {
+        val seconds = value?.trim()?.toLongOrNull()
+        return if (seconds != null) {
+            seconds.coerceIn(5L, MAX_RETRY_AFTER_SECONDS) * 1_000L
+        } else {
+            RATE_LIMIT_RETRY_DELAY_MILLIS
         }
     }
 
@@ -181,6 +201,8 @@ class GdeltNewsClient(
         private const val READ_TIMEOUT_MILLIS = 15_000
         private const val MAX_ATTEMPTS = 2
         private const val RETRY_DELAY_MILLIS = 5_000L
+        private const val RATE_LIMIT_RETRY_DELAY_MILLIS = 15_000L
+        private const val MAX_RETRY_AFTER_SECONDS = 30L
         private val ALLOWED_TIMESPANS = setOf("15min", "1h", "6h", "12h", "1d", "3d", "7d", "30d", "3m")
         private val GDELT_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
     }
