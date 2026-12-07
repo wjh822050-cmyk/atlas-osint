@@ -30,18 +30,16 @@ class FakeClient:
         return self.response
 
 
-def test_data_gov_search_normalizes_catalogue_metadata(monkeypatch):
+def test_data_gov_search_normalizes_current_catalogue_metadata(monkeypatch):
     client = FakeClient(FakeResponse({
-        "success": True,
-        "result": {
-            "results": [{
-                "name": "climate-observations",
-                "title": " Climate Observations ",
-                "notes": " Public climate observations ",
-                "metadata_modified": "2026-11-01T00:00:00",
-                "organization": {"title": " NOAA "},
-            }]
-        },
+        "after": "next-page-token",
+        "results": [{
+            "slug": "climate-observations",
+            "title": " Climate Observations ",
+            "description": " Public climate observations ",
+            "modified": "2026-11-01T00:00:00",
+            "publisher": " NOAA ",
+        }],
     }))
     monkeypatch.setattr(government_data.httpx, "Client", lambda **kwargs: client)
 
@@ -57,15 +55,35 @@ def test_data_gov_search_normalizes_catalogue_metadata(monkeypatch):
     }]
     assert client.calls == [(
         government_data.DATA_GOV_API,
-        {"q": "climate", "rows": 3},
+        {"q": "climate", "per_page": 3},
     )]
 
 
-def test_data_gov_search_rejects_invalid_catalogue_payload(monkeypatch):
-    client = FakeClient(FakeResponse({"success": False}))
+def test_data_gov_search_uses_dcat_metadata_fallback(monkeypatch):
+    client = FakeClient(FakeResponse({
+        "results": [{
+            "slug": "water-quality",
+            "title": "Water Quality",
+            "dcat": {
+                "description": "Water observations",
+                "modified": "2026-10-15",
+                "publisher": {"name": "EPA"},
+            },
+        }]
+    }))
     monkeypatch.setattr(government_data.httpx, "Client", lambda **kwargs: client)
 
-    with pytest.raises(ValueError, match="invalid catalogue response"):
+    result = government_data.search_data_gov("water")[0]
+    assert result["publisher"] == "EPA"
+    assert result["modified_at"] == "2026-10-15"
+    assert result["excerpt"] == "Water observations"
+
+
+def test_data_gov_search_rejects_invalid_catalogue_payload(monkeypatch):
+    client = FakeClient(FakeResponse({"items": []}))
+    monkeypatch.setattr(government_data.httpx, "Client", lambda **kwargs: client)
+
+    with pytest.raises(ValueError, match="invalid dataset list"):
         government_data.search_data_gov("climate")
 
 
