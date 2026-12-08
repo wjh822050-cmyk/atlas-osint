@@ -632,6 +632,10 @@ class MainActivity : Activity() {
             return
         }
 
+        val investigationChanged = questions != task.investigationQuestions ||
+            needs != task.informationNeeds || unresolved != task.unresolvedQuestions
+        val thirdStagePlanInvalidated = investigationChanged && task.informationCollectionPlan != null
+
         investigationSaveInProgress = true
         investigationSaveButton?.isEnabled = false
         io.execute {
@@ -640,6 +644,7 @@ class MainActivity : Activity() {
                     investigationQuestions = questions,
                     informationNeeds = needs,
                     unresolvedQuestions = unresolved,
+                    informationCollectionPlan = if (investigationChanged) null else task.informationCollectionPlan,
                     updatedAt = System.currentTimeMillis()
                 )
                 repository.update(updated)
@@ -653,7 +658,12 @@ class MainActivity : Activity() {
                 investigationSaveInProgress = false
                 investigationSaveButton?.isEnabled = true
                 if (result.isSuccess) {
-                    Toast.makeText(this, "第二步调查计划已保存并核对", Toast.LENGTH_SHORT).show()
+                    val message = if (thirdStagePlanInvalidated) {
+                        "第二步已更新；第三步计划已重置，请重新制定"
+                    } else {
+                        "第二步调查计划已保存并核对"
+                    }
+                    Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
                     showTaskDetail(task.id)
                 } else {
                     Toast.makeText(
