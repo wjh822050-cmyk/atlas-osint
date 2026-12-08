@@ -40,4 +40,12 @@ class ResearchTaskParserTest {
         assertTrue(draft.geographicScope.contains("欧洲"))
         assertTrue(draft.topics.contains("军事"))
     }
+
+    @Test
+    fun recognizesAsciiAcronymBesideChineseText() {
+        val draft = ResearchTaskParser.parse("NATO近期在欧洲开展军事行动", today)
+        assertTrue(draft.researchObject.contains("北大西洋公约组织"))
+        assertTrue(draft.geographicScope.contains("欧洲"))
+        assertTrue(draft.topics.contains("军事"))
+    }
 }

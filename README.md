@@ -26,7 +26,7 @@
 
 ## 构建与测试
 
-需要 JDK 17、Android SDK 35 和 Gradle 8.9：
+需要 JDK 17、Android SDK 35 和 Gradle 8.14.8：
 
 ```bash
 gradle --no-daemon :app:testDebugUnitTest

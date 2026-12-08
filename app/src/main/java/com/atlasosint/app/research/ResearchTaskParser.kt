@@ -141,8 +141,13 @@ object ResearchTaskParser {
     }
 
     private fun matchesAlias(text: String, alias: String): Boolean {
-        if (alias.all { it.isLetter() } && alias.length <= 4 && alias == alias.uppercase()) {
-            return Regex("(?i)\\b" + Regex.escape(alias) + "\\b").containsMatchIn(text)
+        // Apply token boundaries only to short, all-uppercase ASCII abbreviations.
+        // Chinese aliases such as "北约" and "军事" must use normal substring matching.
+        val isShortAsciiAbbreviation =
+            alias.length <= 4 && alias.all { it in 'A'..'Z' }
+        if (isShortAsciiAbbreviation) {
+            val pattern = "(?i)(?<![A-Z0-9])" + Regex.escape(alias) + "(?![A-Z0-9])"
+            return Regex(pattern).containsMatchIn(text)
         }
         return text.contains(alias, ignoreCase = true)
     }
