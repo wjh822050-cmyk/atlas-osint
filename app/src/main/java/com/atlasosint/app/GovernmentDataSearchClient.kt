@@ -167,6 +167,13 @@ class GovernmentDataSearchClient(
             if (identifier.isBlank()) continue
 
             val dcat = record.optJSONObject("dcat")
+            val accessLevel = firstNonBlank(
+                readText(record, "accessLevel"),
+                readText(record, "access_rights"),
+                readText(record, "accessRights"),
+                dcat?.let { readText(it, "accessLevel") }.orEmpty()
+            )
+            if (isRestrictedAccess(accessLevel)) continue
             val description = firstNonBlank(
                 readText(record, "description"), readText(record, "notes"),
                 readText(record, "abstract"), dcat?.let { readText(it, "description") }.orEmpty()
@@ -244,6 +251,15 @@ class GovernmentDataSearchClient(
             uri.rawUserInfo == null && value.length <= 2048 && !value.any(Char::isWhitespace)
     }.getOrDefault(false)
 
+    private fun isRestrictedAccess(value: String): Boolean {
+        val normalized = value.lowercase(Locale.ROOT).replace('_', '-').replace(' ', '-')
+        return normalized.contains("restricted") ||
+            normalized.contains("non-public") ||
+            normalized.contains("nonpublic") ||
+            normalized.contains("confidential") ||
+            normalized == "closed"
+    }
+
     private fun readPublisher(record: JSONObject): String {
         val direct = readText(record, "publisher")
         if (direct.isNotBlank()) return direct
@@ -263,7 +279,7 @@ class GovernmentDataSearchClient(
             is String -> value.trim()
             is JSONObject -> firstNonBlank(
                 value.optString("name"), value.optString("title"),
-                value.optString("en"), value.optString("@value")
+                value.optString("en"), value.optString("@value"), value.optString("label")
             )
             is JSONArray -> (0 until value.length()).mapNotNull { index ->
                 when (val item = value.opt(index)) {

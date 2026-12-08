@@ -13,8 +13,9 @@ import org.robolectric.annotation.Config
 class GovernmentDataSearchClientTest {
     private val dataGovFixture = """
         {"results":[
-          {"title":"Climate ocean observations","description":"Measurements of ocean temperature and climate trends.","identifier":"us-1","slug":"climate-ocean-observations","publisher":"NOAA","keyword":["climate","ocean"],"last_harvested_date":"2026-11-30T00:00:00Z"},
-          {"title":"Climate observations only","description":"Temperature readings without marine coverage.","identifier":"us-2","slug":"climate-only","publisher":"Agency","keyword":["climate"]}
+          {"title":"Climate ocean observations","description":"Measurements of ocean temperature and climate trends.","identifier":"us-1","slug":"climate-ocean-observations","publisher":"NOAA","keyword":["climate","ocean"],"last_harvested_date":"2026-11-30T00:00:00Z","dcat":{"accessLevel":"public"}},
+          {"title":"Climate observations only","description":"Temperature readings without marine coverage.","identifier":"us-2","slug":"climate-only","publisher":"Agency","keyword":["climate"]},
+          {"title":"Climate ocean restricted dataset","description":"Ocean climate records restricted to authorized users.","identifier":"us-3","slug":"restricted-climate-ocean","publisher":"Agency","keyword":["climate","ocean"],"dcat":{"accessLevel":"restricted public"}}
         ]}
     """.trimIndent()
 
@@ -62,6 +63,16 @@ class GovernmentDataSearchClientTest {
         assertEquals("英国政府开放数据", results.single().sourceName)
         assertEquals("Met Office", results.single().publisher)
         assertEquals("https://data.gov.uk/dataset/climate-ocean-observations", results.single().url)
+    }
+
+    @Test
+    fun excludesDatasetsWithExplicitlyRestrictedAccess() {
+        val fixture = """{"results":[{"title":"Climate ocean restricted dataset","description":"Climate ocean records","identifier":"restricted-1","slug":"restricted","dcat":{"accessLevel":"restricted public"}}]}"""
+        assertTrue(
+            GovernmentDataSearchClient().parseResponse(
+                GovernmentDataProvider.US, fixture, "climate ocean"
+            ).isEmpty()
+        )
     }
 
     @Test

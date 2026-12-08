@@ -46,6 +46,7 @@ class UnifiedSearchMergeTest {
                 result("bad-scheme", "javascript:alert(1)", "Unsafe"),
                 result("no-host", "https:///missing-host", "No host"),
                 result("no-source", "https://example.org/no-source", "Missing source").copy(sourceName = " "),
+                result("placeholder", "https://example.org/placeholder", "No results found"),
                 result("valid", "https://example.org/valid", "Valid result")
             )
         )

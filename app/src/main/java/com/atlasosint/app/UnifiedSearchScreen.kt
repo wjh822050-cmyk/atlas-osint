@@ -106,13 +106,20 @@ private class UnifiedSearchCoordinator(
                 }
             }
         )
-        val outcomes = jobs.awaitAll()
+        val outcomes = jobs.awaitAll().map { outcome ->
+            if (outcome.error != null) outcome
+            else outcome.copy(results = outcome.results.filter {
+                searchRelevanceScore(query, it.title, it.excerpt) != null
+            })
+        }
         val merged = rankUnifiedSearchResults(mergeUnifiedSearchResults(outcomes.flatMap { it.results }), query)
         val sourceReports = outcomes.map { outcome ->
             if (outcome.error != null) {
                 "${outcome.sourceLabel}：获取失败（${outcome.error}）"
+            } else if (outcome.results.isEmpty()) {
+                "${outcome.sourceLabel}：已响应，无有效匹配"
             } else {
-                "${outcome.sourceLabel}：已响应，匹配 ${outcome.results.size} 条"
+                "${outcome.sourceLabel}：匹配 ${outcome.results.size} 条"
             }
         }
         merged to sourceReports

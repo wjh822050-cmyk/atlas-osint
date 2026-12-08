@@ -26,8 +26,13 @@ data class UnifiedSearchResult(
 
 /** Rejects empty, malformed, placeholder, and unsafe records from every source uniformly. */
 internal fun isValidUnifiedSearchResult(result: UnifiedSearchResult): Boolean {
-    if (result.id.isBlank() || result.title.isBlank() || result.sourceName.isBlank() ||
-        result.contentHash.isBlank() || result.collectedAt.isBlank() ||
+    val normalizedTitle = result.title.trim().lowercase(Locale.ROOT)
+    val placeholderTitles = setOf(
+        "no result", "no results", "no results found", "empty result", "n/a", "null",
+        "暂无结果", "暂无匹配结果", "没有结果", "未找到结果"
+    )
+    if (result.id.isBlank() || result.title.isBlank() || normalizedTitle in placeholderTitles ||
+        result.sourceName.isBlank() || result.contentHash.isBlank() || result.collectedAt.isBlank() ||
         result.url.isBlank() || result.url.length > 2048 || result.url.any(Char::isWhitespace)
     ) return false
     return runCatching {
