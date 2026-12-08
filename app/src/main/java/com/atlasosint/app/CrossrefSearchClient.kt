@@ -43,6 +43,8 @@ class UrlConnectionCrossrefTransport : CrossrefHttpTransport {
             connection.instanceFollowRedirects = false
             connection.useCaches = false
             connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+            connection.setRequestProperty("Pragma", "no-cache")
             connection.setRequestProperty("User-Agent", "ATLAS-OSINT-Android/1.0 (personal public research)")
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
