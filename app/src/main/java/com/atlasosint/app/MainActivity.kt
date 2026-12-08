@@ -20,6 +20,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.atlasosint.app.research.ResearchTask
 import com.atlasosint.app.research.ResearchTaskDraft
+import com.atlasosint.app.research.ResearchTaskParser
 import com.atlasosint.app.research.ResearchTaskRepository
 import com.atlasosint.app.research.ResearchTaskStatus
 import com.atlasosint.app.research.ResearchSource
