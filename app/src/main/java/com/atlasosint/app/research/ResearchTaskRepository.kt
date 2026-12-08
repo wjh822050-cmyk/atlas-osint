@@ -78,6 +78,7 @@ class ResearchTaskRepository(context: Context) {
         put("investigation_questions", JSONArray(investigationQuestions).toString())
         put("information_needs", JSONArray(informationNeeds).toString())
         put("unresolved_questions", JSONArray(unresolvedQuestions).toString())
+        put("information_collection_plan", informationCollectionPlan?.let { CollectionPlanJson.encode(it) } ?: "")
         put("status", status)
         put("created_at", createdAt)
         put("updated_at", updatedAt)
@@ -139,6 +140,9 @@ class ResearchTaskRepository(context: Context) {
             investigationQuestions = readStringList("investigation_questions"),
             informationNeeds = readStringList("information_needs"),
             unresolvedQuestions = readStringList("unresolved_questions"),
+            informationCollectionPlan = runCatching {
+                CollectionPlanJson.decode(getString(getColumnIndexOrThrow("information_collection_plan")) ?: "")
+            }.getOrNull(),
             createdAt = getLong(getColumnIndexOrThrow("created_at")),
             updatedAt = getLong(getColumnIndexOrThrow("updated_at"))
         )
@@ -151,7 +155,7 @@ class ResearchTaskRepository(context: Context) {
 }
 
 private class ResearchTaskDbHelper(context: Context) :
-    SQLiteOpenHelper(context, "atlas_osint_research.db", null, 5) {
+    SQLiteOpenHelper(context, "atlas_osint_research.db", null, 6) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -176,6 +180,7 @@ private class ResearchTaskDbHelper(context: Context) :
                 investigation_questions TEXT NOT NULL DEFAULT '[]',
                 information_needs TEXT NOT NULL DEFAULT '[]',
                 unresolved_questions TEXT NOT NULL DEFAULT '[]',
+                information_collection_plan TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             )
@@ -204,6 +209,10 @@ private class ResearchTaskDbHelper(context: Context) :
             db.execSQL("ALTER TABLE research_tasks ADD COLUMN investigation_questions TEXT NOT NULL DEFAULT '[]'")
             db.execSQL("ALTER TABLE research_tasks ADD COLUMN information_needs TEXT NOT NULL DEFAULT '[]'")
             db.execSQL("ALTER TABLE research_tasks ADD COLUMN unresolved_questions TEXT NOT NULL DEFAULT '[]'")
+        }
+        if (oldVersion < 6) {
+            // Add the third-stage collection plan without rebuilding or deleting existing tasks.
+            db.execSQL("ALTER TABLE research_tasks ADD COLUMN information_collection_plan TEXT NOT NULL DEFAULT ''")
         }
     }
 }
