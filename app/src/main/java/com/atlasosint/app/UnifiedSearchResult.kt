@@ -6,7 +6,8 @@ package com.atlasosint.app
  * Publication and collection timestamps are kept separate.
  */
 enum class UnifiedSearchSourceType {
-    NEWS
+    NEWS,
+    ACADEMIC
 }
 
 data class UnifiedSearchResult(
