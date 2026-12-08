@@ -52,6 +52,7 @@ internal fun mergeUnifiedSearchResults(results: List<UnifiedSearchResult>): List
 /** Runs every configured source independently; one unavailable source never cancels the others. */
 private class UnifiedSearchCoordinator(
     private val rssClient: RssNewsClient,
+    private val crossrefClient: CrossrefSearchClient,
 ) {
     suspend fun search(query: String): Pair<List<UnifiedSearchResult>, List<String>> = coroutineScope {
         val jobs = listOf(
@@ -79,7 +80,11 @@ private class UnifiedSearchCoordinator(
                         .map { it.toUnifiedSearchResult(RssNewsProvider.EURONEWS) }
                 }
             },
-
+            async {
+                runSource("Crossref 学术资料") {
+                    crossrefClient.search(query, 30).map { it.toUnifiedSearchResult() }
+                }
+            }
         )
         val outcomes = jobs.awaitAll()
         val merged = mergeUnifiedSearchResults(outcomes.flatMap { it.results })
@@ -112,7 +117,7 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
     val results = remember { mutableStateListOf<UnifiedSearchResult>() }
     val savedUrls = remember { mutableStateListOf<String>() }
     val coordinator = remember {
-        UnifiedSearchCoordinator(RssNewsClient())
+        UnifiedSearchCoordinator(RssNewsClient(), CrossrefSearchClient())
     }
     var query by remember { mutableStateOf("") }
     var selectedSource by remember { mutableStateOf("全部来源") }
@@ -120,7 +125,7 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
     var selectedCategory by remember { mutableStateOf("全部类别") }
     var selectedTimeRange by remember { mutableStateOf(UnifiedSearchTimeRange.ALL) }
     var isSearching by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("输入关键词，一次检索 BBC、DW、半岛电视台和 Euronews 四个国际新闻来源。单个来源不可用时，其他来源仍会继续返回结果。") }
+    var message by remember { mutableStateOf("输入关键词，同时检索 BBC、DW、半岛电视台、Euronews 新闻和 Crossref 学术资料。单个来源不可用时，其他来源仍会继续返回结果。") }
 
     LazyColumn(
         Modifier.fillMaxSize().padding(16.dp),
@@ -128,7 +133,7 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
     ) {
         item {
             Text("全球公开资料统一检索", style = MaterialTheme.typography.headlineSmall)
-            Text("汇总四个国际新闻来源的公开 RSS 条目，并保留原始链接和来源信息。", style = MaterialTheme.typography.bodySmall)
+            Text("汇总四个国际新闻来源的公开 RSS 条目及 Crossref 学术元数据，并保留原始链接和来源信息。", style = MaterialTheme.typography.bodySmall)
         }
         item {
             OutlinedTextField(
@@ -152,7 +157,7 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
                     selectedRegion = "全部地区"
                     selectedCategory = "全部类别"
                     selectedTimeRange = UnifiedSearchTimeRange.ALL
-                    message = "正在并行检索 4 个国际新闻来源…"
+                    message = "正在并行检索 4 个新闻来源和 Crossref 学术资料…"
                     scope.launch {
                         try {
                             val (merged, sourceReports) = coordinator.search(query.trim())
@@ -193,7 +198,7 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
                     FilterDropdown(
                         "类别",
                         selectedCategory,
-                        listOf("全部类别", "国际新闻")
+                        listOf("全部类别", "国际新闻", "学术研究")
                     ) { selectedCategory = it }
                     FilterDropdown(
                         "时间",
@@ -211,7 +216,8 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
             sourceName = selectedSource.takeUnless { it == "全部来源" },
             region = selectedRegion.takeUnless { it == "全部地区" },
             sourceType = when (selectedCategory) {
-                "国际新闻" -> UnifiedSearchSourceType.NEWS
+                "国际新闻" -> UnifiedSearchSourceType.NEWS,
+                "学术研究" -> UnifiedSearchSourceType.ACADEMIC
                 else -> null
             },
             timeRange = selectedTimeRange
@@ -230,7 +236,8 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        "来源：${result.sourceName} · 国际新闻" +
+                        "来源：${result.sourceName} · " +
+                            (if (result.sourceType == UnifiedSearchSourceType.NEWS) "国际新闻" else "学术研究") +
                             (result.region?.let { " · 地区：$it" } ?: "") +
                             (result.publisher?.let { " · 发布机构：$it" } ?: ""),
                         style = MaterialTheme.typography.bodySmall
@@ -253,7 +260,7 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
                                                 title = result.title,
                                                 url = result.url,
                                                 sourceName = result.sourceName,
-                                                sourceType = "news",
+                                                sourceType = result.sourceType.name.lowercase(),
                                                 publishedAt = result.publishedAt,
                                                 collectedAt = result.collectedAt,
                                                 excerpt = result.excerpt.orEmpty(),
