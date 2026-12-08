@@ -75,6 +75,7 @@ class GovernmentDataSearchClientTest {
                 val fixture = when (url.host) {
                     "api.gsa.gov" -> dataGovFixture
                     "data.europa.eu" -> euFixture
+                    else -> throw AssertionError("Unexpected host: ${url.host}")
                 }
                 GovernmentDataHttpResponse(200, fixture)
             }
