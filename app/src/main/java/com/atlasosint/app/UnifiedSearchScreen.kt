@@ -100,11 +100,6 @@ private class UnifiedSearchCoordinator(
                     governmentClient.search(query, GovernmentDataProvider.EU, 30)
                 }
             },
-            async {
-                runSource(GovernmentDataProvider.UK.sourceName) {
-                    governmentClient.search(query, GovernmentDataProvider.UK, 30)
-                }
-            }
         )
         val outcomes = jobs.awaitAll().map { outcome ->
             if (outcome.error != null) outcome
@@ -152,7 +147,7 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
     var selectedCategory by remember { mutableStateOf("全部类别") }
     var selectedTimeRange by remember { mutableStateOf(UnifiedSearchTimeRange.ALL) }
     var isSearching by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("输入关键词，统一检索四个国际新闻来源、Crossref 学术资料和美国、欧盟、英国政府开放数据目录。空记录和无效链接会被过滤；单个来源不可用时，其他来源仍会继续返回结果。") }
+    var message by remember { mutableStateOf("输入关键词，统一检索四个国际新闻来源、Crossref 学术资料和美国和欧盟政府开放数据目录。空记录和无效链接会被过滤；单个来源不可用时，其他来源仍会继续返回结果。") }
 
     LazyColumn(
         Modifier.fillMaxSize().padding(16.dp),
@@ -184,7 +179,7 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
                     selectedRegion = "全部地区"
                     selectedCategory = "全部类别"
                     selectedTimeRange = UnifiedSearchTimeRange.ALL
-                    message = "正在并行检索 4 个新闻来源、Crossref 和 3 个政府数据目录…"
+                    message = "正在并行检索 4 个新闻来源、Crossref 和 2 个政府数据目录…"
                     scope.launch {
                         try {
                             val (merged, sourceReports) = coordinator.search(query.trim())
