@@ -37,8 +37,8 @@
 - 使用独立后台执行器和请求超时；网络请求不阻塞主线程或本地 SQLite 读写。
 - 不在 APK 中硬编码 Gemini API 密钥。
 - Firebase App Check：Debug 构建使用 debug provider；Release 构建使用 Play Integrity provider。
-- SQLite schema v2 增加背景梳理、可能参与者、来源列表和 Search 建议 HTML 四项字段。
-- v1 到 v2 使用显式 ALTER TABLE，不删除或重建已有任务表。
+- SQLite schema v3 保存背景梳理、可能参与者、来源列表、Search 建议 HTML，以及 groundingSupports 建立的内容片段—来源对应关系。
+- v1 到 v2、v2 到 v3 均使用显式 ALTER TABLE，不删除或重建已有任务表。
 - 未配置 Firebase 时，原有本地任务管理和离线查看仍可用；联网按钮明确提示配置缺失。
 
 ## Firebase 配置与费用
