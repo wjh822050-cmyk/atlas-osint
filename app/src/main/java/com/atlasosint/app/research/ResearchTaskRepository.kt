@@ -75,6 +75,9 @@ class ResearchTaskRepository(context: Context) {
             )
         }
         put("citations", citationArray.toString())
+        put("investigation_questions", JSONArray(investigationQuestions).toString())
+        put("information_needs", JSONArray(informationNeeds).toString())
+        put("unresolved_questions", JSONArray(unresolvedQuestions).toString())
         put("status", status)
         put("created_at", createdAt)
         put("updated_at", updatedAt)
@@ -133,14 +136,22 @@ class ResearchTaskRepository(context: Context) {
             potentialActors = getString(getColumnIndexOrThrow("potential_actors")),
             sources = sources,
             citations = citations,
+            investigationQuestions = readStringList("investigation_questions"),
+            informationNeeds = readStringList("information_needs"),
+            unresolvedQuestions = readStringList("unresolved_questions"),
             createdAt = getLong(getColumnIndexOrThrow("created_at")),
             updatedAt = getLong(getColumnIndexOrThrow("updated_at"))
         )
     }
+
+    private fun Cursor.readStringList(column: String): List<String> = runCatching {
+        val json = JSONArray(getString(getColumnIndexOrThrow(column)))
+        (0 until json.length()).map { json.optString(it).trim() }.filter { it.isNotBlank() }
+    }.getOrDefault(emptyList())
 }
 
 private class ResearchTaskDbHelper(context: Context) :
-    SQLiteOpenHelper(context, "atlas_osint_research.db", null, 4) {
+    SQLiteOpenHelper(context, "atlas_osint_research.db", null, 5) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -162,6 +173,9 @@ private class ResearchTaskDbHelper(context: Context) :
                 sources TEXT NOT NULL DEFAULT '[]',
                 search_suggestions_html TEXT NOT NULL DEFAULT '',
                 citations TEXT NOT NULL DEFAULT '[]',
+                investigation_questions TEXT NOT NULL DEFAULT '[]',
+                information_needs TEXT NOT NULL DEFAULT '[]',
+                unresolved_questions TEXT NOT NULL DEFAULT '[]',
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             )
@@ -184,6 +198,12 @@ private class ResearchTaskDbHelper(context: Context) :
         if (oldVersion < 4) {
             // Remove Firebase Google Search entry-point HTML without rebuilding or dropping user task records.
             db.execSQL("UPDATE research_tasks SET search_suggestions_html = ''")
+        }
+        if (oldVersion < 5) {
+            // Add second-stage planning fields without rebuilding or deleting existing research tasks.
+            db.execSQL("ALTER TABLE research_tasks ADD COLUMN investigation_questions TEXT NOT NULL DEFAULT '[]'")
+            db.execSQL("ALTER TABLE research_tasks ADD COLUMN information_needs TEXT NOT NULL DEFAULT '[]'")
+            db.execSQL("ALTER TABLE research_tasks ADD COLUMN unresolved_questions TEXT NOT NULL DEFAULT '[]'")
         }
     }
 }
