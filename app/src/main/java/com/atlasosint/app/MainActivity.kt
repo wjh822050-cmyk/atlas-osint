@@ -1,21 +1,481 @@
 package com.atlasosint.app
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
 import android.view.Gravity
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import com.atlasosint.app.research.ResearchTask
+import com.atlasosint.app.research.ResearchTaskDraft
+import com.atlasosint.app.research.ResearchTaskParser
+import com.atlasosint.app.research.ResearchTaskRepository
+import com.atlasosint.app.research.ResearchTaskStatus
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
+    private enum class Screen { HOME, QUESTION, DRAFT, DETAIL }
+
+    private val io = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private lateinit var repository: ResearchTaskRepository
+    private lateinit var content: LinearLayout
+    private var screen = Screen.HOME
+    private var selectedTaskId: String? = null
+    private var editingTask: ResearchTask? = null
+    private var originalQuestion = ""
+
+    private lateinit var questionInput: EditText
+    private lateinit var titleInput: EditText
+    private lateinit var objectInput: EditText
+    private lateinit var topicsInput: EditText
+    private lateinit var timeInput: EditText
+    private lateinit var geographyInput: EditText
+    private lateinit var coreQuestionsInput: EditText
+    private lateinit var focusInput: EditText
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        repository = ResearchTaskRepository(this)
+        renderHome()
+    }
 
-        val content = TextView(this).apply {
-            text = "ATLAS OSINT\n\n基础应用已就绪"
-            textSize = 22f
-            gravity = Gravity.CENTER
-            setPadding(32, 32, 32, 32)
+    override fun onDestroy() {
+        // Close the database on the same serial executor after any queued operation.
+        io.execute { repository.close() }
+        io.shutdown()
+        super.onDestroy()
+    }
+
+    @Deprecated("Use AndroidX OnBackPressedDispatcher when adding AndroidX Activity")
+    override fun onBackPressed() {
+        when (screen) {
+            Screen.HOME -> super.onBackPressed()
+            Screen.QUESTION -> renderHome()
+            Screen.DRAFT -> if (editingTask != null) showTaskDetail(editingTask!!.id) else renderQuestionInput()
+            Screen.DETAIL -> renderHome()
+        }
+    }
+
+    private fun beginPage(title: String, subtitle: String, showBack: Boolean = true) {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(244, 247, 251))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            background = rounded(Color.rgb(13, 30, 52), 0)
+        }
+        if (showBack) {
+            val back = TextView(this).apply {
+                text = "‹  返回"
+                textSize = 14f
+                setTextColor(Color.rgb(179, 205, 225))
+                setPadding(0, 0, 0, dp(12))
+                setOnClickListener { onBackPressed() }
+            }
+            header.addView(back)
+        } else {
+            addText(header, "ATLAS OSINT", 12f, Color.rgb(135, 186, 205), true)
+        }
+        addText(header, title, 23f, Color.WHITE, true)
+        addText(header, subtitle, 13f, Color.rgb(204, 216, 229), false, top = 6)
+        root.addView(header, LinearLayout.LayoutParams(-1, -2))
+
+        val scroll = ScrollView(this).apply {
+            clipToPadding = false
+            setPadding(dp(16), dp(16), dp(16), dp(24))
+        }
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+    }
+
+    private fun renderHome() {
+        screen = Screen.HOME
+        editingTask = null
+        selectedTaskId = null
+        beginPage("从研究问题开始", "先明确要查明什么，再形成研究任务；这里不会直接启动搜索。", false)
+
+        val intro = card()
+        addText(intro, "情报需求与任务管理", 17f, ink(), true)
+        addText(
+            intro,
+            "用自然语言描述你想研究的国家、组织、政策或事件。系统会先整理研究对象、主题、时间、地理范围和核心问题，供你检查确认。",
+            14f, muted(), false, top = 8
+        )
+        content.addView(intro, matchWrap())
+
+        content.addView(actionButton("＋  新建研究任务", true) { renderQuestionInput() }, matchWrap(14))
+        addSectionTitle("我的研究任务", "任务保存在本机，可离线查看")
+        val loading = addText(content, "正在读取本地任务…", 13f, muted(), false, top = 8)
+
+        io.execute {
+            val tasks = runCatching { repository.getAll() }.getOrElse { emptyList() }
+            mainHandler.post {
+                if (isFinishing || isDestroyed || screen != Screen.HOME) return@post
+                content.removeView(loading)
+                if (tasks.isEmpty()) {
+                    val empty = card()
+                    addText(empty, "暂时还没有研究任务", 15f, ink(), true)
+                    addText(empty, "点击上方按钮，输入第一个研究问题。", 13f, muted(), false, top = 5)
+                    content.addView(empty, matchWrap(8))
+                } else {
+                    tasks.forEach { task ->
+                        val item = card().apply {
+                            isClickable = true
+                            isFocusable = true
+                            setOnClickListener { showTaskDetail(task.id) }
+                        }
+                        addText(item, task.title, 16f, ink(), true)
+                        addText(item, task.researchObject + "  ·  " + task.topics, 12f, muted(), false, top = 7)
+                        addText(item, task.status + "  ·  更新于 " + formatTime(task.updatedAt), 12f, accent(), true, top = 8)
+                        content.addView(item, matchWrap(9))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun renderQuestionInput() {
+        screen = Screen.QUESTION
+        editingTask = null
+        beginPage("提出研究问题", "不必先写关键词。用自然语言说明你真正想弄清楚的事情。")
+        addText(content, "研究问题", 15f, ink(), true)
+        questionInput = editField(
+            "例如：俄罗斯近期发生了什么重大变化？涉及哪些参与者？对周边国家有什么影响？",
+            6
+        )
+        content.addView(questionInput, matchWrap(8))
+        addText(
+            content,
+            "可以提出国家、组织、政策或事件方面的问题。时间和地区暂时不确定也没关系，系统会标记待确认。",
+            12f, muted(), false, top = 8
+        )
+        content.addView(actionButton("识别研究需求", true) {
+            val question = questionInput.text?.toString()?.trim().orEmpty()
+            if (question.isBlank()) {
+                questionInput.error = "请先输入一个研究问题"
+                return@actionButton
+            }
+            val draft = runCatching { ResearchTaskParser.parse(question) }.getOrElse {
+                Toast.makeText(this, it.message ?: "无法识别研究问题", Toast.LENGTH_LONG).show()
+                return@actionButton
+            }
+            originalQuestion = question
+            renderDraft(draft, null)
+        }, matchWrap(18))
+    }
+
+    private fun renderDraft(draft: ResearchTaskDraft, existing: ResearchTask?) {
+        screen = Screen.DRAFT
+        editingTask = existing
+        originalQuestion = existing?.originalQuestion ?: draft.originalQuestion
+        beginPage(
+            if (existing == null) "确认研究需求" else "编辑研究任务",
+            "系统识别结果只是初稿。请检查并修改，确认后才会保存。"
+        )
+
+        val notice = card()
+        addText(notice, "系统初步识别 · 需要人工确认", 14f, accent(), true)
+        addText(
+            notice,
+            "字段由设备本地规则初步提取，不会上传问题，也不会把未确认内容当成事实。未识别出的信息可以手动补充。",
+            12f, muted(), false, top = 6
+        )
+        content.addView(notice, matchWrap())
+
+        addField("任务名称", "用于任务列表中识别这项研究", draft.title, Field.TITLE)
+        addField("研究对象", "国家、地区、人物、组织、企业、政策或事件；无法识别时请补充", draft.researchObject, Field.OBJECT)
+        addField("研究主题", "可填写多个主题，例如：政治、军事、外交", draft.topics, Field.TOPICS)
+        addField("时间范围", "例如：最近7天、2026年全年；不确定可保留待确认", draft.timeRange, Field.TIME)
+        addField("地理范围", "例如：全球、俄罗斯、欧洲、中东", draft.geographicScope, Field.GEOGRAPHY)
+        addField("需要回答的核心问题", "每行一个问题；可以增删和改写", draft.coreQuestions.joinToString("\n"), Field.QUESTIONS, 5)
+        addField("研究重点（可选）", "补充你特别想关注的角度或限制", existing?.researchFocus ?: draft.researchFocus, Field.FOCUS)
+
+        val source = card()
+        addText(source, "原始研究问题（保留记录）", 13f, muted(), true)
+        addText(source, originalQuestion, 14f, ink(), false, top = 7)
+        content.addView(source, matchWrap(12))
+
+        content.addView(actionButton(if (existing == null) "确认并保存研究任务" else "保存修改", true) {
+            saveTask()
+        }, matchWrap(18))
+        content.addView(actionButton("重新识别原始问题", false) {
+            renderDraft(ResearchTaskParser.parse(originalQuestion), existing)
+        }, matchWrap(8))
+    }
+
+    private enum class Field { TITLE, OBJECT, TOPICS, TIME, GEOGRAPHY, QUESTIONS, FOCUS }
+
+    private fun addField(label: String, hint: String, value: String, field: Field, minLines: Int = 1) {
+        addText(content, label, 14f, ink(), true, top = 14)
+        val input = editField(hint, minLines)
+        input.setText(value)
+        when (field) {
+            Field.TITLE -> titleInput = input
+            Field.OBJECT -> objectInput = input
+            Field.TOPICS -> topicsInput = input
+            Field.TIME -> timeInput = input
+            Field.GEOGRAPHY -> geographyInput = input
+            Field.QUESTIONS -> coreQuestionsInput = input
+            Field.FOCUS -> focusInput = input
+        }
+        content.addView(input, matchWrap(6))
+    }
+
+    private fun saveTask() {
+        val title = titleInput.text?.toString()?.trim().orEmpty()
+        if (title.isBlank()) {
+            titleInput.error = "请填写任务名称"
+            return
+        }
+        if (originalQuestion.isBlank()) {
+            Toast.makeText(this, "缺少原始研究问题，请返回重新输入", Toast.LENGTH_LONG).show()
+            return
         }
 
-        setContentView(content)
+        val now = System.currentTimeMillis()
+        val old = editingTask
+        val id = old?.id ?: UUID.randomUUID().toString()
+        val dateStamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(now))
+        val task = ResearchTask(
+            id = id,
+            taskNumber = old?.taskNumber ?: "ATLAS-" + dateStamp + "-" + id.take(6).uppercase(Locale.US),
+            title = title,
+            originalQuestion = originalQuestion,
+            researchObject = objectInput.text?.toString()?.trim().orEmpty().ifBlank { "待确认研究对象" },
+            topics = topicsInput.text?.toString()?.trim().orEmpty().ifBlank { "待确认研究主题" },
+            timeRange = timeInput.text?.toString()?.trim().orEmpty().ifBlank { "未指定（待确认）" },
+            geographicScope = geographyInput.text?.toString()?.trim().orEmpty().ifBlank { "待确认地理范围" },
+            coreQuestions = coreQuestionsInput.text?.toString().orEmpty().lines()
+                .map { it.trim() }.filter { it.isNotBlank() }.distinct(),
+            researchFocus = focusInput.text?.toString()?.trim().orEmpty(),
+            status = old?.status ?: ResearchTaskStatus.NOT_STARTED,
+            createdAt = old?.createdAt ?: now,
+            updatedAt = now
+        )
+
+        io.execute {
+            val result = runCatching {
+                if (old == null) repository.insert(task) else repository.update(task)
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                if (result.isSuccess) {
+                    Toast.makeText(this, if (old == null) "研究任务已保存到本机" else "研究任务已更新", Toast.LENGTH_SHORT).show()
+                    renderHome()
+                } else {
+                    Toast.makeText(this, "保存失败：" + (result.exceptionOrNull()?.message ?: "未知错误"), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
+
+    private fun showTaskDetail(id: String) {
+        selectedTaskId = id
+        screen = Screen.DETAIL
+        beginPage("研究任务详情", "查看已确认的研究需求及任务状态")
+        val loading = addText(content, "正在读取任务…", 13f, muted(), false)
+        io.execute {
+            val task = runCatching { repository.getById(id) }.getOrNull()
+            mainHandler.post {
+                if (isFinishing || isDestroyed || selectedTaskId != id || screen != Screen.DETAIL) return@post
+                content.removeView(loading)
+                if (task == null) {
+                    addText(content, "任务不存在或已删除。", 14f, muted(), false)
+                    content.addView(actionButton("返回任务列表", false) { renderHome() }, matchWrap(12))
+                } else {
+                    renderTaskDetail(task)
+                }
+            }
+        }
+    }
+
+    private fun renderTaskDetail(task: ResearchTask) {
+        addText(content, task.title, 20f, ink(), true)
+        addText(content, task.taskNumber + "  ·  " + task.status, 12f, accent(), true, top = 7)
+        addDetailCard("原始研究问题", task.originalQuestion)
+        addDetailCard("研究对象", task.researchObject)
+        addDetailCard("研究主题", task.topics)
+        addDetailCard("时间范围", task.timeRange)
+        addDetailCard("地理范围", task.geographicScope)
+        addDetailCard("需要回答的问题", task.coreQuestions.joinToString("\n").ifBlank { "尚未填写" })
+        addDetailCard("研究重点", task.researchFocus.ifBlank { "未填写" })
+        addDetailCard("创建时间", formatTime(task.createdAt))
+        addDetailCard("最后更新", formatTime(task.updatedAt))
+
+        content.addView(actionButton("编辑研究任务", true) {
+            val draft = ResearchTaskDraft(
+                title = task.title,
+                originalQuestion = task.originalQuestion,
+                researchObject = task.researchObject,
+                topics = task.topics,
+                timeRange = task.timeRange,
+                geographicScope = task.geographicScope,
+                coreQuestions = task.coreQuestions,
+                researchFocus = task.researchFocus
+            )
+            renderDraft(draft, task)
+        }, matchWrap(12))
+
+        if (task.status != ResearchTaskStatus.IN_PROGRESS) {
+            content.addView(actionButton("标记为进行中", false) {
+                updateStatus(task, ResearchTaskStatus.IN_PROGRESS)
+            }, matchWrap(8))
+        }
+        if (task.status != ResearchTaskStatus.COMPLETED) {
+            content.addView(actionButton("标记为已完成", false) {
+                updateStatus(task, ResearchTaskStatus.COMPLETED)
+            }, matchWrap(8))
+        }
+        if (task.status != ResearchTaskStatus.NOT_STARTED) {
+            content.addView(actionButton("恢复为待开始", false) {
+                updateStatus(task, ResearchTaskStatus.NOT_STARTED)
+            }, matchWrap(8))
+        }
+        content.addView(actionButton("删除研究任务", false, danger = true) {
+            AlertDialog.Builder(this)
+                .setTitle("删除研究任务")
+                .setMessage("删除后，这份本机任务记录将无法从应用内恢复。确定删除吗？")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("删除") { _, _ ->
+                    io.execute {
+                        val result = runCatching { repository.delete(task.id) }
+                        mainHandler.post {
+                            if (!isFinishing && !isDestroyed) {
+                                if (result.isSuccess) {
+                                    Toast.makeText(this, "任务已删除", Toast.LENGTH_SHORT).show()
+                                    renderHome()
+                                } else {
+                                    Toast.makeText(this, "删除失败", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    }
+                }
+                .show()
+        }, matchWrap(8))
+    }
+
+    private fun updateStatus(task: ResearchTask, status: String) {
+        io.execute {
+            val result = runCatching {
+                repository.update(task.copy(status = status, updatedAt = System.currentTimeMillis()))
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                if (result.isSuccess) showTaskDetail(task.id)
+                else Toast.makeText(this, "状态更新失败", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun addDetailCard(label: String, value: String) {
+        val item = card()
+        addText(item, label, 12f, muted(), true)
+        addText(item, value, 14f, ink(), false, top = 6)
+        content.addView(item, matchWrap(8))
+    }
+
+    private fun addSectionTitle(title: String, description: String) {
+        addText(content, title, 18f, ink(), true, top = 22)
+        addText(content, description, 12f, muted(), false, top = 4)
+    }
+
+    private fun card(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(15), dp(16), dp(15))
+        background = rounded(Color.WHITE, 14)
+        elevation = dp(1).toFloat()
+    }
+
+    private fun editField(hintText: String, lines: Int): EditText = EditText(this).apply {
+        hint = hintText
+        textSize = 14f
+        setTextColor(ink())
+        setHintTextColor(Color.rgb(139, 151, 166))
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        background = rounded(Color.WHITE, 10)
+        minLines = lines
+        maxLines = if (lines == 1) 3 else 10
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        gravity = Gravity.TOP or Gravity.START
+    }
+
+    private fun actionButton(
+        label: String,
+        primary: Boolean,
+        danger: Boolean = false,
+        onClick: () -> Unit
+    ): Button = Button(this).apply {
+        text = label
+        isAllCaps = false
+        textSize = 15f
+        setTextColor(if (primary) Color.WHITE else if (danger) Color.rgb(176, 55, 55) else Color.rgb(30, 55, 80))
+        background = rounded(
+            when {
+                primary -> Color.rgb(14, 116, 113)
+                danger -> Color.rgb(255, 242, 242)
+                else -> Color.rgb(232, 239, 246)
+            }, 10
+        )
+        setPadding(dp(12), dp(5), dp(12), dp(5))
+        setOnClickListener { onClick() }
+    }
+
+    private fun addText(
+        parent: LinearLayout,
+        value: String,
+        size: Float,
+        color: Int,
+        bold: Boolean,
+        top: Int = 0
+    ): TextView {
+        val view = TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, if (top > 0) dp(top) else 0, 0, 0)
+            includeFontPadding = true
+        }
+        parent.addView(view, LinearLayout.LayoutParams(-1, -2))
+        return view
+    }
+
+    private fun matchWrap(top: Int = 0): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(-1, -2).apply {
+            if (top > 0) topMargin = dp(top)
+        }
+
+    private fun rounded(color: Int, radiusDp: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radiusDp).toFloat()
+        }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun ink(): Int = Color.rgb(25, 39, 57)
+    private fun muted(): Int = Color.rgb(101, 116, 134)
+    private fun accent(): Int = Color.rgb(14, 116, 113)
+
+    private fun formatTime(value: Long): String =
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(value))
 }
