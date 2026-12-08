@@ -50,4 +50,19 @@ class UnifiedSearchMergeTest {
 
         assertEquals(listOf("new", "old"), merged.map { it.id })
     }
+
+    @Test
+    fun rejectsBlankTitlesInvalidUrlsAndMissingSourceMetadataBeforeMerge() {
+        val merged = mergeUnifiedSearchResults(
+            listOf(
+                result("blank-title", "https://example.org/blank", "   "),
+                result("bad-scheme", "javascript:alert(1)", "Unsafe"),
+                result("no-host", "https:///missing-host", "No host"),
+                result("no-source", "https://example.org/no-source", "Missing source").copy(sourceName = " "),
+                result("valid", "https://example.org/valid", "Valid result")
+            )
+        )
+
+        assertEquals(listOf("valid"), merged.map { it.id })
+    }
 }
