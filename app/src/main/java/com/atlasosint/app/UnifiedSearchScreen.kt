@@ -87,7 +87,7 @@ private class UnifiedSearchCoordinator(
             }
         )
         val outcomes = jobs.awaitAll()
-        val merged = mergeUnifiedSearchResults(outcomes.flatMap { it.results })
+        val merged = rankUnifiedSearchResults(mergeUnifiedSearchResults(outcomes.flatMap { it.results }), query)
         val sourceReports = outcomes.map { outcome ->
             if (outcome.error != null) {
                 "${outcome.sourceLabel}：获取失败（${outcome.error}）"
