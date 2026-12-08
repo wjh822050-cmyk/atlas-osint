@@ -21,6 +21,8 @@ import android.widget.Toast
 import com.atlasosint.app.research.ResearchTask
 import com.atlasosint.app.research.ResearchTaskDraft
 import com.atlasosint.app.research.ResearchTaskParser
+import com.atlasosint.app.research.ResearchQuestionDecomposer
+import com.atlasosint.app.research.InvestigationPlan
 import com.atlasosint.app.research.ResearchTaskRepository
 import com.atlasosint.app.research.ResearchTaskStatus
 import com.atlasosint.app.research.ResearchSource
@@ -32,7 +34,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
-    private enum class Screen { HOME, QUESTION, DRAFT, DETAIL }
+    private enum class Screen { HOME, QUESTION, DRAFT, DETAIL, INVESTIGATION }
 
     private val io = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -45,7 +47,13 @@ class MainActivity : Activity() {
     private var saveButton: Button? = null
     private var saveInProgress = false
     private var draftGeneration = 0
+    private var investigationSaveInProgress = false
+    private var investigationTask: ResearchTask? = null
+    private var investigationSaveButton: Button? = null
 
+    private lateinit var investigationQuestionsInput: EditText
+    private lateinit var informationNeedsInput: EditText
+    private lateinit var unresolvedQuestionsInput: EditText
     private lateinit var questionInput: EditText
     private lateinit var titleInput: EditText
     private lateinit var objectInput: EditText
@@ -79,6 +87,7 @@ class MainActivity : Activity() {
             Screen.QUESTION -> renderHome()
             Screen.DRAFT -> if (editingTask != null) showTaskDetail(editingTask!!.id) else renderQuestionInput()
             Screen.DETAIL -> renderHome()
+            Screen.INVESTIGATION -> investigationTask?.let { showTaskDetail(it.id) } ?: renderHome()
         }
     }
 
@@ -158,6 +167,11 @@ class MainActivity : Activity() {
                         addText(item, task.title, 16f, ink(), true)
                         addText(item, task.researchObject + "  ·  " + task.topics, 12f, muted(), false, top = 7)
                         addText(item, task.status + "  ·  更新于 " + formatTime(task.updatedAt), 12f, accent(), true, top = 8)
+                        addText(
+                            item,
+                            if (task.investigationQuestions.isEmpty()) "第二步：尚未拆解" else "第二步：已保存 " + task.investigationQuestions.size + " 项调查问题",
+                            12f, muted(), false, top = 5
+                        )
                         content.addView(item, matchWrap(9))
                     }
                 }
@@ -425,6 +439,9 @@ class MainActivity : Activity() {
         addDetailCard("可能涉及的参与者", task.potentialActors.ifBlank { "待确认" })
         addDetailCard("需要回答的问题", task.coreQuestions.joinToString("\n").ifBlank { "尚未填写" })
         addDetailCard("研究重点与待核实事项", task.researchFocus.ifBlank { "未填写" })
+        addDetailCard("第二步：调查问题清单", task.investigationQuestions.joinToString("\n").ifBlank { "尚未拆解；可从下方进入第二步。" })
+        addDetailCard("第二步：信息需求", task.informationNeeds.joinToString("\n").ifBlank { "尚未形成信息需求清单。" })
+        addDetailCard("第二步：未知与待核实问题", task.unresolvedQuestions.joinToString("\n").ifBlank { "尚未整理。" })
         addResearchSources(task.sources, task.citations)
         addDetailCard("创建时间", formatTime(task.createdAt))
         addDetailCard("最后更新", formatTime(task.updatedAt))
@@ -446,6 +463,13 @@ class MainActivity : Activity() {
             )
             renderDraft(draft, task)
         }, matchWrap(12))
+
+        content.addView(actionButton(
+            if (task.investigationQuestions.isEmpty()) "开始第二步：研究问题拆解" else "查看／修改第二步：研究问题拆解",
+            true
+        ) {
+            openInvestigationPlan(task)
+        }, matchWrap(8))
 
         if (task.status != ResearchTaskStatus.IN_PROGRESS) {
             content.addView(actionButton("标记为进行中", false) {
@@ -484,6 +508,124 @@ class MainActivity : Activity() {
                 }
                 .show()
         }, matchWrap(8))
+    }
+
+    private fun openInvestigationPlan(task: ResearchTask) {
+        val plan = if (task.investigationQuestions.isEmpty() &&
+            task.informationNeeds.isEmpty() && task.unresolvedQuestions.isEmpty()
+        ) {
+            ResearchQuestionDecomposer.decompose(task)
+        } else {
+            InvestigationPlan(
+                investigationQuestions = task.investigationQuestions,
+                informationNeeds = task.informationNeeds,
+                unresolvedQuestions = task.unresolvedQuestions
+            )
+        }
+        renderInvestigationPlan(task, plan)
+    }
+
+    private fun renderInvestigationPlan(task: ResearchTask, plan: InvestigationPlan) {
+        screen = Screen.INVESTIGATION
+        selectedTaskId = task.id
+        investigationTask = task
+        investigationSaveInProgress = false
+        investigationSaveButton = null
+        beginPage("第二步：研究问题拆解", "承接第一步已保存的研究任务，把大问题拆成可调查的小问题和具体信息需求。")
+
+        val context = card()
+        addText(context, "承接第一步的研究任务", 14f, accent(), true)
+        addText(context, task.title, 16f, ink(), true, top = 7)
+        addText(context, "研究对象：" + task.researchObject, 13f, muted(), false, top = 6)
+        addText(context, "主题：" + task.topics + "；时间：" + task.timeRange, 13f, muted(), false, top = 4)
+        addText(context, "地区：" + task.geographicScope, 13f, muted(), false, top = 4)
+        addText(context, "原始问题：" + task.originalQuestion, 13f, ink(), false, top = 7)
+        content.addView(context, matchWrap())
+
+        val notice = card()
+        addText(notice, "可编辑的调查计划草案", 14f, accent(), true)
+        addText(
+            notice,
+            "本步骤依据第一步已保存的研究对象、主题、范围和核心问题生成调查方向。它只负责规划要查什么，不代表已经检索到证据或核实事实；每一项可以修改，保存后仍属于同一份研究任务。",
+            12f, muted(), false, top = 6
+        )
+        content.addView(notice, matchWrap(8))
+
+        addText(content, "一、调查问题清单", 16f, ink(), true, top = 16)
+        addText(content, "每行一个小问题。覆盖事件经过、时间线、参与者、各方表态、独立证据、影响、矛盾和未知信息。", 12f, muted(), false, top = 4)
+        investigationQuestionsInput = editField("每行一个可以调查和回答的问题", 10)
+        investigationQuestionsInput.setText(plan.investigationQuestions.joinToString("\n"))
+        content.addView(investigationQuestionsInput, matchWrap(7))
+
+        addText(content, "二、信息需求", 16f, ink(), true, top = 18)
+        addText(content, "说明为了回答调查问题，具体需要收集哪些材料、数据和来源元数据。", 12f, muted(), false, top = 4)
+        informationNeedsInput = editField("每行一项需要收集的资料或数据", 9)
+        informationNeedsInput.setText(plan.informationNeeds.joinToString("\n"))
+        content.addView(informationNeedsInput, matchWrap(7))
+
+        addText(content, "三、未知信息与待核实事项", 16f, ink(), true, top = 18)
+        addText(content, "保留目前无法回答的问题、证据缺口和可能存在的矛盾，不用猜测填补。", 12f, muted(), false, top = 4)
+        unresolvedQuestionsInput = editField("每行一项未知信息或待核实事项", 7)
+        unresolvedQuestionsInput.setText(plan.unresolvedQuestions.joinToString("\n"))
+        content.addView(unresolvedQuestionsInput, matchWrap(7))
+
+        val save = actionButton("保存第二步：调查问题清单与信息需求", true) {
+            saveInvestigationPlan(task)
+        }
+        investigationSaveButton = save
+        content.addView(save, matchWrap(18))
+    }
+
+    private fun saveInvestigationPlan(task: ResearchTask) {
+        if (investigationSaveInProgress) return
+        val questions = investigationQuestionsInput.text?.toString().orEmpty()
+            .lines().map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val needs = informationNeedsInput.text?.toString().orEmpty()
+            .lines().map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val unresolved = unresolvedQuestionsInput.text?.toString().orEmpty()
+            .lines().map { it.trim() }.filter { it.isNotBlank() }.distinct()
+
+        if (questions.isEmpty()) {
+            investigationQuestionsInput.error = "至少保留一个可调查的小问题"
+            return
+        }
+        if (needs.isEmpty()) {
+            informationNeedsInput.error = "至少填写一项具体信息需求"
+            return
+        }
+
+        investigationSaveInProgress = true
+        investigationSaveButton?.isEnabled = false
+        io.execute {
+            val result = runCatching {
+                val updated = task.copy(
+                    investigationQuestions = questions,
+                    informationNeeds = needs,
+                    unresolvedQuestions = unresolved,
+                    updatedAt = System.currentTimeMillis()
+                )
+                repository.update(updated)
+                val saved = repository.getById(task.id)
+                    ?: error("保存后未能从本地数据库读取研究任务")
+                check(saved == updated) { "第二步保存结果与输入内容不一致，请重试" }
+                saved
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                investigationSaveInProgress = false
+                investigationSaveButton?.isEnabled = true
+                if (result.isSuccess) {
+                    Toast.makeText(this, "第二步调查计划已保存并核对", Toast.LENGTH_SHORT).show()
+                    showTaskDetail(task.id)
+                } else {
+                    Toast.makeText(
+                        this,
+                        "第二步保存失败：" + (result.exceptionOrNull()?.message ?: "未知错误"),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
     }
 
     private fun updateStatus(task: ResearchTask, status: String) {
