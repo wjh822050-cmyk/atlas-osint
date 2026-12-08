@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,10 +33,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
+
+private const val AUTO_REFRESH_INTERVAL_MILLIS = 5 * 60 * 1000L
 
 private data class UnifiedSourceOutcome(
     val sourceLabel: String,
@@ -149,7 +153,76 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
     var isSearching by remember { mutableStateOf(false) }
     val sourceReports = remember { mutableStateListOf<String>() }
     var lastUpdatedAt by remember { mutableStateOf<String?>(null) }
-    var message by remember { mutableStateOf("输入关键词后，每次检索都会重新请求全部 7 个已接入来源；结果按来源先后逐批显示。") }
+    var activeQuery by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf("输入关键词后，每次检索都会重新请求全部 7 个已接入来源；结果按来源先后逐批显示。搜索完成后，页面保持打开时每 5 分钟自动更新。") }
+
+    suspend fun refreshSources(requestedQuery: String, automatic: Boolean) {
+        if (isSearching) return
+        isSearching = true
+        results.clear()
+        savedUrls.clear()
+        sourceReports.clear()
+        listOf("BBC", "Deutsche Welle", "Al Jazeera", "Euronews", "Crossref 学术资料",
+            GovernmentDataProvider.US.sourceName, GovernmentDataProvider.EU.sourceName)
+            .forEach { sourceReports.add("$it：请求中") }
+        lastUpdatedAt = null
+        selectedSource = "全部来源"
+        selectedRegion = "全部地区"
+        selectedCategory = "全部类别"
+        selectedTimeRange = UnifiedSearchTimeRange.ALL
+        message = if (automatic) {
+            "开始定时自动更新：正在重新请求全部来源，结果会逐个到达。"
+        } else {
+            "正在向全部来源发起新请求；先返回的来源会先显示，不等待最慢来源。"
+        }
+        try {
+            coordinator.search(requestedQuery).collect { outcome ->
+                val status = if (outcome.error != null) {
+                    "${outcome.sourceLabel}：获取失败（${outcome.error}）"
+                } else if (outcome.results.isEmpty()) {
+                    "${outcome.sourceLabel}：已响应，无有效匹配"
+                } else {
+                    "${outcome.sourceLabel}：匹配 ${outcome.results.size} 条"
+                }
+                val report = "$status · ${outcome.completedAt} UTC"
+                val reportIndex = sourceReports.indexOfFirst {
+                    it.startsWith("${outcome.sourceLabel}：")
+                }
+                if (reportIndex >= 0) sourceReports[reportIndex] = report
+                else sourceReports.add(report)
+
+                val merged = rankUnifiedSearchResults(
+                    mergeUnifiedSearchResults(results.toList() + outcome.results),
+                    requestedQuery
+                )
+                results.clear()
+                results.addAll(merged)
+                lastUpdatedAt = outcome.completedAt
+                message = "正在更新：已完成 ${sourceReports.count { !it.endsWith("请求中") }} / 7 个来源；当前显示 ${results.size} 条结果。"
+            }
+            message = if (automatic) {
+                "定时自动更新完成：当前 ${results.size} 条去重结果。"
+            } else {
+                "本轮实时检索完成：汇总 ${results.size} 条去重结果。"
+            }
+            AtlasLogger.info("unified_public_source_search_completed")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            message = error.message ?: "统一检索暂时失败，请稍后重试。"
+            AtlasLogger.warn("unified_public_source_search_failed")
+        } finally {
+            isSearching = false
+        }
+    }
+
+    LaunchedEffect(activeQuery) {
+        val requestedQuery = activeQuery ?: return@LaunchedEffect
+        while (true) {
+            delay(AUTO_REFRESH_INTERVAL_MILLIS)
+            refreshSources(requestedQuery, automatic = true)
+        }
+    }
 
     LazyColumn(
         Modifier.fillMaxSize().padding(16.dp),
@@ -174,56 +247,9 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     if (isSearching) return@Button
-                    isSearching = true
                     val requestedQuery = query.trim()
-                    results.clear()
-                    savedUrls.clear()
-                    sourceReports.clear()
-                    listOf("BBC", "Deutsche Welle", "Al Jazeera", "Euronews", "Crossref 学术资料",
-                        GovernmentDataProvider.US.sourceName, GovernmentDataProvider.EU.sourceName)
-                        .forEach { sourceReports.add("$it：请求中") }
-                    lastUpdatedAt = null
-                    selectedSource = "全部来源"
-                    selectedRegion = "全部地区"
-                    selectedCategory = "全部类别"
-                    selectedTimeRange = UnifiedSearchTimeRange.ALL
-                    message = "正在向全部来源发起新请求；先返回的来源会先显示，不等待最慢来源。"
-                    scope.launch {
-                        try {
-                            coordinator.search(requestedQuery).collect { outcome ->
-                                val report = if (outcome.error != null) {
-                                    "${outcome.sourceLabel}：获取失败（${outcome.error}）"
-                                } else if (outcome.results.isEmpty()) {
-                                    "${outcome.sourceLabel}：已响应，无有效匹配"
-                                } else {
-                                    "${outcome.sourceLabel}：匹配 ${outcome.results.size} 条"
-                                }
-                                val reportIndex = sourceReports.indexOfFirst {
-                                    it.startsWith("${outcome.sourceLabel}：")
-                                }
-                                if (reportIndex >= 0) sourceReports[reportIndex] = report
-                                else sourceReports.add(report)
-
-                                val merged = rankUnifiedSearchResults(
-                                    mergeUnifiedSearchResults(results.toList() + outcome.results),
-                                    requestedQuery
-                                )
-                                results.clear()
-                                results.addAll(merged)
-                                lastUpdatedAt = outcome.completedAt
-                                message = "正在更新：已完成 ${sourceReports.count { !it.endsWith("请求中") }} / 7 个来源；当前显示 ${results.size} 条结果。"
-                            }
-                            message = "本轮实时检索完成：汇总 ${results.size} 条去重结果。来源状态如下。"
-                            AtlasLogger.info("unified_public_source_search_completed")
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            message = error.message ?: "统一检索暂时失败，请稍后重试。"
-                            AtlasLogger.warn("unified_public_source_search_failed")
-                        } finally {
-                            isSearching = false
-                        }
-                    }
+                    activeQuery = requestedQuery
+                    scope.launch { refreshSources(requestedQuery, automatic = false) }
                 }
             ) { Text(if (isSearching) "正在检索…" else "检索全部来源") }
         }
