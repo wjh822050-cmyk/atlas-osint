@@ -94,6 +94,8 @@ class UrlConnectionRssTransport : RssHttpTransport {
                 connection.instanceFollowRedirects = false
                 connection.useCaches = false
                 connection.setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml")
+                connection.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+                connection.setRequestProperty("Pragma", "no-cache")
                 connection.setRequestProperty("User-Agent", "ATLAS-OSINT-Android/1.0 (personal public-source reader)")
                 val status = connection.responseCode
                 if (status in REDIRECT_CODES) {
