@@ -22,3 +22,7 @@ coverage/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Local database backups (may contain sensitive investigation data)
+/backups/
+*.dump
