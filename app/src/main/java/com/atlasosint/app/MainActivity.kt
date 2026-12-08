@@ -375,6 +375,9 @@ class MainActivity : Activity() {
             potentialActors = actorsInput.text?.toString()?.trim().orEmpty(),
             sources = draftSources,
             citations = draftCitations,
+            investigationQuestions = old?.investigationQuestions ?: emptyList(),
+            informationNeeds = old?.informationNeeds ?: emptyList(),
+            unresolvedQuestions = old?.unresolvedQuestions ?: emptyList(),
             createdAt = old?.createdAt ?: now,
             updatedAt = now
         )
