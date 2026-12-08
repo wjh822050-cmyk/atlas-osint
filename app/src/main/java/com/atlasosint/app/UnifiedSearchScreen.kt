@@ -216,8 +216,8 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
             sourceName = selectedSource.takeUnless { it == "全部来源" },
             region = selectedRegion.takeUnless { it == "全部地区" },
             sourceType = when (selectedCategory) {
-                "国际新闻" -> UnifiedSearchSourceType.NEWS,
-                "学术研究" -> UnifiedSearchSourceType.ACADEMIC,
+                "国际新闻" -> UnifiedSearchSourceType.NEWS
+                "学术研究" -> UnifiedSearchSourceType.ACADEMIC
                 else -> null
             },
             timeRange = selectedTimeRange
