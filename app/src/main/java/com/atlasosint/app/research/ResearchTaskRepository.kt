@@ -63,6 +63,19 @@ class ResearchTaskRepository(context: Context) {
         }
         put("sources", sourceArray.toString())
         put("search_suggestions_html", searchSuggestionsHtml)
+        val citationArray = JSONArray()
+        citations.forEach { citation ->
+            val citationSources = JSONArray()
+            citation.sources.forEach { source ->
+                citationSources.put(JSONObject().put("title", source.title).put("uri", source.uri))
+            }
+            citationArray.put(
+                JSONObject()
+                    .put("excerpt", citation.excerpt)
+                    .put("sources", citationSources)
+            )
+        }
+        put("citations", citationArray.toString())
         put("status", status)
         put("created_at", createdAt)
         put("updated_at", updatedAt)
@@ -85,6 +98,26 @@ class ResearchTaskRepository(context: Context) {
             }
         }.getOrDefault(emptyList())
 
+        val citations = runCatching {
+            val citationArray = JSONArray(getString(getColumnIndexOrThrow("citations")))
+            (0 until citationArray.length()).mapNotNull { index ->
+                citationArray.optJSONObject(index)?.let { citation ->
+                    val excerpt = citation.optString("excerpt").trim()
+                    val sourceArray = citation.optJSONArray("sources") ?: JSONArray()
+                    val citationSources = (0 until sourceArray.length()).mapNotNull { sourceIndex ->
+                        sourceArray.optJSONObject(sourceIndex)?.let { source ->
+                            val title = source.optString("title").trim()
+                            val uri = source.optString("uri").trim()
+                            if (title.isNotBlank() && uri.isNotBlank()) ResearchSource(title, uri) else null
+                        }
+                    }
+                    if (excerpt.isNotBlank() && citationSources.isNotEmpty()) {
+                        ResearchCitation(excerpt, citationSources)
+                    } else null
+                }
+            }
+        }.getOrDefault(emptyList())
+
         return ResearchTask(
             id = getString(getColumnIndexOrThrow("id")),
             taskNumber = getString(getColumnIndexOrThrow("task_number")),
@@ -101,6 +134,7 @@ class ResearchTaskRepository(context: Context) {
             potentialActors = getString(getColumnIndexOrThrow("potential_actors")),
             sources = sources,
             searchSuggestionsHtml = getString(getColumnIndexOrThrow("search_suggestions_html")),
+            citations = citations,
             createdAt = getLong(getColumnIndexOrThrow("created_at")),
             updatedAt = getLong(getColumnIndexOrThrow("updated_at"))
         )
@@ -108,7 +142,7 @@ class ResearchTaskRepository(context: Context) {
 }
 
 private class ResearchTaskDbHelper(context: Context) :
-    SQLiteOpenHelper(context, "atlas_osint_research.db", null, 2) {
+    SQLiteOpenHelper(context, "atlas_osint_research.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -129,6 +163,7 @@ private class ResearchTaskDbHelper(context: Context) :
                 potential_actors TEXT NOT NULL DEFAULT '',
                 sources TEXT NOT NULL DEFAULT '[]',
                 search_suggestions_html TEXT NOT NULL DEFAULT '',
+                citations TEXT NOT NULL DEFAULT '[]',
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             )
@@ -144,6 +179,9 @@ private class ResearchTaskDbHelper(context: Context) :
             db.execSQL("ALTER TABLE research_tasks ADD COLUMN potential_actors TEXT NOT NULL DEFAULT ''")
             db.execSQL("ALTER TABLE research_tasks ADD COLUMN sources TEXT NOT NULL DEFAULT '[]'")
             db.execSQL("ALTER TABLE research_tasks ADD COLUMN search_suggestions_html TEXT NOT NULL DEFAULT ''")
+        }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE research_tasks ADD COLUMN citations TEXT NOT NULL DEFAULT '[]'")
         }
     }
 }

@@ -27,6 +27,7 @@ import com.atlasosint.app.research.ResearchTaskRepository
 import com.atlasosint.app.research.ResearchTaskStatus
 import com.atlasosint.app.research.ResearchFrameworkService
 import com.atlasosint.app.research.ResearchSource
+import com.atlasosint.app.research.ResearchCitation
 import com.google.firebase.FirebaseApp
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -61,6 +62,7 @@ class MainActivity : Activity() {
     private var researchInProgress = false
     private var draftSources: List<ResearchSource> = emptyList()
     private var draftSearchSuggestionsHtml = ""
+    private var draftCitations: List<ResearchCitation> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -256,6 +258,7 @@ class MainActivity : Activity() {
         originalQuestion = existing?.originalQuestion ?: draft.originalQuestion
         draftSources = draft.sources
         draftSearchSuggestionsHtml = draft.searchSuggestionsHtml
+        draftCitations = draft.citations
 
         beginPage(
             if (existing == null) "审核研究框架" else "编辑研究任务",
@@ -285,7 +288,7 @@ class MainActivity : Activity() {
         addField("需要回答的核心问题", "系统根据研究问题和资料生成；每行一个，可修改", draft.coreQuestions.joinToString("\n"), Field.QUESTIONS, 6)
         addField("研究重点与待核实事项", "记录证据缺口、来源分歧和需要进一步确认的内容", draft.researchFocus, Field.FOCUS, 4)
 
-        addResearchSources(draft.sources, draft.searchSuggestionsHtml)
+        addResearchSources(draft.sources, draft.citations, draft.searchSuggestionsHtml)
 
         val source = card()
         addText(source, "原始研究问题（保留记录）", 13f, muted(), true)
@@ -317,7 +320,37 @@ class MainActivity : Activity() {
         content.addView(input, matchWrap(6))
     }
 
-    private fun addResearchSources(sources: List<ResearchSource>, suggestionsHtml: String) {
+    private fun openResearchSource(source: ResearchSource) {
+        val uri = Uri.parse(source.uri)
+        if (uri.scheme == "https" || uri.scheme == "http") {
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, uri))
+            }.onFailure {
+                Toast.makeText(this, "无法打开来源链接", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun addResearchSources(
+        sources: List<ResearchSource>,
+        citations: List<ResearchCitation>,
+        suggestionsHtml: String
+    ) {
+        if (citations.isNotEmpty()) {
+            addSectionTitle("内容与来源对应", "每段联网检索内容都关联了支持它的网页来源。")
+            citations.forEachIndexed { index, citation ->
+                val item = card()
+                addText(item, "检索内容片段 " + (index + 1), 12f, muted(), true)
+                addText(item, citation.excerpt, 13f, ink(), false, top = 5)
+                citation.sources.forEach { source ->
+                    val link = addText(item, "来源：" + source.title, 12f, accent(), true, top = 5)
+                    link.isClickable = true
+                    link.setOnClickListener { openResearchSource(source) }
+                }
+                content.addView(item, matchWrap(6))
+            }
+        }
+
         addSectionTitle("本次联网检索来源", "点击来源可打开原始网页核对。")
         if (sources.isEmpty()) {
             val empty = card()
@@ -333,11 +366,7 @@ class MainActivity : Activity() {
                 item.setOnClickListener {
                     val uri = Uri.parse(source.uri)
                     if (uri.scheme == "https" || uri.scheme == "http") {
-                        runCatching {
-                            startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        }.onFailure {
-                            Toast.makeText(this, "无法打开来源链接", Toast.LENGTH_SHORT).show()
-                        }
+                        openResearchSource(source)
                     }
                 }
                 content.addView(item, matchWrap(6))
@@ -398,6 +427,7 @@ class MainActivity : Activity() {
             potentialActors = actorsInput.text?.toString()?.trim().orEmpty(),
             sources = draftSources,
             searchSuggestionsHtml = draftSearchSuggestionsHtml,
+            citations = draftCitations,
             createdAt = old?.createdAt ?: now,
             updatedAt = now
         )
@@ -450,7 +480,7 @@ class MainActivity : Activity() {
         addDetailCard("可能涉及的参与者", task.potentialActors.ifBlank { "待确认" })
         addDetailCard("需要回答的问题", task.coreQuestions.joinToString("\n").ifBlank { "尚未填写" })
         addDetailCard("研究重点与待核实事项", task.researchFocus.ifBlank { "未填写" })
-        addResearchSources(task.sources, task.searchSuggestionsHtml)
+        addResearchSources(task.sources, task.citations, task.searchSuggestionsHtml)
         addDetailCard("创建时间", formatTime(task.createdAt))
         addDetailCard("最后更新", formatTime(task.updatedAt))
 
@@ -467,7 +497,8 @@ class MainActivity : Activity() {
                 researchOverview = task.researchOverview,
                 potentialActors = task.potentialActors,
                 sources = task.sources,
-                searchSuggestionsHtml = task.searchSuggestionsHtml
+                searchSuggestionsHtml = task.searchSuggestionsHtml,
+                citations = task.citations
             )
             renderDraft(draft, task)
         }, matchWrap(12))

@@ -17,7 +17,8 @@ data class ResearchTask(
     val researchOverview: String = "",
     val potentialActors: String = "",
     val sources: List<ResearchSource> = emptyList(),
-    val searchSuggestionsHtml: String = ""
+    val searchSuggestionsHtml: String = "",
+    val citations: List<ResearchCitation> = emptyList()
 )
 
 data class ResearchTaskDraft(
@@ -32,12 +33,18 @@ data class ResearchTaskDraft(
     val researchOverview: String = "",
     val potentialActors: String = "",
     val sources: List<ResearchSource> = emptyList(),
-    val searchSuggestionsHtml: String = ""
+    val searchSuggestionsHtml: String = "",
+    val citations: List<ResearchCitation> = emptyList()
 )
 
 data class ResearchSource(
     val title: String,
     val uri: String
+)
+
+data class ResearchCitation(
+    val excerpt: String,
+    val sources: List<ResearchSource>
 )
 
 object ResearchTaskStatus {

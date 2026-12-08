@@ -39,26 +39,46 @@ object ResearchFrameworkService {
         val metadata = response.candidates.firstOrNull()?.groundingMetadata
             ?: throw IllegalStateException("本次回答没有 Google Search 检索记录，不能作为联网研究结果")
 
-        val sources = metadata.groundingChunks.orEmpty().mapNotNull { chunk ->
-            val web = chunk.web ?: return@mapNotNull null
-            val uri = web.uri.orEmpty().trim()
-            if (!uri.startsWith("https://") && !uri.startsWith("http://")) {
-                return@mapNotNull null
+        val indexedSources = metadata.groundingChunks.orEmpty().map { chunk ->
+            val web = chunk.web
+            val uri = web?.uri.orEmpty().trim()
+            if (uri.isBlank() || (!uri.startsWith("https://") && !uri.startsWith("http://"))) {
+                null
+            } else {
+                val title = web.title?.takeIf { it.isNotBlank() }
+                    ?: Uri.parse(uri).host
+                    ?: uri
+                ResearchSource(title = title, uri = uri)
             }
-            val title = web.title?.takeIf { it.isNotBlank() }
-                ?: Uri.parse(uri).host
-                ?: uri
-            ResearchSource(title = title, uri = uri)
-        }.distinctBy { it.uri }.take(MAX_SOURCES)
+        }
+
+        val sources = indexedSources.filterNotNull()
+            .distinctBy { it.uri }
+            .take(MAX_SOURCES)
 
         if (sources.isEmpty()) {
             throw IllegalStateException("Google Search 没有返回可打开的来源链接，未生成研究草案")
         }
 
+        val citations = metadata.groundingSupports.orEmpty().mapNotNull { support ->
+            val excerpt = support.segment?.text?.trim().orEmpty()
+            val supportedSources = support.groundingChunkIndices.orEmpty()
+                .mapNotNull { index -> indexedSources.getOrNull(index) }
+                .distinctBy { it.uri }
+            if (excerpt.isNotBlank() && supportedSources.isNotEmpty()) {
+                ResearchCitation(excerpt, supportedSources)
+            } else {
+                null
+            }
+        }.distinctBy { citation ->
+            citation.excerpt + citation.sources.joinToString("|") { it.uri }
+        }.take(40)
+
         return parseFramework(
             rawText = responseText,
             question = question,
             sources = sources,
+            citations = citations,
             suggestionsHtml = metadata.searchEntryPoint?.renderedContent.orEmpty()
         )
     }
@@ -113,6 +133,7 @@ object ResearchFrameworkService {
         rawText: String,
         question: String,
         sources: List<ResearchSource>,
+        citations: List<ResearchCitation>,
         suggestionsHtml: String
     ): ResearchTaskDraft {
         val jsonStart = rawText.indexOf('{')
@@ -160,7 +181,8 @@ object ResearchFrameworkService {
             researchOverview = overview,
             potentialActors = actors,
             sources = sources,
-            searchSuggestionsHtml = suggestionsHtml
+            searchSuggestionsHtml = suggestionsHtml,
+            citations = citations
         )
     }
 
