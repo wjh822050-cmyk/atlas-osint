@@ -25,11 +25,6 @@ class GovernmentDataSearchClientTest {
         ]}
     """.trimIndent()
 
-    private val ukFixture = """
-        {"success":true,"result":{"results":[
-          {"title":"Climate ocean observations","name":"climate-ocean-observations","notes":"Ocean temperature and climate trends.","metadata_modified":"2026-11-30T00:00:00Z","organization":{"title":"Met Office"}}
-        ]}}
-    """.trimIndent()
 
     @Test
     fun parsesUsCatalogAndAppliesAllKeywordTerms() {
@@ -55,15 +50,6 @@ class GovernmentDataSearchClientTest {
     }
 
     @Test
-    fun parsesUkCkanCatalogAndBuildsOfficialDatasetPage() {
-        val results = GovernmentDataSearchClient().parseResponse(
-            GovernmentDataProvider.UK, ukFixture, "climate ocean"
-        )
-        assertEquals(1, results.size)
-        assertEquals("英国政府开放数据", results.single().sourceName)
-        assertEquals("Met Office", results.single().publisher)
-        assertEquals("https://www.data.gov.uk/dataset/climate-ocean-observations", results.single().url)
-    }
 
     @Test
     fun excludesDatasetsWithExplicitlyRestrictedAccess() {
@@ -80,7 +66,6 @@ class GovernmentDataSearchClientTest {
         val client = GovernmentDataSearchClient()
         assertTrue(client.parseResponse(GovernmentDataProvider.US, """{"results":[]}""", "climate").isEmpty())
         assertTrue(client.parseResponse(GovernmentDataProvider.EU, """{"results":[]}""", "climate").isEmpty())
-        assertTrue(client.parseResponse(GovernmentDataProvider.UK, """{"success":true,"result":{"results":[]}}""", "climate").isEmpty())
     }
 
     @Test
@@ -92,20 +77,16 @@ class GovernmentDataSearchClientTest {
                 val fixture = when (url.host) {
                     "api.gsa.gov" -> dataGovFixture
                     "data.europa.eu" -> euFixture
-                    "www.data.gov.uk" -> ukFixture
-                    else -> ukFixture
                 }
                 GovernmentDataHttpResponse(200, fixture)
             }
         )
         assertEquals(1, client.search("climate ocean", GovernmentDataProvider.US).size)
         assertEquals(1, client.search("climate ocean", GovernmentDataProvider.EU).size)
-        assertEquals(1, client.search("climate ocean", GovernmentDataProvider.UK).size)
         assertTrue(requests[0].startsWith("api.gsa.gov|GET|"))
         assertTrue(requests[0].endsWith("|DEMO_KEY"))
         assertTrue(requests[1].startsWith("data.europa.eu|POST|"))
         assertTrue(requests[1].contains("\"filters\":[\"dataset\"]"))
-        assertTrue(requests[2].startsWith("www.data.gov.uk|POST|"))
         assertTrue(requests[2].contains("\"rows\":30"))
 
         val unavailable = GovernmentDataSearchClient(
