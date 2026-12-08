@@ -29,17 +29,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.atlasosint.app.core.logging.AtlasLogger
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
 
 private data class UnifiedSourceOutcome(
     val sourceLabel: String,
     val results: List<UnifiedSearchResult>,
-    val error: String? = null
+    val error: String? = null,
+    val completedAt: String
 )
 
 internal fun mergeUnifiedSearchResults(results: List<UnifiedSearchResult>): List<UnifiedSearchResult> =
@@ -53,82 +54,80 @@ internal fun mergeUnifiedSearchResults(results: List<UnifiedSearchResult>): List
         )
         .toList()
 
-/** Runs every configured source independently; one unavailable source never cancels the others. */
+/**
+ * Starts every source concurrently and emits each source as soon as it completes.
+ * A slow source therefore cannot hold back results already returned by other sources.
+ */
 private class UnifiedSearchCoordinator(
     private val rssClient: RssNewsClient,
     private val crossrefClient: CrossrefSearchClient,
     private val governmentClient: GovernmentDataSearchClient,
 ) {
-    suspend fun search(query: String): Pair<List<UnifiedSearchResult>, List<String>> = coroutineScope {
-        val jobs = listOf(
-            async {
-                runSource("BBC") {
+    fun search(query: String): Flow<UnifiedSourceOutcome> = channelFlow {
+        val tasks: List<suspend () -> UnifiedSourceOutcome> = listOf(
+            {
+                runSource(query, "BBC") {
                     rssClient.search(query, RssNewsProvider.BBC, 30)
                         .map { it.toUnifiedSearchResult(RssNewsProvider.BBC) }
                 }
             },
-            async {
-                runSource("Deutsche Welle") {
+            {
+                runSource(query, "Deutsche Welle") {
                     rssClient.search(query, RssNewsProvider.DEUTSCHE_WELLE, 30)
                         .map { it.toUnifiedSearchResult(RssNewsProvider.DEUTSCHE_WELLE) }
                 }
             },
-            async {
-                runSource("Al Jazeera") {
+            {
+                runSource(query, "Al Jazeera") {
                     rssClient.search(query, RssNewsProvider.AL_JAZEERA, 30)
                         .map { it.toUnifiedSearchResult(RssNewsProvider.AL_JAZEERA) }
                 }
             },
-            async {
-                runSource("Euronews") {
+            {
+                runSource(query, "Euronews") {
                     rssClient.search(query, RssNewsProvider.EURONEWS, 30)
                         .map { it.toUnifiedSearchResult(RssNewsProvider.EURONEWS) }
                 }
             },
-            async {
-                runSource("Crossref 学术资料") {
+            {
+                runSource(query, "Crossref 学术资料") {
                     crossrefClient.search(query, 30).map { it.toUnifiedSearchResult() }
                 }
             },
-            async {
-                runSource(GovernmentDataProvider.US.sourceName) {
+            {
+                runSource(query, GovernmentDataProvider.US.sourceName) {
                     governmentClient.search(query, GovernmentDataProvider.US, 30)
                 }
             },
-            async {
-                runSource(GovernmentDataProvider.EU.sourceName) {
+            {
+                runSource(query, GovernmentDataProvider.EU.sourceName) {
                     governmentClient.search(query, GovernmentDataProvider.EU, 30)
                 }
-            },
-        )
-        val outcomes = jobs.awaitAll().map { outcome ->
-            if (outcome.error != null) outcome
-            else outcome.copy(results = outcome.results.filter {
-                searchRelevanceScore(query, it.title, it.excerpt) != null
-            })
-        }
-        val merged = rankUnifiedSearchResults(mergeUnifiedSearchResults(outcomes.flatMap { it.results }), query)
-        val sourceReports = outcomes.map { outcome ->
-            if (outcome.error != null) {
-                "${outcome.sourceLabel}：获取失败（${outcome.error}）"
-            } else if (outcome.results.isEmpty()) {
-                "${outcome.sourceLabel}：已响应，无有效匹配"
-            } else {
-                "${outcome.sourceLabel}：匹配 ${outcome.results.size} 条"
             }
+        )
+        tasks.forEach { task ->
+            launch { send(task()) }
         }
-        merged to sourceReports
     }
 
     private suspend fun runSource(
+        query: String,
         label: String,
         action: suspend () -> List<UnifiedSearchResult>
     ): UnifiedSourceOutcome = try {
-        UnifiedSourceOutcome(label, action().filter(::isValidUnifiedSearchResult))
+        val matching = action()
+            .filter(::isValidUnifiedSearchResult)
+            .filter { searchRelevanceScore(query, it.title, it.excerpt) != null }
+        UnifiedSourceOutcome(label, matching, completedAt = Instant.now().toString())
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
-        UnifiedSourceOutcome(label, emptyList(), error.message ?: "来源暂时不可用")
+        UnifiedSourceOutcome(
+            label,
+            emptyList(),
+            error.message ?: "来源暂时不可用",
+            Instant.now().toString()
+        )
     }
 }
 
@@ -147,7 +146,9 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
     var selectedCategory by remember { mutableStateOf("全部类别") }
     var selectedTimeRange by remember { mutableStateOf(UnifiedSearchTimeRange.ALL) }
     var isSearching by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("输入关键词，统一检索四个国际新闻来源、Crossref 学术资料和美国和欧盟政府开放数据目录。空记录和无效链接会被过滤；单个来源不可用时，其他来源仍会继续返回结果。") }
+    val sourceReports = remember { mutableStateListOf<String>() }
+    var lastUpdatedAt by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf("输入关键词后，每次检索都会重新请求全部 7 个已接入来源；结果按来源先后逐批显示。") }
 
     LazyColumn(
         Modifier.fillMaxSize().padding(16.dp),
@@ -173,25 +174,45 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
                 onClick = {
                     if (isSearching) return@Button
                     isSearching = true
+                    val requestedQuery = query.trim()
                     results.clear()
                     savedUrls.clear()
+                    sourceReports.clear()
+                    listOf("BBC", "Deutsche Welle", "Al Jazeera", "Euronews", "Crossref 学术资料",
+                        GovernmentDataProvider.US.sourceName, GovernmentDataProvider.EU.sourceName)
+                        .forEach { sourceReports.add("$it：请求中") }
+                    lastUpdatedAt = null
                     selectedSource = "全部来源"
                     selectedRegion = "全部地区"
                     selectedCategory = "全部类别"
                     selectedTimeRange = UnifiedSearchTimeRange.ALL
-                    message = "正在并行检索 4 个新闻来源、Crossref 和 2 个政府数据目录…"
+                    message = "正在向全部来源发起新请求；先返回的来源会先显示，不等待最慢来源。"
                     scope.launch {
                         try {
-                            val (merged, sourceReports) = coordinator.search(query.trim())
-                            results.addAll(merged)
-                            message = buildString {
-                                append("检索完成：汇总 ")
-                                append(merged.size)
-                                append(" 条去重结果。各来源获取情况：")
-                                append("\n")
-                                append(sourceReports.joinToString("\n"))
-                                append("\n注意：来源显示“已响应、匹配 0 条”代表请求成功，但当前公开订阅内容中没有匹配项；不代表该媒体全球全部报道均已检索。")
+                            coordinator.search(requestedQuery).collect { outcome ->
+                                val report = if (outcome.error != null) {
+                                    "${outcome.sourceLabel}：获取失败（${outcome.error}）"
+                                } else if (outcome.results.isEmpty()) {
+                                    "${outcome.sourceLabel}：已响应，无有效匹配"
+                                } else {
+                                    "${outcome.sourceLabel}：匹配 ${outcome.results.size} 条"
+                                }
+                                val reportIndex = sourceReports.indexOfFirst {
+                                    it.startsWith("${outcome.sourceLabel}：")
+                                }
+                                if (reportIndex >= 0) sourceReports[reportIndex] = report
+                                else sourceReports.add(report)
+
+                                val merged = rankUnifiedSearchResults(
+                                    mergeUnifiedSearchResults(results.toList() + outcome.results),
+                                    requestedQuery
+                                )
+                                results.clear()
+                                results.addAll(merged)
+                                lastUpdatedAt = outcome.completedAt
+                                message = "正在更新：已完成 ${sourceReports.count { !it.endsWith("请求中") }} / 7 个来源；当前显示 ${results.size} 条结果。"
                             }
+                            message = "本轮实时检索完成：汇总 ${results.size} 条去重结果。来源状态如下。"
                             AtlasLogger.info("unified_public_source_search_completed")
                         } catch (cancelled: CancellationException) {
                             throw cancelled
@@ -232,7 +253,17 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
                 }
             }
         }
-        item { Text(message, style = MaterialTheme.typography.bodySmall) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(message, style = MaterialTheme.typography.bodySmall)
+                lastUpdatedAt?.let {
+                    Text("最近一次来源响应：$it（UTC）", style = MaterialTheme.typography.bodySmall)
+                }
+                sourceReports.forEach { report ->
+                    Text(report, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         val visibleResults = filterUnifiedSearchResults(
             results = results,
             sourceName = selectedSource.takeUnless { it == "全部来源" },
