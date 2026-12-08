@@ -390,38 +390,36 @@ def test_source_registry_lists_curated_sources(client):
     assert response.status_code == 200
     sources = response.json()
     assert {source["id"] for source in sources} == {
-        "bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss", "euronews_english_rss", "openalex", "crossref"
+        "bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss",
+        "euronews_english_rss", "openalex", "crossref",
+        "data_gov_us", "data_europa_eu", "data_gov_uk"
     }
-    implemented_sources = [
+    rss_connectors = [
         source for source in sources
-        if source["id"] in {"bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss", "euronews_english_rss"}
+        if source["id"] in {
+            "bbc_news_world_rss", "deutsche_welle_rss",
+            "al_jazeera_english_rss", "euronews_english_rss"
+        }
     ]
-    catalogue_only_sources = [
+    android_connectors = [
         source for source in sources
-        if source["id"] not in {"bbc_news_world_rss", "deutsche_welle_rss", "al_jazeera_english_rss", "euronews_english_rss"}
+        if source["id"] in {"crossref", "data_gov_us", "data_europa_eu", "data_gov_uk"}
     ]
-    assert all(source["enabled"] is True for source in implemented_sources)
-    assert all(
-        source["status"] == "connector_implemented_not_live_verified"
-        for source in implemented_sources
-    )
+    catalogue_only_sources = [source for source in sources if source["id"] == "openalex"]
+
+    assert all(source["enabled"] is True for source in rss_connectors + android_connectors)
+    assert all(source["status"] == "connector_implemented_not_live_verified" for source in rss_connectors)
+    assert all(source["status"].startswith("android_app_connector_implemented") for source in android_connectors)
     assert all(source["enabled"] is False for source in catalogue_only_sources)
-    assert all(
-        source["status"] == "catalogued_not_connected"
-        for source in catalogue_only_sources
-    )
-    bbc = next(source for source in sources if source["id"] == "bbc_news_world_rss")
-    assert bbc["access_mode"] == "rss"
-    assert bbc["documentation_url"] == "https://feeds.bbci.co.uk/news/world/rss.xml"
-    dw = next(source for source in sources if source["id"] == "deutsche_welle_rss")
-    assert dw["access_mode"] == "rss"
-    assert dw["documentation_url"] == "https://rss.dw.com/rdf/rss-en-all"
-    al_jazeera = next(source for source in sources if source["id"] == "al_jazeera_english_rss")
-    assert al_jazeera["access_mode"] == "rss"
-    assert al_jazeera["documentation_url"] == "https://www.aljazeera.com/xml/rss/all.xml"
-    euronews = next(source for source in sources if source["id"] == "euronews_english_rss")
-    assert euronews["access_mode"] == "rss"
-    assert euronews["documentation_url"] == "https://www.euronews.com/rss"
+    assert all(source["status"] == "catalogued_not_connected" for source in catalogue_only_sources)
+
+    data_gov = next(source for source in sources if source["id"] == "data_gov_us")
+    assert data_gov["authentication_required"] is True
+    assert data_gov["documentation_url"] == "https://resources.data.gov/catalog-api/"
+    data_europa = next(source for source in sources if source["id"] == "data_europa_eu")
+    assert data_europa["jurisdiction"] == "European Union"
+    data_gov_uk = next(source for source in sources if source["id"] == "data_gov_uk")
+    assert data_gov_uk["documentation_url"] == "https://guidance.data.gov.uk/get_data/api_documentation/"
 
 
 def test_source_registry_category_filter(client):

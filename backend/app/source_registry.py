@@ -1,7 +1,8 @@
 """Curated metadata for public-source connectors and planned providers.
 
-A connector marked implemented is available through the API but may still require
-a controlled live-provider smoke test. Catalogue-only providers remain disabled.
+The registry is a catalogue endpoint, not a live search proxy. Connector status
+identifies which client currently performs the search and whether live access
+has been verified. Catalogue-only providers remain disabled.
 """
 
 SOURCE_REGISTRY = [
