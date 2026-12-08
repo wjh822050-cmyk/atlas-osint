@@ -17,7 +17,6 @@ import java.util.Locale
 enum class GovernmentDataProvider(val sourceName: String, val region: String) {
     US("美国政府开放数据", "美国"),
     EU("欧盟政府开放数据", "欧盟"),
-    UK("英国政府开放数据", "英国")
 }
 
 data class GovernmentDataHttpResponse(val statusCode: Int, val body: String)
@@ -82,7 +81,7 @@ class UrlConnectionGovernmentDataTransport : GovernmentDataHttpTransport {
     }
 
     companion object {
-        private val ALLOWED_HOSTS = setOf("api.gsa.gov", "data.europa.eu", "www.data.gov.uk")
+        private val ALLOWED_HOSTS = setOf("api.gsa.gov", "data.europa.eu")
         private const val MAX_RESPONSE_BYTES = 1024 * 1024
     }
 }
@@ -128,12 +127,6 @@ class GovernmentDataSearchClient(
                     .put("page", 0).put("limit", maxRecords).toString(),
                 emptyMap()
             )
-            GovernmentDataProvider.UK -> GovernmentSearchRequest(
-                URL("https://www.data.gov.uk/api/action/package_search"),
-                "POST",
-                JSONObject().put("q", query).put("rows", maxRecords).toString(),
-                emptyMap()
-            )
         }
     }
 
@@ -143,15 +136,11 @@ class GovernmentDataSearchClient(
         }
         val root = runCatching { JSONObject(body) }
             .getOrElse { throw IOException(provider.sourceName + "返回的数据格式无效") }
-        if (provider == GovernmentDataProvider.UK && !root.optBoolean("success", false)) {
-            throw IOException("英国政府数据目录报告检索失败")
-        }
         val records = when (provider) {
             GovernmentDataProvider.US -> root.optJSONArray("results")
             GovernmentDataProvider.EU -> root.optJSONArray("results")
                 ?: root.optJSONObject("result")?.optJSONArray("results")
                 ?: root.optJSONArray("items")
-            GovernmentDataProvider.UK -> root.optJSONObject("result")?.optJSONArray("results")
         } ?: throw IOException(provider.sourceName + "响应缺少数据集列表")
 
         val ranked = mutableListOf<Pair<UnifiedSearchResult, Int>>()
@@ -226,7 +215,6 @@ class GovernmentDataSearchClient(
         val segmentValue = when (provider) {
             GovernmentDataProvider.US -> firstNonBlank(readText(record, "slug"), readText(record, "name"), identifier)
             GovernmentDataProvider.EU -> firstNonBlank(readText(record, "id"), identifier)
-            GovernmentDataProvider.UK -> firstNonBlank(readText(record, "name"), readText(record, "slug"), identifier)
         }
         val segment = URLEncoder.encode(segmentValue, StandardCharsets.UTF_8.name()).replace("+", "%20")
         return when (provider) {
@@ -236,7 +224,6 @@ class GovernmentDataSearchClient(
                     segmentValue.takeIf { isOfficialDatasetUrl(provider, it) }
                 } else "https://data.europa.eu/data/datasets/" + segment
             }
-            GovernmentDataProvider.UK -> "https://www.data.gov.uk/dataset/" + segment
         }
     }
 
@@ -245,7 +232,6 @@ class GovernmentDataSearchClient(
         val expectedHost = when (provider) {
             GovernmentDataProvider.US -> "catalog.data.gov"
             GovernmentDataProvider.EU -> "data.europa.eu"
-            GovernmentDataProvider.UK -> "data.gov.uk"
         }
         uri.scheme?.lowercase(Locale.ROOT) == "https" && uri.host?.lowercase(Locale.ROOT) in setOf(expectedHost, "www.$expectedHost") &&
             uri.rawUserInfo == null && value.length <= 2048 && !value.any(Char::isWhitespace)
