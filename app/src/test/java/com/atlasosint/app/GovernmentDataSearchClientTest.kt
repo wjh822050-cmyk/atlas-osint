@@ -50,8 +50,6 @@ class GovernmentDataSearchClientTest {
     }
 
     @Test
-
-    @Test
     fun excludesDatasetsWithExplicitlyRestrictedAccess() {
         val fixture = """{"results":[{"title":"Climate ocean restricted dataset","description":"Climate ocean records","identifier":"restricted-1","slug":"restricted","dcat":{"accessLevel":"restricted public"}}]}"""
         assertTrue(
@@ -87,7 +85,7 @@ class GovernmentDataSearchClientTest {
         assertTrue(requests[0].endsWith("|DEMO_KEY"))
         assertTrue(requests[1].startsWith("data.europa.eu|POST|"))
         assertTrue(requests[1].contains("\"filters\":[\"dataset\"]"))
-        assertTrue(requests[2].contains("\"rows\":30"))
+        assertTrue(requests[1].contains("\"limit\":30"))
 
         val unavailable = GovernmentDataSearchClient(
             transport = GovernmentDataHttpTransport { _, _, _, _, _, _ ->
