@@ -41,6 +41,9 @@ class MainActivity : Activity() {
     private var selectedTaskId: String? = null
     private var editingTask: ResearchTask? = null
     private var originalQuestion = ""
+    private var saveButton: Button? = null
+    private var saveInProgress = false
+    private var draftGeneration = 0
 
     private lateinit var questionInput: EditText
     private lateinit var titleInput: EditText
@@ -118,13 +121,14 @@ class MainActivity : Activity() {
         screen = Screen.HOME
         editingTask = null
         selectedTaskId = null
-        beginPage("从研究问题开始", "先提出问题，系统联网检索并自动填好研究框架；你审核后再保存。", false)
+        saveButton = null
+        beginPage("从研究问题开始", "提出问题，生成可编辑的研究框架；资料核实后再继续。", false)
 
         val intro = card()
         addText(intro, "情报需求与任务管理", 17f, ink(), true)
         addText(
             intro,
-            "用自然语言描述你想研究的国家、组织、政策或事件。系统会先查找公开资料，再自动填好研究对象、主题、时间、地区、背景、参与者和核心问题。",
+            "用自然语言描述你想弄清楚的事情。系统先根据问题整理研究对象、主题、时间范围、地理范围和核心问题；需要来源支持的事实会留待核实。",
             14f, muted(), false, top = 8
         )
         content.addView(intro, matchWrap())
@@ -163,7 +167,9 @@ class MainActivity : Activity() {
     private fun renderQuestionInput() {
         screen = Screen.QUESTION
         editingTask = null
-        beginPage("提出研究问题", "只需输入你真正想弄清楚的事情，不必先拆分关键词。")
+        saveButton = null
+        saveInProgress = false
+        beginPage("提出研究问题", "先把问题整理成可编辑研究框架，再补充和核实公开资料。")
         addText(content, "研究问题", 15f, ink(), true)
         questionInput = editField(
             "例如：俄罗斯近期发生了什么重大变化？涉及哪些参与者？对周边国家有什么影响？",
@@ -172,35 +178,51 @@ class MainActivity : Activity() {
         content.addView(questionInput, matchWrap(8))
         addText(
             content,
-            "原 Firebase AI Logic 联网实现及其专属配置已清理。当前版本暂不执行联网自动填充；待确认真正无需付费的公开网页搜索和识别方案后再接入。不会要求你配置 Firebase，也不会擅自启用收费服务。",
+            "当前先根据问题文本生成本机基础框架，明确列出待确认事项。此步骤不会伪装成联网检索，也不会编造背景事实或来源。",
             12f, muted(), false, top = 8
         )
-        val unavailable = actionButton("联网自动填充（免费替代方案待接入）", true) { }
-        unavailable.isEnabled = false
-        content.addView(unavailable, matchWrap(18))
+        content.addView(actionButton("生成基础研究框架", true) {
+            val question = questionInput.text?.toString()?.trim().orEmpty()
+            if (question.isBlank()) {
+                questionInput.error = "请先输入研究问题"
+            } else {
+                val result = runCatching { ResearchTaskParser.parse(question) }
+                result.onSuccess { draft -> renderDraft(draft, null) }
+                    .onFailure { error ->
+                        Toast.makeText(
+                            this,
+                            "框架生成失败：" + (error.message ?: "未知错误"),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+            }
+        }, matchWrap(18))
     }
 
     private fun renderDraft(draft: ResearchTaskDraft, existing: ResearchTask?) {
         screen = Screen.DRAFT
         editingTask = existing
         originalQuestion = existing?.originalQuestion ?: draft.originalQuestion
+        draftGeneration += 1
+        saveInProgress = false
+        saveButton = null
         draftSources = draft.sources
         draftCitations = draft.citations
 
         beginPage(
             if (existing == null) "审核研究框架" else "编辑研究任务",
-            "系统已整理出研究初稿。你可以修改各项内容，确认后再保存。"
+            "框架可逐项修改后保存；没有公开来源支持的内容会明确标记为待核实。"
         )
 
         val notice = card()
         addText(
             notice,
-            if (draft.sources.isNotEmpty()) "联网检索完成 · 请核对资料" else "尚无联网来源 · 请人工补充",
+            if (draft.sources.isNotEmpty()) "已附来源资料 · 请核对原文" else "本地基础框架 · 尚未联网核实",
             14f, accent(), true
         )
         addText(
             notice,
-            "这里是研究准备框架，不是最终情报结论。请核对重要事实、日期和参与者；证据不足的内容应保留为待核实。",
+            "本地框架只依据输入问题进行初步识别，不代表已核实事实。请逐项补充资料；没有来源支持的背景、参与者和判断必须保持待确认。",
             12f, muted(), false, top = 6
         )
         content.addView(notice, matchWrap())
@@ -222,9 +244,11 @@ class MainActivity : Activity() {
         addText(source, originalQuestion, 14f, ink(), false, top = 7)
         content.addView(source, matchWrap(12))
 
-        content.addView(actionButton(if (existing == null) "确认并保存研究任务" else "保存修改", true) {
+        val save = actionButton(if (existing == null) "确认并保存研究任务" else "保存修改", true) {
             saveTask()
-        }, matchWrap(18))
+        }
+        saveButton = save
+        content.addView(save, matchWrap(18))
     }
 
     private enum class Field { TITLE, OBJECT, TOPICS, TIME, GEOGRAPHY, OVERVIEW, ACTORS, QUESTIONS, FOCUS }
@@ -277,10 +301,10 @@ class MainActivity : Activity() {
             }
         }
 
-        addSectionTitle("本次联网检索来源", "点击来源可打开原始网页核对。")
+        addSectionTitle("公开资料来源", "联网来源接入后会在这里列出可打开核对的原始网页。")
         if (sources.isEmpty()) {
             val empty = card()
-            addText(empty, "本次草案没有保存可用的联网来源。", 13f, muted(), false)
+            addText(empty, "当前基础框架没有联网来源；请勿把本地识别结果当作已核实证据。", 13f, muted(), false)
             content.addView(empty, matchWrap(6))
         } else {
             sources.forEachIndexed { index, source ->
@@ -302,6 +326,9 @@ class MainActivity : Activity() {
     }
 
     private fun saveTask() {
+        if (saveInProgress) return
+        val buttonForThisSave = saveButton
+        val generation = draftGeneration
         val title = titleInput.text?.toString()?.trim().orEmpty()
         if (title.isBlank()) {
             titleInput.error = "请填写任务名称"
@@ -337,15 +364,27 @@ class MainActivity : Activity() {
             updatedAt = now
         )
 
+        saveInProgress = true
+        buttonForThisSave?.isEnabled = false
         io.execute {
             val result = runCatching {
                 if (old == null) repository.insert(task) else repository.update(task)
+                val saved = repository.getById(id)
+                    ?: error("保存后未能从本地数据库读取该研究任务")
+                check(saved == task) { "保存结果与编辑内容不一致，请重试" }
+                saved
             }
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
+                if (generation == draftGeneration) {
+                    saveInProgress = false
+                    if (saveButton === buttonForThisSave) saveButton?.isEnabled = true
+                }
                 if (result.isSuccess) {
-                    Toast.makeText(this, if (old == null) "研究任务已保存到本机" else "研究任务已更新", Toast.LENGTH_SHORT).show()
-                    renderHome()
+                    Toast.makeText(this, if (old == null) "研究任务已保存并核对" else "修改已保存并核对", Toast.LENGTH_SHORT).show()
+                    if (screen == Screen.DRAFT && generation == draftGeneration) {
+                        if (old == null) renderHome() else showTaskDetail(id)
+                    }
                 } else {
                     Toast.makeText(this, "保存失败：" + (result.exceptionOrNull()?.message ?: "未知错误"), Toast.LENGTH_LONG).show()
                 }

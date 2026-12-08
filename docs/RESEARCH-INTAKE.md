@@ -33,10 +33,10 @@
 
 - 已从 Android 分支移除 Firebase AI Logic SDK、Google Search grounding 调用、Firebase 初始化、App Check、Google Services Gradle 插件及相关调试/发布配置。
 - 已删除只服务于 Firebase AI Logic 的联网实现文件。
-- 当前版本暂不执行联网自动填充；界面会明确显示免费替代方案尚未接入，不会提示用户创建 Firebase 项目或登记 App Check token。
-- 研究任务输入界面、本地 SQLite 存储、任务编辑、来源快照和内容—来源对应数据结构继续保留。
+- 研究问题按钮已接通本地解析器：输入问题后可生成可编辑的基础框架，包括对象、主题、时间、地区、背景说明、参与者核查提示、核心问题和研究重点。
+- 当前基础框架由输入文本和本地规则生成，明确标注尚未联网核查；联网自动检索仍未接入，不会把本地识别冒充为公开来源支持的事实。
 - 已有 SQLite 数据通过 schema v4 的非破坏性迁移保留；迁移只清空旧 Firebase Google Search 建议 HTML，不删除研究任务、来源或内容—来源关联。
-- 旧 `search_suggestions_html` 数据库列暂时保留为空，避免在较旧 Android SQLite 版本上执行不兼容的列删除操作。
+- 已停止向旧 `search_suggestions_html` 列写入数据；数据库迁移仍保留该兼容列，避免为删除单列而重建用户数据表。
 
 ## 下一套联网实现的硬性条件
 

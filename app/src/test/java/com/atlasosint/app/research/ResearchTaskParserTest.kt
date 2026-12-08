@@ -48,4 +48,24 @@ class ResearchTaskParserTest {
         assertTrue(draft.geographicScope.contains("欧洲"))
         assertTrue(draft.topics.contains("军事"))
     }
+    @Test
+    fun detectsCountryAndOrganizationTogetherAndBuildsAnUnverifiedFramework() {
+        val draft = ResearchTaskParser.parse("俄罗斯和北约近期军事活动有哪些变化？", today)
+
+        assertTrue(draft.researchObject.contains("俄罗斯"))
+        assertTrue(draft.researchObject.contains("北大西洋公约组织"))
+        assertTrue(draft.researchOverview.contains("没有联网检索"))
+        assertTrue(draft.potentialActors.contains("不代表已确认"))
+        assertTrue(draft.researchFocus.contains("多来源交叉核对"))
+        assertTrue(draft.coreQuestions.isNotEmpty())
+    }
+
+    @Test
+    fun providesReviewGuidanceEvenWhenTheSubjectIsUnclear() {
+        val draft = ResearchTaskParser.parse("某个组织正在进行什么活动？", today)
+
+        assertTrue(draft.researchOverview.isNotBlank())
+        assertTrue(draft.potentialActors.contains("没有从问题中识别出明确实体"))
+        assertTrue(draft.researchFocus.contains("待确认项"))
+    }
 }

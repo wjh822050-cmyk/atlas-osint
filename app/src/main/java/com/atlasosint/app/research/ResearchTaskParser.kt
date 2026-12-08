@@ -93,9 +93,9 @@ object ResearchTaskParser {
             alias.values.any { matchesAlias(question, it) }
         }.map { it.canonical }.distinct()
 
+        val detectedEntities = (foundCountries + foundOrganizations).distinct()
         val researchObject = when {
-            foundCountries.isNotEmpty() -> foundCountries.joinToString("、")
-            foundOrganizations.isNotEmpty() -> foundOrganizations.joinToString("、")
+            detectedEntities.isNotEmpty() -> detectedEntities.joinToString("、")
             question.contains("某个国家") || question.contains("哪个国家") -> "某个国家（待明确）"
             question.contains("某个组织") || question.contains("哪个组织") -> "某个组织（待明确）"
             question.contains("某项政策") || question.contains("国际政策") -> "某项政策（待明确）"
@@ -129,14 +129,40 @@ object ResearchTaskParser {
             }
         }
 
+        val timeRange = detectTimeRange(question, today)
+        val researchOverview = buildString {
+            append("研究目标：回答“").append(question).append("”。\n")
+            append("初步研究对象：").append(researchObject).append("。\n")
+            append("初步研究主题：").append(topics).append("。\n")
+            append("时间范围：").append(timeRange).append("。\n")
+            append("地理范围：").append(geography).append("。\n\n")
+            append("生成方式：根据输入文本执行本地规则识别。当前没有联网检索，因此背景事实、事件进展、时间线和参与者尚未核实。")
+        }
+        val potentialActors = if (detectedEntities.isEmpty()) {
+            "目前没有从问题中识别出明确实体。后续只将有公开来源支持的国家、组织、机构或人物列为参与方，并注明其公开角色。"
+        } else {
+            "问题中识别到的实体：${detectedEntities.joinToString("、")}。\n这些是待检索的研究对象或关联实体候选，不代表已确认的事件参与者。实际参与者及其角色必须由公开来源核实。"
+        }
+        val researchFocus = listOf(
+            "确认研究对象的准确名称、定义及研究边界。",
+            "建立时间线，区分事件发生日期、信息发布日期和后续更新日期。",
+            "识别相关国家、组织、机构和人物，并记录有来源支持的公开角色。",
+            "对重要事实进行多来源交叉核对，标记矛盾、证据缺口和待确认信息。",
+            "区分来源直接陈述、来源观点与研究分析推断。",
+            "本框架由本机规则生成，尚未联网检索；不得把待确认项当作已核实结论。"
+        ).joinToString("\n")
+
         return ResearchTaskDraft(
             title = title.ifBlank { "新研究任务" },
             originalQuestion = question,
             researchObject = researchObject,
             topics = topics,
-            timeRange = detectTimeRange(question, today),
+            timeRange = timeRange,
             geographicScope = geography,
-            coreQuestions = buildCoreQuestions(question)
+            coreQuestions = buildCoreQuestions(question),
+            researchFocus = researchFocus,
+            researchOverview = researchOverview,
+            potentialActors = potentialActors
         )
     }
 

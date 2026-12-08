@@ -62,8 +62,6 @@ class ResearchTaskRepository(context: Context) {
             sourceArray.put(JSONObject().put("title", source.title).put("uri", source.uri))
         }
         put("sources", sourceArray.toString())
-        // Legacy v3 column retained for compatibility; Firebase Search HTML is no longer stored.
-        put("search_suggestions_html", "")
         val citationArray = JSONArray()
         citations.forEach { citation ->
             val citationSources = JSONArray()
