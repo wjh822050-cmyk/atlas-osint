@@ -141,11 +141,7 @@ class RssNewsClient(
         require(maxRecords in 1..50) { "单次最多检索 50 条新闻" }
 
         return withContext(Dispatchers.IO) {
-            val matchingTerms = normalizeForSearch(normalizedQuery)
-                .split(Regex("\\s+"))
-                .filter(String::isNotBlank)
-                .distinct()
-            require(matchingTerms.isNotEmpty()) { "请输入有效关键词" }
+            require(normalizeForSearch(normalizedQuery).isNotBlank()) { "请输入有效关键词" }
 
             val feedResults = coroutineScope {
                 provider.feedUrls.map { feedUrl ->
@@ -173,14 +169,13 @@ class RssNewsClient(
             }
 
             collected.distinctBy { it.url }
-                .filter { article ->
-                    val searchableText = normalizeForSearch("${article.title} ${article.excerpt}")
-                    // RSS feeds are broad current-article feeds, not query endpoints.
-                    // OR matching avoids dropping an otherwise relevant article just because
-                    // the publisher omitted one of several words from its short summary.
-                    matchingTerms.any { term -> searchableText.contains(term) }
+                .mapNotNull { article ->
+                    searchRelevanceScore(normalizedQuery, article.title, article.excerpt)
+                        ?.let { score -> article to score }
                 }
+                .sortedByDescending { it.second }
                 .take(maxRecords)
+                .map { it.first }
         }
     }
 
