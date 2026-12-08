@@ -62,7 +62,8 @@ class ResearchTaskRepository(context: Context) {
             sourceArray.put(JSONObject().put("title", source.title).put("uri", source.uri))
         }
         put("sources", sourceArray.toString())
-        put("search_suggestions_html", searchSuggestionsHtml)
+        // Legacy v3 column retained for compatibility; Firebase Search HTML is no longer stored.
+        put("search_suggestions_html", "")
         val citationArray = JSONArray()
         citations.forEach { citation ->
             val citationSources = JSONArray()
@@ -142,7 +143,7 @@ class ResearchTaskRepository(context: Context) {
 }
 
 private class ResearchTaskDbHelper(context: Context) :
-    SQLiteOpenHelper(context, "atlas_osint_research.db", null, 3) {
+    SQLiteOpenHelper(context, "atlas_osint_research.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -182,6 +183,10 @@ private class ResearchTaskDbHelper(context: Context) :
         }
         if (oldVersion < 3) {
             db.execSQL("ALTER TABLE research_tasks ADD COLUMN citations TEXT NOT NULL DEFAULT '[]'")
+        }
+        if (oldVersion < 4) {
+            // Remove Firebase Google Search entry-point HTML without rebuilding or dropping user task records.
+            db.execSQL("UPDATE research_tasks SET search_suggestions_html = ''")
         }
     }
 }

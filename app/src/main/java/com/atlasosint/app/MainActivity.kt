@@ -17,18 +17,13 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Toast
 import com.atlasosint.app.research.ResearchTask
 import com.atlasosint.app.research.ResearchTaskDraft
-import com.atlasosint.app.research.ResearchTaskParser
 import com.atlasosint.app.research.ResearchTaskRepository
 import com.atlasosint.app.research.ResearchTaskStatus
-import com.atlasosint.app.research.ResearchFrameworkService
 import com.atlasosint.app.research.ResearchSource
 import com.atlasosint.app.research.ResearchCitation
-import com.google.firebase.FirebaseApp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -39,7 +34,6 @@ class MainActivity : Activity() {
     private enum class Screen { HOME, QUESTION, DRAFT, DETAIL }
 
     private val io = Executors.newSingleThreadExecutor()
-    private val researchExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var repository: ResearchTaskRepository
     private lateinit var content: LinearLayout
@@ -58,10 +52,7 @@ class MainActivity : Activity() {
     private lateinit var focusInput: EditText
     private lateinit var overviewInput: EditText
     private lateinit var actorsInput: EditText
-    private var onlineResearchButton: Button? = null
-    private var researchInProgress = false
     private var draftSources: List<ResearchSource> = emptyList()
-    private var draftSearchSuggestionsHtml = ""
     private var draftCitations: List<ResearchCitation> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,7 +62,6 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        researchExecutor.shutdownNow()
         // Close the database on the same serial executor after any queued operation.
         io.execute { repository.close() }
         io.shutdown()
@@ -182,74 +172,12 @@ class MainActivity : Activity() {
         content.addView(questionInput, matchWrap(8))
         addText(
             content,
-            "点击后系统会联网查资料，并自动填写研究对象、主题、时间范围、地理范围、背景、参与者和核心问题。生成后你可以逐项修改，再点击保存。",
+            "原 Firebase AI Logic 联网实现及其专属配置已清理。当前版本暂不执行联网自动填充；待确认真正无需付费的公开网页搜索和识别方案后再接入。不会要求你配置 Firebase，也不会擅自启用收费服务。",
             12f, muted(), false, top = 8
         )
-        addText(
-            content,
-            "联网研究使用 Google Search grounding；该功能不包含在 Gemini Developer API 免费层。请先确认 Firebase 项目的服务和计费设置。",
-            11f, muted(), false, top = 8
-        )
-        val button = actionButton("联网自动填充研究框架", true) {
-            val question = questionInput.text?.toString()?.trim().orEmpty()
-            if (question.isBlank()) {
-                questionInput.error = "请先输入一个研究问题"
-                return@actionButton
-            }
-            startOnlineResearch(question)
-        }
-        onlineResearchButton = button
-        content.addView(button, matchWrap(18))
-    }
-
-    private fun startOnlineResearch(question: String) {
-        if (researchInProgress) return
-        if (FirebaseApp.getApps(this).isEmpty()) {
-            AlertDialog.Builder(this)
-                .setTitle("联网研究尚未配置")
-                .setMessage(
-                    "应用还没有连接 Firebase AI Logic。请先在 Firebase 项目中注册 Android 应用包名 com.atlasosint.app，" +
-                        "启用 Gemini Developer API 和 AI Logic，下载 google-services.json 并放入 app 文件夹。" +
-                        "\n\n首次运行调试版后，还需要把 App Check 调试令牌登记到 Firebase Console。"
-                )
-                .setPositiveButton("知道了", null)
-                .show()
-            return
-        }
-
-        researchInProgress = true
-        onlineResearchButton?.apply {
-            isEnabled = false
-            text = "正在联网检索并生成框架…"
-        }
-
-        researchExecutor.execute {
-            val result = runCatching { ResearchFrameworkService.generate(question) }
-            mainHandler.post {
-                researchInProgress = false
-                if (isFinishing || isDestroyed) return@post
-                onlineResearchButton?.apply {
-                    isEnabled = true
-                    text = "联网自动填充研究框架"
-                }
-                if (screen != Screen.QUESTION) return@post
-
-                result.onSuccess { draft ->
-                    originalQuestion = question
-                    renderDraft(draft, null)
-                }.onFailure { error ->
-                    val detail = error.message?.takeIf { it.isNotBlank() } ?: "未知错误"
-                    AlertDialog.Builder(this)
-                        .setTitle("联网研究没有完成")
-                        .setMessage(
-                            "没有获得可核对的联网资料，因此没有生成或保存研究草案。\n\n" +
-                                detail + "\n\n请检查网络、Firebase AI Logic、App Check 和项目可用额度后重试。"
-                        )
-                        .setPositiveButton("知道了", null)
-                        .show()
-                }
-            }
-        }
+        val unavailable = actionButton("联网自动填充（免费替代方案待接入）", true) { }
+        unavailable.isEnabled = false
+        content.addView(unavailable, matchWrap(18))
     }
 
     private fun renderDraft(draft: ResearchTaskDraft, existing: ResearchTask?) {
@@ -257,7 +185,6 @@ class MainActivity : Activity() {
         editingTask = existing
         originalQuestion = existing?.originalQuestion ?: draft.originalQuestion
         draftSources = draft.sources
-        draftSearchSuggestionsHtml = draft.searchSuggestionsHtml
         draftCitations = draft.citations
 
         beginPage(
@@ -288,7 +215,7 @@ class MainActivity : Activity() {
         addField("需要回答的核心问题", "系统根据研究问题和资料生成；每行一个，可修改", draft.coreQuestions.joinToString("\n"), Field.QUESTIONS, 6)
         addField("研究重点与待核实事项", "记录证据缺口、来源分歧和需要进一步确认的内容", draft.researchFocus, Field.FOCUS, 4)
 
-        addResearchSources(draft.sources, draft.citations, draft.searchSuggestionsHtml)
+        addResearchSources(draft.sources, draft.citations)
 
         val source = card()
         addText(source, "原始研究问题（保留记录）", 13f, muted(), true)
@@ -333,8 +260,7 @@ class MainActivity : Activity() {
 
     private fun addResearchSources(
         sources: List<ResearchSource>,
-        citations: List<ResearchCitation>,
-        suggestionsHtml: String
+        citations: List<ResearchCitation>
     ) {
         if (citations.isNotEmpty()) {
             addSectionTitle("内容与来源对应", "每段联网检索内容都关联了支持它的网页来源。")
@@ -373,26 +299,6 @@ class MainActivity : Activity() {
             }
         }
 
-        if (suggestionsHtml.isNotBlank()) {
-            addText(content, "Google Search 建议", 13f, muted(), true, top = 12)
-            val webView = WebView(this).apply {
-                setBackgroundColor(Color.TRANSPARENT)
-                settings.javaScriptEnabled = false
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
-                settings.domStorageEnabled = false
-                isVerticalScrollBarEnabled = false
-                webViewClient = WebViewClient()
-                loadDataWithBaseURL(
-                    "https://www.google.com/",
-                    suggestionsHtml,
-                    "text/html",
-                    "UTF-8",
-                    null
-                )
-            }
-            content.addView(webView, LinearLayout.LayoutParams(-1, dp(135)))
-        }
     }
 
     private fun saveTask() {
@@ -426,7 +332,6 @@ class MainActivity : Activity() {
             researchOverview = overviewInput.text?.toString()?.trim().orEmpty(),
             potentialActors = actorsInput.text?.toString()?.trim().orEmpty(),
             sources = draftSources,
-            searchSuggestionsHtml = draftSearchSuggestionsHtml,
             citations = draftCitations,
             createdAt = old?.createdAt ?: now,
             updatedAt = now
@@ -480,7 +385,7 @@ class MainActivity : Activity() {
         addDetailCard("可能涉及的参与者", task.potentialActors.ifBlank { "待确认" })
         addDetailCard("需要回答的问题", task.coreQuestions.joinToString("\n").ifBlank { "尚未填写" })
         addDetailCard("研究重点与待核实事项", task.researchFocus.ifBlank { "未填写" })
-        addResearchSources(task.sources, task.citations, task.searchSuggestionsHtml)
+        addResearchSources(task.sources, task.citations)
         addDetailCard("创建时间", formatTime(task.createdAt))
         addDetailCard("最后更新", formatTime(task.updatedAt))
 
@@ -497,7 +402,6 @@ class MainActivity : Activity() {
                 researchOverview = task.researchOverview,
                 potentialActors = task.potentialActors,
                 sources = task.sources,
-                searchSuggestionsHtml = task.searchSuggestionsHtml,
                 citations = task.citations
             )
             renderDraft(draft, task)
