@@ -17,7 +17,10 @@ data class ResearchTask(
     val researchOverview: String = "",
     val potentialActors: String = "",
     val sources: List<ResearchSource> = emptyList(),
-    val citations: List<ResearchCitation> = emptyList()
+    val citations: List<ResearchCitation> = emptyList(),
+    val investigationQuestions: List<String> = emptyList(),
+    val informationNeeds: List<String> = emptyList(),
+    val unresolvedQuestions: List<String> = emptyList()
 )
 
 data class ResearchTaskDraft(
