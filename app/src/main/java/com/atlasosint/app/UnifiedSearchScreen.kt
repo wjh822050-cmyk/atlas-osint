@@ -159,17 +159,19 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
     suspend fun refreshSources(requestedQuery: String, automatic: Boolean) {
         if (isSearching) return
         isSearching = true
-        results.clear()
-        savedUrls.clear()
+        if (!automatic) {
+            results.clear()
+            savedUrls.clear()
+            lastUpdatedAt = null
+            selectedSource = "全部来源"
+            selectedRegion = "全部地区"
+            selectedCategory = "全部类别"
+            selectedTimeRange = UnifiedSearchTimeRange.ALL
+        }
         sourceReports.clear()
         listOf("BBC", "Deutsche Welle", "Al Jazeera", "Euronews", "Crossref 学术资料",
             GovernmentDataProvider.US.sourceName, GovernmentDataProvider.EU.sourceName)
             .forEach { sourceReports.add("$it：请求中") }
-        lastUpdatedAt = null
-        selectedSource = "全部来源"
-        selectedRegion = "全部地区"
-        selectedCategory = "全部类别"
-        selectedTimeRange = UnifiedSearchTimeRange.ALL
         message = if (automatic) {
             "开始定时自动更新：正在重新请求全部来源，结果会逐个到达。"
         } else {
@@ -192,7 +194,7 @@ internal fun UnifiedSearchScreen(store: LocalEvidenceStore) {
                 else sourceReports.add(report)
 
                 val merged = rankUnifiedSearchResults(
-                    mergeUnifiedSearchResults(results.toList() + outcome.results),
+                    mergeUnifiedSearchResults(outcome.results + results.toList()),
                     requestedQuery
                 )
                 results.clear()
