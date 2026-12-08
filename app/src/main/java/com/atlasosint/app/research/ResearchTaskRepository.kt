@@ -134,7 +134,6 @@ class ResearchTaskRepository(context: Context) {
             researchOverview = getString(getColumnIndexOrThrow("research_overview")),
             potentialActors = getString(getColumnIndexOrThrow("potential_actors")),
             sources = sources,
-            searchSuggestionsHtml = getString(getColumnIndexOrThrow("search_suggestions_html")),
             citations = citations,
             createdAt = getLong(getColumnIndexOrThrow("created_at")),
             updatedAt = getLong(getColumnIndexOrThrow("updated_at"))
