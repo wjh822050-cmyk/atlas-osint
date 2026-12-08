@@ -120,4 +120,20 @@ class PublicInformationCollectorTest {
         assertTrue(unitedStates.contains("federal_register"))
         assertFalse(global.contains("federal_register"))
     }
+
+    @Test
+    fun chineseResearchTermsExpandToEnglishSearchTermsForInternationalProviders() {
+        val workstream = CollectionWorkstream(
+            "学术研究",
+            listOf("有哪些研究证据？"),
+            "优先渠道：学术论文和研究机构。"
+        )
+        val query = PublicInformationCollector.buildQueryForTesting(
+            task(workstreams = listOf(workstream))
+        )
+
+        assertTrue(query.contains("Ukraine"))
+        assertTrue(query.contains("foreign policy"))
+    }
+
 }

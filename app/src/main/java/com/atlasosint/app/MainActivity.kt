@@ -30,6 +30,9 @@ import com.atlasosint.app.research.ResearchTaskRepository
 import com.atlasosint.app.research.ResearchTaskStatus
 import com.atlasosint.app.research.ResearchSource
 import com.atlasosint.app.research.ResearchCitation
+import com.atlasosint.app.research.CollectedMaterial
+import com.atlasosint.app.research.CollectionSourceOutcome
+import com.atlasosint.app.research.PublicInformationCollector
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -37,7 +40,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
-    private enum class Screen { HOME, QUESTION, DRAFT, DETAIL, INVESTIGATION, COLLECTION_PLAN }
+    private enum class Screen { HOME, QUESTION, DRAFT, DETAIL, INVESTIGATION, COLLECTION_PLAN, COLLECTION, MATERIAL_DETAIL }
 
     private data class CollectionPlanEditor(
         val relatedQuestions: List<String>,
@@ -65,6 +68,12 @@ class MainActivity : Activity() {
     private lateinit var collectionPlanExcludedSourcesInput: EditText
     private var collectionPlanSaveInProgress = false
     private var collectionPlanSaveButton: Button? = null
+    private var collectionTask: ResearchTask? = null
+    private var collectionMaterials: List<CollectedMaterial> = emptyList()
+    private var collectionOutcomes: List<CollectionSourceOutcome> = emptyList()
+    private var collectionRunInProgress = false
+    private var collectionRunButton: Button? = null
+    private var selectedMaterial: CollectedMaterial? = null
 
     private lateinit var investigationQuestionsInput: EditText
     private lateinit var informationNeedsInput: EditText
@@ -104,6 +113,10 @@ class MainActivity : Activity() {
             Screen.DETAIL -> renderHome()
             Screen.INVESTIGATION -> investigationTask?.let { showTaskDetail(it.id) } ?: renderHome()
             Screen.COLLECTION_PLAN -> collectionPlanTask?.let { showTaskDetail(it.id) } ?: renderHome()
+            Screen.COLLECTION -> collectionTask?.let { showTaskDetail(it.id) } ?: renderHome()
+            Screen.MATERIAL_DETAIL -> collectionTask?.let {
+                renderCollectionScreen(it, collectionMaterials, collectionOutcomes)
+            } ?: renderHome()
         }
     }
 
@@ -509,6 +522,20 @@ class MainActivity : Activity() {
             }, matchWrap(8))
         }
 
+        if (task.informationCollectionPlan != null) {
+            content.addView(actionButton(
+                "开始／查看第四步：实际信息采集与原始资料库",
+                true
+            ) {
+                openCollection(task)
+            }, matchWrap(8))
+        } else {
+            content.addView(actionButton("先完成第三步，再开始实际信息采集", false) {
+                Toast.makeText(this, "请先完成并保存第三步的信息搜集计划", Toast.LENGTH_SHORT).show()
+                openCollectionPlan(task)
+            }, matchWrap(8))
+        }
+
         if (task.status != ResearchTaskStatus.IN_PROGRESS) {
             content.addView(actionButton("标记为进行中", false) {
                 updateStatus(task, ResearchTaskStatus.IN_PROGRESS)
@@ -819,6 +846,210 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+
+    private fun openCollection(task: ResearchTask) {
+        if (task.informationCollectionPlan == null || task.informationCollectionPlan.workstreams.isEmpty()) {
+            Toast.makeText(this, "请先完成并保存第三步的信息搜集计划", Toast.LENGTH_SHORT).show()
+            openCollectionPlan(task)
+            return
+        }
+        collectionTask = task
+        selectedTaskId = task.id
+        collectionRunButton = null
+        io.execute {
+            val materials = runCatching { repository.getCollectedMaterials(task.id) }.getOrDefault(emptyList())
+            mainHandler.post {
+                if (isFinishing || isDestroyed || collectionTask?.id != task.id) return@post
+                renderCollectionScreen(task, materials, collectionOutcomes)
+            }
+        }
+    }
+
+    private fun renderCollectionScreen(
+        task: ResearchTask,
+        materials: List<CollectedMaterial>,
+        outcomes: List<CollectionSourceOutcome>
+    ) {
+        screen = Screen.COLLECTION
+        collectionTask = task
+        collectionMaterials = materials
+        collectionOutcomes = outcomes
+        collectionRunButton = null
+        beginPage(
+            "第四步：实际信息采集",
+            "按照已保存的第三步计划，分别访问公开 RSS 和免密 API，并把原始记录保存在本机。"
+        )
+
+        val context = card()
+        addText(context, "当前研究任务", 13f, accent(), true)
+        addText(context, task.title, 16f, ink(), true, top = 6)
+        addText(context, "研究对象：" + task.researchObject, 12f, muted(), false, top = 5)
+        addText(context, "研究主题：" + task.topics + "；范围：" + task.timeRange + "；" + task.geographicScope, 12f, muted(), false, top = 4)
+        content.addView(context, matchWrap())
+
+        val notice = card()
+        addText(notice, "采集规则", 14f, accent(), true)
+        addText(
+            notice,
+            "各来源独立执行，最多 4 个来源并行；单个渠道失败不会终止其他渠道。系统保留原始链接、发布机构、发布时间、可获得的作者、原始 RSS 条目或 API JSON、采集时间及内容哈希。只有来源明确提供事件时间时才填写；没有提供就标记为未提供，不用发布时间替代。RSS 保存的是 feed 返回的原始条目/摘要，不代表已取得网页全文。",
+            12f, muted(), false, top = 6
+        )
+        content.addView(notice, matchWrap(8))
+
+        val plan = task.informationCollectionPlan
+        if (plan != null) {
+            addSectionTitle("本次启用的搜集方向", "来源按每个方向的第三步计划自动选择。")
+            plan.workstreams.forEachIndexed { index, stream ->
+                val item = card()
+                addText(item, (index + 1).toString() + ". " + stream.title, 14f, ink(), true)
+                addText(item, "关联问题：" + stream.relatedQuestions.joinToString("；"), 12f, muted(), false, top = 5)
+                addText(item, stream.instructions, 12f, muted(), false, top = 6)
+                content.addView(item, matchWrap(6))
+            }
+        }
+
+        addSectionTitle("渠道执行情况", "这里分别显示每个来源的成功、无匹配结果、未接入或失败状态。")
+        if (outcomes.isEmpty()) {
+            val waiting = card()
+            addText(waiting, "尚未运行采集", 13f, muted(), false)
+            content.addView(waiting, matchWrap(6))
+        } else {
+            outcomes.forEach { outcome ->
+                val item = card()
+                addText(item, outcome.sourceName, 14f, ink(), true)
+                addText(item, outcome.channel, 11f, accent(), true, top = 4)
+                if (outcome.endpoint.isNotBlank()) {
+                    addText(item, outcome.endpoint, 11f, muted(), false, top = 4)
+                }
+                addText(item, "关联方向：" + outcome.relatedWorkstreams.joinToString("、").ifBlank { "本地执行" }, 11f, muted(), false, top = 4)
+                addText(item, "取得记录：" + outcome.itemCount + " 条", 12f, ink(), true, top = 5)
+                addText(item, outcome.message, 12f, muted(), false, top = 4)
+                content.addView(item, matchWrap(6))
+            }
+        }
+
+        val collectButton = actionButton(
+            if (collectionRunInProgress) "正在并行采集…" else "开始／再次执行第四步采集",
+            true
+        ) {
+            runCollection(task)
+        }
+        collectButton.isEnabled = !collectionRunInProgress
+        collectionRunButton = collectButton
+        content.addView(collectButton, matchWrap(16))
+
+        addSectionTitle("本机原始资料库", "已保存 " + materials.size + " 条资料；数据保存在此研究任务对应的本地 SQLite 数据库中。")
+        if (materials.isEmpty()) {
+            val empty = card()
+            addText(empty, "暂时没有采集资料", 14f, ink(), true)
+            addText(empty, "运行上方采集后，成功取得的记录会显示在这里。", 12f, muted(), false, top = 5)
+            content.addView(empty, matchWrap(6))
+        } else {
+            materials.forEachIndexed { index, material ->
+                val item = card()
+                addText(item, (index + 1).toString() + ". " + material.title, 14f, ink(), true)
+                addText(item, material.sourceName + " · " + material.publisher, 11f, accent(), true, top = 5)
+                addText(item, "发布时间：" + material.publishedAt.orEmpty().ifBlank { "来源未提供" }, 11f, muted(), false, top = 4)
+                addText(item, "事件发生时间：" + material.eventTime.orEmpty().ifBlank { "来源未提供" }, 11f, muted(), false, top = 3)
+                addText(item, "采集时间：" + formatTime(material.collectedAt), 11f, muted(), false, top = 3)
+                val preview = material.rawContent.trim().take(220)
+                if (preview.isNotBlank()) addText(item, preview, 12f, ink(), false, top = 6)
+                item.isClickable = true
+                item.isFocusable = true
+                item.setOnClickListener { showCollectedMaterial(material) }
+                content.addView(item, matchWrap(7))
+            }
+        }
+
+        content.addView(actionButton("返回研究任务详情", false) {
+            showTaskDetail(task.id)
+        }, matchWrap(16))
+    }
+
+    private fun runCollection(task: ResearchTask) {
+        if (collectionRunInProgress) return
+        collectionRunInProgress = true
+        collectionRunButton?.isEnabled = false
+        collectionRunButton?.text = "正在并行采集…"
+
+        io.execute {
+            val result = runCatching {
+                val batch = PublicInformationCollector.collect(task)
+                repository.insertCollectedMaterials(batch.materials)
+                val savedMaterials = repository.getCollectedMaterials(task.id)
+                Triple(batch, savedMaterials, batch.materials.size)
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                collectionRunInProgress = false
+                if (result.isSuccess) {
+                    val (batch, savedMaterials, fetchedCount) = result.getOrThrow()
+                    val previousCount = collectionMaterials.size
+                    collectionMaterials = savedMaterials
+                    collectionOutcomes = batch.outcomes
+                    if (screen == Screen.COLLECTION && collectionTask?.id == task.id) {
+                        renderCollectionScreen(task, savedMaterials, batch.outcomes)
+                    }
+                    val newCount = (savedMaterials.size - previousCount).coerceAtLeast(0)
+                    Toast.makeText(
+                        this,
+                        "采集完成：本轮取得 $fetchedCount 条，资料库现有 ${savedMaterials.size} 条（新增约 $newCount 条）",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    val error = result.exceptionOrNull()?.message ?: "未知错误"
+                    val failure = CollectionSourceOutcome(
+                        "database_save", "本地资料库保存", "SQLite", "",
+                        emptyList(), 0, "采集结果保存失败：$error"
+                    )
+                    collectionOutcomes = listOf(failure)
+                    val saved = runCatching { repository.getCollectedMaterials(task.id) }.getOrDefault(collectionMaterials)
+                    collectionMaterials = saved
+                    if (screen == Screen.COLLECTION && collectionTask?.id == task.id) {
+                        renderCollectionScreen(task, saved, collectionOutcomes)
+                    }
+                    Toast.makeText(this, "第四步执行失败：$error", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun showCollectedMaterial(material: CollectedMaterial) {
+        selectedMaterial = material
+        screen = Screen.MATERIAL_DETAIL
+        beginPage("原始资料详情", "保留来源原始记录及其采集元数据；请通过原始链接核对。")
+        addDetailCard("资料标题", material.title)
+        addDetailCard("来源名称", material.sourceName)
+        addDetailCard("发布机构", material.publisher.ifBlank { "来源未提供" })
+        addDetailCard("来源渠道", material.channel)
+        addDetailCard("关联搜集方向", material.relatedWorkstreams.joinToString("、").ifBlank { "未关联" })
+        addDetailCard("关联调查问题", material.relatedQuestions.joinToString("\n").ifBlank { "未关联" })
+        addDetailCard("原始链接", material.originalUrl)
+        addDetailCard("来源接口／Feed", material.sourceEndpoint)
+        addDetailCard("发布时间", material.publishedAt ?: "来源未提供")
+        addDetailCard("事件发生时间", material.eventTime ?: "来源未提供；没有用发布时间替代")
+        addDetailCard("作者", material.author ?: "来源未提供")
+        addDetailCard("采集时间", formatTime(material.collectedAt))
+        addDetailCard("采集时的检索内容", material.queryUsed)
+        addDetailCard("原始内容／摘要", material.rawContent.ifBlank { "来源未提供正文或摘要；原始响应记录仍已保存。" })
+        addDetailCard("原始数据记录", material.rawPayload)
+        addDetailCard("SHA-256 内容标识", material.contentHash)
+
+        if (material.originalUrl.startsWith("https://") || material.originalUrl.startsWith("http://")) {
+            content.addView(actionButton("打开原始来源网页", true) {
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(material.originalUrl)))
+                }.onFailure {
+                    Toast.makeText(this, "无法打开原始来源链接", Toast.LENGTH_SHORT).show()
+                }
+            }, matchWrap(12))
+        }
+        content.addView(actionButton("返回第四步资料库", false) {
+            collectionTask?.let { renderCollectionScreen(it, collectionMaterials, collectionOutcomes) }
+                ?: renderHome()
+        }, matchWrap(8))
     }
 
     private fun updateStatus(task: ResearchTask, status: String) {
