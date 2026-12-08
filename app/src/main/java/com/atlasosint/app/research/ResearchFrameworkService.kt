@@ -45,7 +45,7 @@ object ResearchFrameworkService {
             if (uri.isBlank() || (!uri.startsWith("https://") && !uri.startsWith("http://"))) {
                 null
             } else {
-                val title = web.title?.takeIf { it.isNotBlank() }
+                val title = web?.title?.takeIf { it.isNotBlank() }
                     ?: Uri.parse(uri).host
                     ?: uri
                 ResearchSource(title = title, uri = uri)
