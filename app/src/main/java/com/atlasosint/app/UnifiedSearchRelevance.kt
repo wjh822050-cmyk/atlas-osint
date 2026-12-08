@@ -48,18 +48,21 @@ private fun normalizeSearchText(value: String): String =
 
 private fun containsSearchTerm(text: String, term: String): Boolean {
     if (text.isBlank()) return false
-    if (term.any { it in '\\u4E00'..'\\u9FFF' || it in '\\u3040'..'\\u30FF' || it in '\\uAC00'..'\\uD7AF' }) {
-        return text.contains(term)
-    }
+    if (containsCjkCharacters(term)) return text.contains(term)
     return Regex("(?<![\\p{L}\\p{N}])${Regex.escape(term)}(?![\\p{L}\\p{N}])")
         .containsMatchIn(text)
 }
 
 private fun containsSearchPhrase(text: String, phrase: String): Boolean {
     if (text.isBlank() || phrase.isBlank()) return false
-    if (phrase.any { it in '\\u4E00'..'\\u9FFF' || it in '\\u3040'..'\\u30FF' || it in '\\uAC00'..'\\uD7AF' }) {
-        return text.contains(phrase)
-    }
+    if (containsCjkCharacters(phrase)) return text.contains(phrase)
     return Regex("(?<![\\p{L}\\p{N}])${Regex.escape(phrase)}(?![\\p{L}\\p{N}])")
         .containsMatchIn(text)
+}
+
+private fun containsCjkCharacters(value: String): Boolean = value.any { character ->
+    val codePoint = character.code
+    codePoint in 0x4E00..0x9FFF ||
+        codePoint in 0x3040..0x30FF ||
+        codePoint in 0xAC00..0xD7AF
 }
