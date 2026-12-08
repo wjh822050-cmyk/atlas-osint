@@ -65,17 +65,39 @@ class RssNewsClientTest {
     }
 
     @Test
-    fun multiWordSearchKeepsArticlesMatchingAnyQueryTerm() = runBlocking {
+    fun multiWordSearchRequiresEveryTermAndRanksExactTitlePhraseFirst() = runBlocking {
+        val rankedFixture = """
+            <rss version="2.0"><channel>
+              <item>
+                <title>Policy debate continues after climate report</title>
+                <link>https://www.bbc.com/news/policy-climate-1</link>
+                <description>Officials discuss climate and policy developments.</description>
+              </item>
+              <item>
+                <title>Climate policy update</title>
+                <link>https://www.bbc.com/news/policy-climate-2</link>
+                <description>New measures announced.</description>
+              </item>
+              <item>
+                <title>Climate report released</title>
+                <link>https://www.bbc.com/news/policy-climate-3</link>
+                <description>New research on temperatures.</description>
+              </item>
+            </channel></rss>
+        """.trimIndent()
         val client = RssNewsClient(
             transport = RssHttpTransport { _, _, _ ->
-                RssHttpResponse(200, "application/rss+xml; charset=utf-8", fixture)
+                RssHttpResponse(200, "application/rss+xml; charset=utf-8", rankedFixture)
             }
         )
 
-        val results = client.search("technology climate")
+        val results = client.search("climate policy")
         assertEquals(2, results.size)
-        assertTrue(results.any { it.title.contains("Technology") })
-        assertTrue(results.any { it.title.contains("climate", ignoreCase = true) })
+        assertEquals("Climate policy update", results.first().title)
+        assertTrue(results.all { it.title.contains("climate", ignoreCase = true) ||
+            it.excerpt.contains("climate", ignoreCase = true) })
+        assertTrue(results.all { it.title.contains("policy", ignoreCase = true) ||
+            it.excerpt.contains("policy", ignoreCase = true) })
     }
 
     @Test
