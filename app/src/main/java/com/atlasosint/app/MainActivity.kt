@@ -401,7 +401,7 @@ class MainActivity : Activity() {
                 if (result.isSuccess) {
                     Toast.makeText(this, if (old == null) "研究任务已保存并核对" else "修改已保存并核对", Toast.LENGTH_SHORT).show()
                     if (screen == Screen.DRAFT && generation == draftGeneration) {
-                        if (old == null) renderHome() else showTaskDetail(id)
+                        showTaskDetail(id)
                     }
                 } else {
                     Toast.makeText(this, "保存失败：" + (result.exceptionOrNull()?.message ?: "未知错误"), Toast.LENGTH_LONG).show()
