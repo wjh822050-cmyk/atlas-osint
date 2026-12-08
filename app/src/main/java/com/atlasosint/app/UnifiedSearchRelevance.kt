@@ -51,7 +51,7 @@ private fun containsSearchTerm(text: String, term: String): Boolean {
     if (term.any { it in '\\u4E00'..'\\u9FFF' || it in '\\u3040'..'\\u30FF' || it in '\\uAC00'..'\\uD7AF' }) {
         return text.contains(term)
     }
-    return Regex("(?<![\\\\p{L}\\\\p{N}])${Regex.escape(term)}(?![\\\\p{L}\\\\p{N}])")
+    return Regex("(?<![\\p{L}\\p{N}])${Regex.escape(term)}(?![\\p{L}\\p{N}])")
         .containsMatchIn(text)
 }
 
@@ -60,6 +60,6 @@ private fun containsSearchPhrase(text: String, phrase: String): Boolean {
     if (phrase.any { it in '\\u4E00'..'\\u9FFF' || it in '\\u3040'..'\\u30FF' || it in '\\uAC00'..'\\uD7AF' }) {
         return text.contains(phrase)
     }
-    return Regex("(?<![\\\\p{L}\\\\p{N}])${Regex.escape(phrase)}(?![\\\\p{L}\\\\p{N}])")
+    return Regex("(?<![\\p{L}\\p{N}])${Regex.escape(phrase)}(?![\\p{L}\\p{N}])")
         .containsMatchIn(text)
 }
