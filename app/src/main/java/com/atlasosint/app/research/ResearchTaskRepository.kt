@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
+import org.json.JSONObject
 
 class ResearchTaskRepository(context: Context) {
     private val helper = ResearchTaskDbHelper(context.applicationContext)
@@ -54,6 +55,14 @@ class ResearchTaskRepository(context: Context) {
         put("geographic_scope", geographicScope)
         put("core_questions", JSONArray(coreQuestions).toString())
         put("research_focus", researchFocus)
+        put("research_overview", researchOverview)
+        put("potential_actors", potentialActors)
+        val sourceArray = JSONArray()
+        sources.forEach { source ->
+            sourceArray.put(JSONObject().put("title", source.title).put("uri", source.uri))
+        }
+        put("sources", sourceArray.toString())
+        put("search_suggestions_html", searchSuggestionsHtml)
         put("status", status)
         put("created_at", createdAt)
         put("updated_at", updatedAt)
@@ -63,6 +72,17 @@ class ResearchTaskRepository(context: Context) {
         val questions = runCatching {
             val json = JSONArray(getString(getColumnIndexOrThrow("core_questions")))
             (0 until json.length()).map { json.optString(it) }.filter { it.isNotBlank() }
+        }.getOrDefault(emptyList())
+
+        val sources = runCatching {
+            val sourceArray = JSONArray(getString(getColumnIndexOrThrow("sources")))
+            (0 until sourceArray.length()).mapNotNull { index ->
+                sourceArray.optJSONObject(index)?.let { source ->
+                    val title = source.optString("title").trim()
+                    val uri = source.optString("uri").trim()
+                    if (title.isNotBlank() && uri.isNotBlank()) ResearchSource(title, uri) else null
+                }
+            }
         }.getOrDefault(emptyList())
 
         return ResearchTask(
@@ -77,6 +97,10 @@ class ResearchTaskRepository(context: Context) {
             coreQuestions = questions,
             researchFocus = getString(getColumnIndexOrThrow("research_focus")),
             status = getString(getColumnIndexOrThrow("status")),
+            researchOverview = getString(getColumnIndexOrThrow("research_overview")),
+            potentialActors = getString(getColumnIndexOrThrow("potential_actors")),
+            sources = sources,
+            searchSuggestionsHtml = getString(getColumnIndexOrThrow("search_suggestions_html")),
             createdAt = getLong(getColumnIndexOrThrow("created_at")),
             updatedAt = getLong(getColumnIndexOrThrow("updated_at"))
         )
@@ -84,7 +108,7 @@ class ResearchTaskRepository(context: Context) {
 }
 
 private class ResearchTaskDbHelper(context: Context) :
-    SQLiteOpenHelper(context, "atlas_osint_research.db", null, 1) {
+    SQLiteOpenHelper(context, "atlas_osint_research.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -101,6 +125,10 @@ private class ResearchTaskDbHelper(context: Context) :
                 core_questions TEXT NOT NULL,
                 research_focus TEXT NOT NULL,
                 status TEXT NOT NULL,
+                research_overview TEXT NOT NULL DEFAULT '',
+                potential_actors TEXT NOT NULL DEFAULT '',
+                sources TEXT NOT NULL DEFAULT '[]',
+                search_suggestions_html TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             )
@@ -111,6 +139,11 @@ private class ResearchTaskDbHelper(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Initial schema is version 1. Future changes must use explicit migrations.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE research_tasks ADD COLUMN research_overview TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE research_tasks ADD COLUMN potential_actors TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE research_tasks ADD COLUMN sources TEXT NOT NULL DEFAULT '[]'")
+            db.execSQL("ALTER TABLE research_tasks ADD COLUMN search_suggestions_html TEXT NOT NULL DEFAULT ''")
+        }
     }
 }

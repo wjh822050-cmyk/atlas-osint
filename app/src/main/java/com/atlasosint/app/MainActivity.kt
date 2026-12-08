@@ -2,6 +2,8 @@ package com.atlasosint.app
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -15,12 +17,17 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
 import com.atlasosint.app.research.ResearchTask
 import com.atlasosint.app.research.ResearchTaskDraft
 import com.atlasosint.app.research.ResearchTaskParser
 import com.atlasosint.app.research.ResearchTaskRepository
 import com.atlasosint.app.research.ResearchTaskStatus
+import com.atlasosint.app.research.ResearchFrameworkService
+import com.atlasosint.app.research.ResearchSource
+import com.google.firebase.FirebaseApp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -31,6 +38,7 @@ class MainActivity : Activity() {
     private enum class Screen { HOME, QUESTION, DRAFT, DETAIL }
 
     private val io = Executors.newSingleThreadExecutor()
+    private val researchExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var repository: ResearchTaskRepository
     private lateinit var content: LinearLayout
@@ -47,6 +55,12 @@ class MainActivity : Activity() {
     private lateinit var geographyInput: EditText
     private lateinit var coreQuestionsInput: EditText
     private lateinit var focusInput: EditText
+    private lateinit var overviewInput: EditText
+    private lateinit var actorsInput: EditText
+    private var onlineResearchButton: Button? = null
+    private var researchInProgress = false
+    private var draftSources: List<ResearchSource> = emptyList()
+    private var draftSearchSuggestionsHtml = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,6 +69,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        researchExecutor.shutdownNow()
         // Close the database on the same serial executor after any queued operation.
         io.execute { repository.close() }
         io.shutdown()
@@ -111,13 +126,13 @@ class MainActivity : Activity() {
         screen = Screen.HOME
         editingTask = null
         selectedTaskId = null
-        beginPage("从研究问题开始", "先明确要查明什么，再形成研究任务；这里不会直接启动搜索。", false)
+        beginPage("从研究问题开始", "先提出问题，系统联网检索并自动填好研究框架；你审核后再保存。", false)
 
         val intro = card()
         addText(intro, "情报需求与任务管理", 17f, ink(), true)
         addText(
             intro,
-            "用自然语言描述你想研究的国家、组织、政策或事件。系统会先整理研究对象、主题、时间、地理范围和核心问题，供你检查确认。",
+            "用自然语言描述你想研究的国家、组织、政策或事件。系统会先查找公开资料，再自动填好研究对象、主题、时间、地区、背景、参与者和核心问题。",
             14f, muted(), false, top = 8
         )
         content.addView(intro, matchWrap())
@@ -156,7 +171,7 @@ class MainActivity : Activity() {
     private fun renderQuestionInput() {
         screen = Screen.QUESTION
         editingTask = null
-        beginPage("提出研究问题", "不必先写关键词。用自然语言说明你真正想弄清楚的事情。")
+        beginPage("提出研究问题", "只需输入你真正想弄清楚的事情，不必先拆分关键词。")
         addText(content, "研究问题", 15f, ink(), true)
         questionInput = editField(
             "例如：俄罗斯近期发生了什么重大变化？涉及哪些参与者？对周边国家有什么影响？",
@@ -165,49 +180,112 @@ class MainActivity : Activity() {
         content.addView(questionInput, matchWrap(8))
         addText(
             content,
-            "可以提出国家、组织、政策或事件方面的问题。时间和地区暂时不确定也没关系，系统会标记待确认。",
+            "点击后系统会联网查资料，并自动填写研究对象、主题、时间范围、地理范围、背景、参与者和核心问题。生成后你可以逐项修改，再点击保存。",
             12f, muted(), false, top = 8
         )
-        content.addView(actionButton("识别研究需求", true) {
+        addText(
+            content,
+            "联网研究使用 Google Search grounding；该功能不包含在 Gemini Developer API 免费层。请先确认 Firebase 项目的服务和计费设置。",
+            11f, muted(), false, top = 8
+        )
+        val button = actionButton("联网自动填充研究框架", true) {
             val question = questionInput.text?.toString()?.trim().orEmpty()
             if (question.isBlank()) {
                 questionInput.error = "请先输入一个研究问题"
                 return@actionButton
             }
-            val draft = runCatching { ResearchTaskParser.parse(question) }.getOrElse {
-                Toast.makeText(this, it.message ?: "无法识别研究问题", Toast.LENGTH_LONG).show()
-                return@actionButton
+            startOnlineResearch(question)
+        }
+        onlineResearchButton = button
+        content.addView(button, matchWrap(18))
+    }
+
+    private fun startOnlineResearch(question: String) {
+        if (researchInProgress) return
+        if (FirebaseApp.getApps(this).isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("联网研究尚未配置")
+                .setMessage(
+                    "应用还没有连接 Firebase AI Logic。请先在 Firebase 项目中注册 Android 应用包名 com.atlasosint.app，" +
+                        "启用 Gemini Developer API 和 AI Logic，下载 google-services.json 并放入 app 文件夹。" +
+                        "\n\n首次运行调试版后，还需要把 App Check 调试令牌登记到 Firebase Console。"
+                )
+                .setPositiveButton("知道了", null)
+                .show()
+            return
+        }
+
+        researchInProgress = true
+        onlineResearchButton?.apply {
+            isEnabled = false
+            text = "正在联网检索并生成框架…"
+        }
+
+        researchExecutor.execute {
+            val result = runCatching { ResearchFrameworkService.generate(question) }
+            mainHandler.post {
+                researchInProgress = false
+                if (isFinishing || isDestroyed) return@post
+                onlineResearchButton?.apply {
+                    isEnabled = true
+                    text = "联网自动填充研究框架"
+                }
+                if (screen != Screen.QUESTION) return@post
+
+                result.onSuccess { draft ->
+                    originalQuestion = question
+                    renderDraft(draft, null)
+                }.onFailure { error ->
+                    val detail = error.message?.takeIf { it.isNotBlank() } ?: "未知错误"
+                    AlertDialog.Builder(this)
+                        .setTitle("联网研究没有完成")
+                        .setMessage(
+                            "没有获得可核对的联网资料，因此没有生成或保存研究草案。\n\n" +
+                                detail + "\n\n请检查网络、Firebase AI Logic、App Check 和项目可用额度后重试。"
+                        )
+                        .setPositiveButton("知道了", null)
+                        .show()
+                }
             }
-            originalQuestion = question
-            renderDraft(draft, null)
-        }, matchWrap(18))
+        }
     }
 
     private fun renderDraft(draft: ResearchTaskDraft, existing: ResearchTask?) {
         screen = Screen.DRAFT
         editingTask = existing
         originalQuestion = existing?.originalQuestion ?: draft.originalQuestion
+        draftSources = draft.sources
+        draftSearchSuggestionsHtml = draft.searchSuggestionsHtml
+
         beginPage(
-            if (existing == null) "确认研究需求" else "编辑研究任务",
-            "系统识别结果只是初稿。请检查并修改，确认后才会保存。"
+            if (existing == null) "审核研究框架" else "编辑研究任务",
+            "系统已整理出研究初稿。你可以修改各项内容，确认后再保存。"
         )
 
         val notice = card()
-        addText(notice, "系统初步识别 · 需要人工确认", 14f, accent(), true)
         addText(
             notice,
-            "字段由设备本地规则初步提取，不会上传问题，也不会把未确认内容当成事实。未识别出的信息可以手动补充。",
+            if (draft.sources.isNotEmpty()) "联网检索完成 · 请核对资料" else "尚无联网来源 · 请人工补充",
+            14f, accent(), true
+        )
+        addText(
+            notice,
+            "这里是研究准备框架，不是最终情报结论。请核对重要事实、日期和参与者；证据不足的内容应保留为待核实。",
             12f, muted(), false, top = 6
         )
         content.addView(notice, matchWrap())
 
         addField("任务名称", "用于任务列表中识别这项研究", draft.title, Field.TITLE)
-        addField("研究对象", "国家、地区、人物、组织、企业、政策或事件；无法识别时请补充", draft.researchObject, Field.OBJECT)
-        addField("研究主题", "可填写多个主题，例如：政治、军事、外交", draft.topics, Field.TOPICS)
-        addField("时间范围", "例如：最近7天、2026年全年；不确定可保留待确认", draft.timeRange, Field.TIME)
-        addField("地理范围", "例如：全球、俄罗斯、欧洲、中东", draft.geographicScope, Field.GEOGRAPHY)
-        addField("需要回答的核心问题", "每行一个问题；可以增删和改写", draft.coreQuestions.joinToString("\n"), Field.QUESTIONS, 5)
-        addField("研究重点（可选）", "补充你特别想关注的角度或限制", existing?.researchFocus ?: draft.researchFocus, Field.FOCUS)
+        addField("研究对象", "由本次检索识别的国家、地区、组织、人物、政策或事件", draft.researchObject, Field.OBJECT)
+        addField("研究主题", "系统根据资料自动整理的主题", draft.topics, Field.TOPICS)
+        addField("时间范围", "系统建议的明确日期范围，可自行修改", draft.timeRange, Field.TIME)
+        addField("地理范围", "根据问题和资料自动识别的涉及地区", draft.geographicScope, Field.GEOGRAPHY)
+        addField("初步背景梳理", "本次公开资料整理出的背景和主要进展", draft.researchOverview, Field.OVERVIEW, 5)
+        addField("可能涉及的参与者", "相关国家、机构、组织或人物及其公开角色", draft.potentialActors, Field.ACTORS, 5)
+        addField("需要回答的核心问题", "系统根据研究问题和资料生成；每行一个，可修改", draft.coreQuestions.joinToString("\n"), Field.QUESTIONS, 6)
+        addField("研究重点与待核实事项", "记录证据缺口、来源分歧和需要进一步确认的内容", draft.researchFocus, Field.FOCUS, 4)
+
+        addResearchSources(draft.sources, draft.searchSuggestionsHtml)
 
         val source = card()
         addText(source, "原始研究问题（保留记录）", 13f, muted(), true)
@@ -217,12 +295,9 @@ class MainActivity : Activity() {
         content.addView(actionButton(if (existing == null) "确认并保存研究任务" else "保存修改", true) {
             saveTask()
         }, matchWrap(18))
-        content.addView(actionButton("重新识别原始问题", false) {
-            renderDraft(ResearchTaskParser.parse(originalQuestion), existing)
-        }, matchWrap(8))
     }
 
-    private enum class Field { TITLE, OBJECT, TOPICS, TIME, GEOGRAPHY, QUESTIONS, FOCUS }
+    private enum class Field { TITLE, OBJECT, TOPICS, TIME, GEOGRAPHY, OVERVIEW, ACTORS, QUESTIONS, FOCUS }
 
     private fun addField(label: String, hint: String, value: String, field: Field, minLines: Int = 1) {
         addText(content, label, 14f, ink(), true, top = 14)
@@ -234,10 +309,61 @@ class MainActivity : Activity() {
             Field.TOPICS -> topicsInput = input
             Field.TIME -> timeInput = input
             Field.GEOGRAPHY -> geographyInput = input
+            Field.OVERVIEW -> overviewInput = input
+            Field.ACTORS -> actorsInput = input
             Field.QUESTIONS -> coreQuestionsInput = input
             Field.FOCUS -> focusInput = input
         }
         content.addView(input, matchWrap(6))
+    }
+
+    private fun addResearchSources(sources: List<ResearchSource>, suggestionsHtml: String) {
+        addSectionTitle("本次联网检索来源", "点击来源可打开原始网页核对。")
+        if (sources.isEmpty()) {
+            val empty = card()
+            addText(empty, "本次草案没有保存可用的联网来源。", 13f, muted(), false)
+            content.addView(empty, matchWrap(6))
+        } else {
+            sources.forEachIndexed { index, source ->
+                val item = card()
+                addText(item, (index + 1).toString() + ". " + source.title, 14f, ink(), true)
+                addText(item, source.uri, 11f, muted(), false, top = 5)
+                item.isClickable = true
+                item.isFocusable = true
+                item.setOnClickListener {
+                    val uri = Uri.parse(source.uri)
+                    if (uri.scheme == "https" || uri.scheme == "http") {
+                        runCatching {
+                            startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        }.onFailure {
+                            Toast.makeText(this, "无法打开来源链接", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                content.addView(item, matchWrap(6))
+            }
+        }
+
+        if (suggestionsHtml.isNotBlank()) {
+            addText(content, "Google Search 建议", 13f, muted(), true, top = 12)
+            val webView = WebView(this).apply {
+                setBackgroundColor(Color.TRANSPARENT)
+                settings.javaScriptEnabled = false
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.domStorageEnabled = false
+                isVerticalScrollBarEnabled = false
+                webViewClient = WebViewClient()
+                loadDataWithBaseURL(
+                    "https://www.google.com/",
+                    suggestionsHtml,
+                    "text/html",
+                    "UTF-8",
+                    null
+                )
+            }
+            content.addView(webView, LinearLayout.LayoutParams(-1, dp(135)))
+        }
     }
 
     private fun saveTask() {
@@ -268,6 +394,10 @@ class MainActivity : Activity() {
                 .map { it.trim() }.filter { it.isNotBlank() }.distinct(),
             researchFocus = focusInput.text?.toString()?.trim().orEmpty(),
             status = old?.status ?: ResearchTaskStatus.NOT_STARTED,
+            researchOverview = overviewInput.text?.toString()?.trim().orEmpty(),
+            potentialActors = actorsInput.text?.toString()?.trim().orEmpty(),
+            sources = draftSources,
+            searchSuggestionsHtml = draftSearchSuggestionsHtml,
             createdAt = old?.createdAt ?: now,
             updatedAt = now
         )
@@ -316,8 +446,11 @@ class MainActivity : Activity() {
         addDetailCard("研究主题", task.topics)
         addDetailCard("时间范围", task.timeRange)
         addDetailCard("地理范围", task.geographicScope)
+        addDetailCard("初步背景梳理", task.researchOverview.ifBlank { "暂无" })
+        addDetailCard("可能涉及的参与者", task.potentialActors.ifBlank { "待确认" })
         addDetailCard("需要回答的问题", task.coreQuestions.joinToString("\n").ifBlank { "尚未填写" })
-        addDetailCard("研究重点", task.researchFocus.ifBlank { "未填写" })
+        addDetailCard("研究重点与待核实事项", task.researchFocus.ifBlank { "未填写" })
+        addResearchSources(task.sources, task.searchSuggestionsHtml)
         addDetailCard("创建时间", formatTime(task.createdAt))
         addDetailCard("最后更新", formatTime(task.updatedAt))
 
@@ -330,7 +463,11 @@ class MainActivity : Activity() {
                 timeRange = task.timeRange,
                 geographicScope = task.geographicScope,
                 coreQuestions = task.coreQuestions,
-                researchFocus = task.researchFocus
+                researchFocus = task.researchFocus,
+                researchOverview = task.researchOverview,
+                potentialActors = task.potentialActors,
+                sources = task.sources,
+                searchSuggestionsHtml = task.searchSuggestionsHtml
             )
             renderDraft(draft, task)
         }, matchWrap(12))
