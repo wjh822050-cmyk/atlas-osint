@@ -3,22 +3,16 @@ package com.atlasosint.app
 import java.text.Normalizer
 import java.util.Locale
 
-/**
- * Returns null when not every query term is present. Exact phrase matches in
- * titles rank highest, followed by phrase matches in excerpts and term coverage.
- */
 internal fun searchRelevanceScore(query: String, title: String, excerpt: String?): Int? {
     val normalizedQuery = normalizeSearchText(query)
     val terms = normalizedQuery.split(Regex("\\s+")).filter(String::isNotBlank).distinct()
     if (terms.isEmpty()) return null
-
     val normalizedTitle = normalizeSearchText(title)
     val normalizedExcerpt = normalizeSearchText(excerpt.orEmpty())
     val allTermsMatch = terms.all { term ->
         containsSearchTerm(normalizedTitle, term) || containsSearchTerm(normalizedExcerpt, term)
     }
     if (!allTermsMatch) return null
-
     val phraseBonus = when {
         containsSearchPhrase(normalizedTitle, normalizedQuery) -> 1_000
         containsSearchPhrase(normalizedExcerpt, normalizedQuery) -> 500
@@ -32,13 +26,18 @@ internal fun searchRelevanceScore(query: String, title: String, excerpt: String?
 internal fun rankUnifiedSearchResults(
     results: List<UnifiedSearchResult>,
     query: String
-): List<UnifiedSearchResult> = results.mapNotNull { result ->
-    searchRelevanceScore(query, result.title, result.excerpt)?.let { score -> result to score }
-}.sortedWith(
-    compareByDescending<Pair<UnifiedSearchResult, Int>> { it.second }
-        .thenByDescending { it.first.publishedAt ?: it.first.sourceUpdatedAt ?: "" }
-        .thenBy { it.first.title.lowercase(Locale.ROOT) }
-).map { it.first }
+): List<UnifiedSearchResult> = results.asSequence()
+    .filter(::isValidUnifiedSearchResult)
+    .mapNotNull { result ->
+        searchRelevanceScore(query, result.title, result.excerpt)?.let { score -> result to score }
+    }
+    .sortedWith(
+        compareByDescending<Pair<UnifiedSearchResult, Int>> { it.second }
+            .thenByDescending { it.first.publishedAt ?: it.first.sourceUpdatedAt ?: "" }
+            .thenBy { it.first.title.lowercase(Locale.ROOT) }
+    )
+    .map { it.first }
+    .toList()
 
 private fun normalizeSearchText(value: String): String =
     Normalizer.normalize(value, Normalizer.Form.NFKC)
@@ -49,15 +48,15 @@ private fun normalizeSearchText(value: String): String =
 private fun containsSearchTerm(text: String, term: String): Boolean {
     if (text.isBlank()) return false
     if (containsCjkCharacters(term)) return text.contains(term)
-    return Regex("(?<![\\p{L}\\p{N}])${Regex.escape(term)}(?![\\p{L}\\p{N}])")
-        .containsMatchIn(text)
+    val pattern = "(?<![\\p{L}\\p{N}])" + Regex.escape(term) + "(?![\\p{L}\\p{N}])"
+    return Regex(pattern).containsMatchIn(text)
 }
 
 private fun containsSearchPhrase(text: String, phrase: String): Boolean {
     if (text.isBlank() || phrase.isBlank()) return false
     if (containsCjkCharacters(phrase)) return text.contains(phrase)
-    return Regex("(?<![\\p{L}\\p{N}])${Regex.escape(phrase)}(?![\\p{L}\\p{N}])")
-        .containsMatchIn(text)
+    val pattern = "(?<![\\p{L}\\p{N}])" + Regex.escape(phrase) + "(?![\\p{L}\\p{N}])"
+    return Regex(pattern).containsMatchIn(text)
 }
 
 private fun containsCjkCharacters(value: String): Boolean = value.any { character ->

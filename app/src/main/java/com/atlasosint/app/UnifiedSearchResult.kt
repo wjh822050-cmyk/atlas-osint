@@ -1,13 +1,12 @@
 package com.atlasosint.app
 
-/**
- * Common client-side representation for results returned by different public sources.
- *
- * Publication and collection timestamps are kept separate.
- */
+import java.net.URI
+import java.util.Locale
+
 enum class UnifiedSearchSourceType {
     NEWS,
-    ACADEMIC
+    ACADEMIC,
+    GOVERNMENT_DATA
 }
 
 data class UnifiedSearchResult(
@@ -25,10 +24,23 @@ data class UnifiedSearchResult(
     val publisher: String?
 )
 
-/** Converts an RSS article while retaining the selected feed's publisher identity. */
+/** Rejects empty, malformed, placeholder, and unsafe records from every source uniformly. */
+internal fun isValidUnifiedSearchResult(result: UnifiedSearchResult): Boolean {
+    if (result.id.isBlank() || result.title.isBlank() || result.sourceName.isBlank() ||
+        result.contentHash.isBlank() || result.collectedAt.isBlank() ||
+        result.url.isBlank() || result.url.length > 2048 || result.url.any(Char::isWhitespace)
+    ) return false
+    return runCatching {
+        val uri = URI(result.url.trim())
+        uri.scheme?.lowercase(Locale.ROOT) in setOf("http", "https") &&
+            !uri.host.isNullOrBlank() &&
+            uri.rawUserInfo == null
+    }.getOrDefault(false)
+}
+
 fun RssNewsArticle.toUnifiedSearchResult(provider: RssNewsProvider): UnifiedSearchResult =
     UnifiedSearchResult(
-        id = "${UnifiedSearchSourceType.NEWS.name.lowercase()}:$contentHash",
+        id = UnifiedSearchSourceType.NEWS.name.lowercase() + ":" + contentHash,
         title = title,
         url = url,
         sourceName = provider.displayName,
@@ -41,4 +53,3 @@ fun RssNewsArticle.toUnifiedSearchResult(provider: RssNewsProvider): UnifiedSear
         contentHash = contentHash,
         publisher = provider.displayName
     )
-

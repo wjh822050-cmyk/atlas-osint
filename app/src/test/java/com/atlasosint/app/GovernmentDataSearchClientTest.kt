@@ -14,7 +14,7 @@ class GovernmentDataSearchClientTest {
     private val dataGovFixture = """
         {"results":[
           {"title":"Climate ocean observations","description":"Measurements of ocean temperature and climate trends.","identifier":"us-1","slug":"climate-ocean-observations","publisher":"NOAA","keyword":["climate","ocean"],"last_harvested_date":"2026-11-30T00:00:00Z"},
-          {"title":"Climate observations only","description":"A climate dataset without ocean coverage.","identifier":"us-2","slug":"climate-only","publisher":"Agency","keyword":["climate"]}
+          {"title":"Climate observations only","description":"Temperature readings without marine coverage.","identifier":"us-2","slug":"climate-only","publisher":"Agency","keyword":["climate"]}
         ]}
     """.trimIndent()
 
@@ -73,18 +73,46 @@ class GovernmentDataSearchClientTest {
     }
 
     @Test
-    fun rejectsMalformedResponsesAndHttpErrors() = runBlocking {
+    fun sendsProviderSpecificOfficialRequestsAndHandlesHttpErrors() = runBlocking {
+        val requests = mutableListOf<String>()
         val client = GovernmentDataSearchClient(
-            transport = GovernmentDataHttpTransport { _, _, _, _ ->
+            transport = GovernmentDataHttpTransport { url, method, body, headers, _, _ ->
+                requests += url.host + "|" + method + "|" + body.orEmpty() + "|" + headers["X-Api-Key"].orEmpty()
+                val fixture = when (url.host) {
+                    "api.gsa.gov" -> dataGovFixture
+                    "data.europa.eu" -> euFixture
+                    else -> ukFixture
+                }
+                GovernmentDataHttpResponse(200, fixture)
+            }
+        )
+        assertEquals(1, client.search("climate ocean", GovernmentDataProvider.US).size)
+        assertEquals(1, client.search("climate ocean", GovernmentDataProvider.EU).size)
+        assertEquals(1, client.search("climate ocean", GovernmentDataProvider.UK).size)
+        assertTrue(requests[0].startsWith("api.gsa.gov|GET|"))
+        assertTrue(requests[0].endsWith("|DEMO_KEY"))
+        assertTrue(requests[1].startsWith("data.europa.eu|POST|"))
+        assertTrue(requests[1].contains("\"filters\":[\"dataset\"]"))
+        assertTrue(requests[2].startsWith("data.gov.uk|POST|"))
+        assertTrue(requests[2].contains("\"rows\":30"))
+
+        val unavailable = GovernmentDataSearchClient(
+            transport = GovernmentDataHttpTransport { _, _, _, _, _, _ ->
                 GovernmentDataHttpResponse(503, "unavailable")
             }
         )
-        val error = runCatching { client.search("climate", GovernmentDataProvider.US) }.exceptionOrNull()
+        val error = runCatching { unavailable.search("climate", GovernmentDataProvider.US) }.exceptionOrNull()
         assertTrue(error?.message.orEmpty().contains("HTTP 503"))
+    }
 
+    @Test
+    fun rejectsMalformedResponsesAndSkipsBlankDatasetTitles() {
+        val client = GovernmentDataSearchClient()
         val malformed = runCatching {
-            GovernmentDataSearchClient().parseResponse(GovernmentDataProvider.US, """{"unexpected":[]}""", "climate")
+            client.parseResponse(GovernmentDataProvider.US, """{"unexpected":[]}""", "climate")
         }.exceptionOrNull()
         assertTrue(malformed != null)
+        val noTitle = """{"results":[{"title":" ","slug":"empty"},{"title":"Climate report","slug":"climate-report"}]}"""
+        assertEquals(1, client.parseResponse(GovernmentDataProvider.US, noTitle, "climate").size)
     }
 }

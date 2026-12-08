@@ -34,21 +34,8 @@ class UnifiedSearchMergeTest {
                 result("c", "https://example.org/other", "Other")
             )
         )
-
         assertEquals(2, merged.size)
         assertEquals(setOf("https://example.org/story", "https://example.org/other"), merged.map { it.url }.toSet())
-    }
-
-    @Test
-    fun ordersResultsByAvailableSourceTimestampNewestFirst() {
-        val merged = mergeUnifiedSearchResults(
-            listOf(
-                result("old", "https://example.org/old", "Old", publishedAt = "2026-01-01T00:00:00Z"),
-                result("new", "https://example.org/new", "New", sourceUpdatedAt = "2026-12-01T00:00:00Z")
-            )
-        )
-
-        assertEquals(listOf("new", "old"), merged.map { it.id })
     }
 
     @Test
@@ -62,7 +49,17 @@ class UnifiedSearchMergeTest {
                 result("valid", "https://example.org/valid", "Valid result")
             )
         )
-
         assertEquals(listOf("valid"), merged.map { it.id })
+    }
+
+    @Test
+    fun ordersResultsByAvailableSourceTimestampNewestFirst() {
+        val merged = mergeUnifiedSearchResults(
+            listOf(
+                result("old", "https://example.org/old", "Old", publishedAt = "2026-01-01T00:00:00Z"),
+                result("new", "https://example.org/new", "New", sourceUpdatedAt = "2026-12-01T00:00:00Z")
+            )
+        )
+        assertEquals(listOf("new", "old"), merged.map { it.id })
     }
 }
