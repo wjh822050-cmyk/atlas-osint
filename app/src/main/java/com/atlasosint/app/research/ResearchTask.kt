@@ -20,7 +20,8 @@ data class ResearchTask(
     val citations: List<ResearchCitation> = emptyList(),
     val investigationQuestions: List<String> = emptyList(),
     val informationNeeds: List<String> = emptyList(),
-    val unresolvedQuestions: List<String> = emptyList()
+    val unresolvedQuestions: List<String> = emptyList(),
+    val informationCollectionPlan: InformationCollectionPlan? = null
 )
 
 data class ResearchTaskDraft(
