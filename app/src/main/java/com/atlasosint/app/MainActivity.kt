@@ -23,6 +23,9 @@ import com.atlasosint.app.research.ResearchTaskDraft
 import com.atlasosint.app.research.ResearchTaskParser
 import com.atlasosint.app.research.ResearchQuestionDecomposer
 import com.atlasosint.app.research.InvestigationPlan
+import com.atlasosint.app.research.InformationCollectionPlan
+import com.atlasosint.app.research.InformationCollectionPlanner
+import com.atlasosint.app.research.CollectionWorkstream
 import com.atlasosint.app.research.ResearchTaskRepository
 import com.atlasosint.app.research.ResearchTaskStatus
 import com.atlasosint.app.research.ResearchSource
