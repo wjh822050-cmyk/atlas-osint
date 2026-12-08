@@ -34,7 +34,13 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
-    private enum class Screen { HOME, QUESTION, DRAFT, DETAIL, INVESTIGATION }
+    private enum class Screen { HOME, QUESTION, DRAFT, DETAIL, INVESTIGATION, COLLECTION_PLAN }
+
+    private data class CollectionPlanEditor(
+        val relatedQuestions: List<String>,
+        val titleInput: EditText,
+        val instructionsInput: EditText
+    )
 
     private val io = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -50,6 +56,12 @@ class MainActivity : Activity() {
     private var investigationSaveInProgress = false
     private var investigationTask: ResearchTask? = null
     private var investigationSaveButton: Button? = null
+    private var collectionPlanTask: ResearchTask? = null
+    private var collectionPlanEditors: List<CollectionPlanEditor> = emptyList()
+    private lateinit var collectionPlanGeneralRulesInput: EditText
+    private lateinit var collectionPlanExcludedSourcesInput: EditText
+    private var collectionPlanSaveInProgress = false
+    private var collectionPlanSaveButton: Button? = null
 
     private lateinit var investigationQuestionsInput: EditText
     private lateinit var informationNeedsInput: EditText
@@ -88,6 +100,7 @@ class MainActivity : Activity() {
             Screen.DRAFT -> if (editingTask != null) showTaskDetail(editingTask!!.id) else renderQuestionInput()
             Screen.DETAIL -> renderHome()
             Screen.INVESTIGATION -> investigationTask?.let { showTaskDetail(it.id) } ?: renderHome()
+            Screen.COLLECTION_PLAN -> collectionPlanTask?.let { showTaskDetail(it.id) } ?: renderHome()
         }
     }
 
@@ -378,6 +391,7 @@ class MainActivity : Activity() {
             investigationQuestions = old?.investigationQuestions ?: emptyList(),
             informationNeeds = old?.informationNeeds ?: emptyList(),
             unresolvedQuestions = old?.unresolvedQuestions ?: emptyList(),
+            informationCollectionPlan = old?.informationCollectionPlan,
             createdAt = old?.createdAt ?: now,
             updatedAt = now
         )
@@ -445,6 +459,10 @@ class MainActivity : Activity() {
         addDetailCard("第二步：调查问题清单", task.investigationQuestions.joinToString("\n").ifBlank { "尚未拆解；可从下方进入第二步。" })
         addDetailCard("第二步：信息需求", task.informationNeeds.joinToString("\n").ifBlank { "尚未形成信息需求清单。" })
         addDetailCard("第二步：未知与待核实问题", task.unresolvedQuestions.joinToString("\n").ifBlank { "尚未整理。" })
+        addDetailCard(
+            "第三步：信息搜集计划",
+            task.informationCollectionPlan?.let { "已保存 " + it.workstreams.size + " 个针对性搜集方向" } ?: "尚未制定；完成第二步后即可生成。"
+        )
         addResearchSources(task.sources, task.citations)
         addDetailCard("创建时间", formatTime(task.createdAt))
         addDetailCard("最后更新", formatTime(task.updatedAt))
@@ -473,6 +491,20 @@ class MainActivity : Activity() {
         ) {
             openInvestigationPlan(task)
         }, matchWrap(8))
+
+        if (task.investigationQuestions.isNotEmpty() && task.informationNeeds.isNotEmpty()) {
+            content.addView(actionButton(
+                if (task.informationCollectionPlan == null) "开始第三步：制定信息搜集计划" else "查看／修改第三步：信息搜集计划",
+                true
+            ) {
+                openCollectionPlan(task)
+            }, matchWrap(8))
+        } else {
+            content.addView(actionButton("先完成第二步，再制定信息搜集计划", false) {
+                Toast.makeText(this, "请先保存第二步的调查问题和信息需求", Toast.LENGTH_SHORT).show()
+                openInvestigationPlan(task)
+            }, matchWrap(8))
+        }
 
         if (task.status != ResearchTaskStatus.IN_PROGRESS) {
             content.addView(actionButton("标记为进行中", false) {
@@ -624,6 +656,151 @@ class MainActivity : Activity() {
                     Toast.makeText(
                         this,
                         "第二步保存失败：" + (result.exceptionOrNull()?.message ?: "未知错误"),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    private fun openCollectionPlan(task: ResearchTask) {
+        if (task.investigationQuestions.isEmpty() || task.informationNeeds.isEmpty()) {
+            Toast.makeText(this, "请先完成并保存第二步", Toast.LENGTH_SHORT).show()
+            openInvestigationPlan(task)
+            return
+        }
+        val plan = task.informationCollectionPlan?.takeIf { it.workstreams.isNotEmpty() }
+            ?: InformationCollectionPlanner.plan(task)
+        renderCollectionPlan(task, plan)
+    }
+
+    private fun renderCollectionPlan(task: ResearchTask, plan: InformationCollectionPlan) {
+        screen = Screen.COLLECTION_PLAN
+        selectedTaskId = task.id
+        collectionPlanTask = task
+        collectionPlanSaveInProgress = false
+        collectionPlanSaveButton = null
+        collectionPlanEditors = emptyList()
+        beginPage(
+            "第三步：制定信息搜集计划",
+            "根据第二步的调查问题，选择真正相关的公开信息渠道。"
+        )
+
+        val context = card()
+        addText(context, "承接第二步的调查计划", 14f, accent(), true)
+        addText(context, task.title, 16f, ink(), true, top = 7)
+        addText(context, "研究主题：" + task.topics, 13f, muted(), false, top = 5)
+        addText(context, "时间范围：" + task.timeRange + "；地理范围：" + task.geographicScope, 13f, muted(), false, top = 4)
+        content.addView(context, matchWrap())
+
+        val notice = card()
+        addText(notice, "来源选择计划草案 · 尚未开始联网搜集", 14f, accent(), true)
+        addText(
+            notice,
+            "本步骤只决定每项调查问题应该使用什么来源、收集什么材料以及如何核验；不会声称已经找到资料。系统按问题类型和研究主题生成初稿，不会把所有来源类别一股脑儿检索。你可以逐项修改后保存。",
+            12f, muted(), false, top = 6
+        )
+        content.addView(notice, matchWrap(8))
+
+        val editors = mutableListOf<CollectionPlanEditor>()
+        plan.workstreams.forEachIndexed { index, workstream ->
+            val item = card()
+            addText(item, "搜集方向 " + (index + 1), 12f, muted(), true)
+            addText(item, "对应调查类别", 12f, muted(), false, top = 7)
+            val titleInput = editField("搜集方向名称", 1)
+            titleInput.setText(workstream.title)
+            item.addView(titleInput, matchWrap(5))
+
+            addText(item, "关联的第二步调查问题", 12f, muted(), true, top = 9)
+            addText(
+                item,
+                workstream.relatedQuestions.joinToString("\n").ifBlank { "未关联具体问题，请编辑补充。" },
+                13f, ink(), false, top = 4
+            )
+
+            addText(item, "优先渠道、辅助渠道、搜集重点与交叉核验方法", 12f, muted(), true, top = 10)
+            val instructionsInput = editField(
+                "填写优先渠道、辅助渠道、搜集重点和交叉核验方法",
+                8
+            )
+            instructionsInput.setText(workstream.instructions)
+            item.addView(instructionsInput, matchWrap(5))
+            content.addView(item, matchWrap(10))
+            editors += CollectionPlanEditor(
+                relatedQuestions = workstream.relatedQuestions,
+                titleInput = titleInput,
+                instructionsInput = instructionsInput
+            )
+        }
+        collectionPlanEditors = editors
+
+        addText(content, "通用搜集规则", 16f, ink(), true, top = 18)
+        addText(content, "适用于本研究任务所有搜集方向的记录和核验要求。", 12f, muted(), false, top = 4)
+        collectionPlanGeneralRulesInput = editField("每行一条规则", 7)
+        collectionPlanGeneralRulesInput.setText(plan.generalRules.joinToString("\n"))
+        content.addView(collectionPlanGeneralRulesInput, matchWrap(6))
+
+        addText(content, "不纳入的来源", 16f, ink(), true, top = 18)
+        addText(content, "明确排除无关、重复或不合规来源，避免无效搜集。", 12f, muted(), false, top = 4)
+        collectionPlanExcludedSourcesInput = editField("每行一项排除规则", 5)
+        collectionPlanExcludedSourcesInput.setText(plan.excludedSources.joinToString("\n"))
+        content.addView(collectionPlanExcludedSourcesInput, matchWrap(6))
+
+        val save = actionButton("保存第三步：信息搜集计划", true) {
+            saveCollectionPlan(task)
+        }
+        collectionPlanSaveButton = save
+        content.addView(save, matchWrap(18))
+    }
+
+    private fun saveCollectionPlan(task: ResearchTask) {
+        if (collectionPlanSaveInProgress) return
+        val workstreams = collectionPlanEditors.mapNotNull { editor ->
+            val title = editor.titleInput.text?.toString()?.trim().orEmpty()
+            val instructions = editor.instructionsInput.text?.toString()?.trim().orEmpty()
+            if (title.isBlank() || instructions.isBlank()) null
+            else CollectionWorkstream(
+                title = title,
+                relatedQuestions = editor.relatedQuestions,
+                instructions = instructions
+            )
+        }
+        if (workstreams.isEmpty()) {
+            Toast.makeText(this, "至少保留一个完整的搜集方向", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val generalRules = collectionPlanGeneralRulesInput.text?.toString().orEmpty()
+            .lines().map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val excludedSources = collectionPlanExcludedSourcesInput.text?.toString().orEmpty()
+            .lines().map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val plan = InformationCollectionPlan(workstreams, generalRules, excludedSources)
+
+        collectionPlanSaveInProgress = true
+        collectionPlanSaveButton?.isEnabled = false
+        io.execute {
+            val result = runCatching {
+                val updated = task.copy(
+                    informationCollectionPlan = plan,
+                    updatedAt = System.currentTimeMillis()
+                )
+                repository.update(updated)
+                val saved = repository.getById(task.id)
+                    ?: error("保存后未能从本地数据库读取研究任务")
+                check(saved == updated) { "第三步保存结果与输入内容不一致，请重试" }
+                saved
+            }
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                collectionPlanSaveInProgress = false
+                collectionPlanSaveButton?.isEnabled = true
+                if (result.isSuccess) {
+                    Toast.makeText(this, "第三步信息搜集计划已保存并核对", Toast.LENGTH_SHORT).show()
+                    showTaskDetail(task.id)
+                } else {
+                    Toast.makeText(
+                        this,
+                        "第三步保存失败：" + (result.exceptionOrNull()?.message ?: "未知错误"),
                         Toast.LENGTH_LONG
                     ).show()
                 }
