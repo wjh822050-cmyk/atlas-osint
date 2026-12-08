@@ -82,7 +82,7 @@ class UrlConnectionGovernmentDataTransport : GovernmentDataHttpTransport {
     }
 
     companion object {
-        private val ALLOWED_HOSTS = setOf("api.gsa.gov", "data.europa.eu", "data.gov.uk")
+        private val ALLOWED_HOSTS = setOf("api.gsa.gov", "data.europa.eu", "www.data.gov.uk")
         private const val MAX_RESPONSE_BYTES = 1024 * 1024
     }
 }
@@ -129,7 +129,7 @@ class GovernmentDataSearchClient(
                 emptyMap()
             )
             GovernmentDataProvider.UK -> GovernmentSearchRequest(
-                URL("https://data.gov.uk/api/action/package_search"),
+                URL("https://www.data.gov.uk/api/action/package_search"),
                 "POST",
                 JSONObject().put("q", query).put("rows", maxRecords).toString(),
                 emptyMap()
@@ -236,7 +236,7 @@ class GovernmentDataSearchClient(
                     segmentValue.takeIf { isOfficialDatasetUrl(provider, it) }
                 } else "https://data.europa.eu/data/datasets/" + segment
             }
-            GovernmentDataProvider.UK -> "https://data.gov.uk/dataset/" + segment
+            GovernmentDataProvider.UK -> "https://www.data.gov.uk/dataset/" + segment
         }
     }
 
@@ -247,7 +247,7 @@ class GovernmentDataSearchClient(
             GovernmentDataProvider.EU -> "data.europa.eu"
             GovernmentDataProvider.UK -> "data.gov.uk"
         }
-        uri.scheme?.lowercase(Locale.ROOT) == "https" && uri.host?.lowercase(Locale.ROOT) == expectedHost &&
+        uri.scheme?.lowercase(Locale.ROOT) == "https" && uri.host?.lowercase(Locale.ROOT) in setOf(expectedHost, "www.$expectedHost") &&
             uri.rawUserInfo == null && value.length <= 2048 && !value.any(Char::isWhitespace)
     }.getOrDefault(false)
 

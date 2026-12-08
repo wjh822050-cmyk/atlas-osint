@@ -62,7 +62,7 @@ class GovernmentDataSearchClientTest {
         assertEquals(1, results.size)
         assertEquals("英国政府开放数据", results.single().sourceName)
         assertEquals("Met Office", results.single().publisher)
-        assertEquals("https://data.gov.uk/dataset/climate-ocean-observations", results.single().url)
+        assertEquals("https://www.data.gov.uk/dataset/climate-ocean-observations", results.single().url)
     }
 
     @Test
@@ -92,6 +92,7 @@ class GovernmentDataSearchClientTest {
                 val fixture = when (url.host) {
                     "api.gsa.gov" -> dataGovFixture
                     "data.europa.eu" -> euFixture
+                    "www.data.gov.uk" -> ukFixture
                     else -> ukFixture
                 }
                 GovernmentDataHttpResponse(200, fixture)
@@ -104,7 +105,7 @@ class GovernmentDataSearchClientTest {
         assertTrue(requests[0].endsWith("|DEMO_KEY"))
         assertTrue(requests[1].startsWith("data.europa.eu|POST|"))
         assertTrue(requests[1].contains("\"filters\":[\"dataset\"]"))
-        assertTrue(requests[2].startsWith("data.gov.uk|POST|"))
+        assertTrue(requests[2].startsWith("www.data.gov.uk|POST|"))
         assertTrue(requests[2].contains("\"rows\":30"))
 
         val unavailable = GovernmentDataSearchClient(
