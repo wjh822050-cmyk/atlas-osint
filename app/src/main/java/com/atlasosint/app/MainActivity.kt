@@ -216,12 +216,17 @@ class MainActivity : Activity() {
         while (appIsForeground) {
             val batch = archiveDb.getArticlesForReclassification(50, version)
             if (batch.isEmpty()) break
-            archiveDb.saveArticles(batch.map { article ->
-                article.copy(
+            val updated = mutableListOf<ArchivedArticle>()
+            for (article in batch) {
+                if (!appIsForeground) break
+                updated += article.copy(
                     categories = classifyArticle(article.title, article.summary),
                     classificationVersion = version
                 )
-            })
+            }
+            if (updated.isEmpty()) break
+            archiveDb.saveArticles(updated)
+            if (updated.size < batch.size) break
         }
     }
 
@@ -292,7 +297,7 @@ class MainActivity : Activity() {
             val matches = archiveDb.getArticlesByCategory(category, CATEGORY_PAGE_SIZE, offset)
             mainHandler.post {
                 categoryLoading = false
-                if (isFinishing || isDestroyed || selectedCategory != category) return@post
+                if (isFinishing || isDestroyed || !appIsForeground || selectedCategory != category) return@post
                 loadingView?.let { contentContainer.removeView(it) }
                 loadMoreView?.let { contentContainer.removeView(it) }
                 loadMoreView = null
