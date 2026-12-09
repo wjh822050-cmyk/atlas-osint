@@ -350,10 +350,10 @@ class SemanticNewsClassifier(context: Context) : AutoCloseable {
             "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"
 
         private val CATEGORY_DESCRIPTIONS = linkedMapOf(
-            "政治" to "Government, public policy, elections, political parties, leaders exercising state power, legislation, domestic political institutions, and political decision-making. 政府政策、选举、政党、政治制度、立法和国家权力决策。",
-            "军事与安全" to "Armed forces, defense policy, military strategy, weapons, military deployments, armed conflict, intelligence, terrorism, national security, and defense capabilities. 军队、国防政策、军事战略、武器部署、战争冲突、情报和国家安全。",
+            "政治" to "Government, public policy, elections, political parties, leaders exercising state power, legislation, policy papers, executive orders, domestic political institutions, and political decision-making. 政府政策、选举、政党、政治制度、政策文稿、行政命令、立法和国家权力决策。",
+            "军事与安全" to "Armed forces, defense policy, military strategy, weapons, military deployments, Indo-Pacific defense posture, deterrence, armed conflict, intelligence, terrorism, national security, and defense capabilities. 军队、国防政策、军事战略、武器部署、印太防务态势、威慑、战争冲突、情报和国家安全。",
             "司法" to "Courts, prosecutions, criminal investigations, trials, judgments, legal accountability, war-crimes proceedings, constitutional law, and law enforcement institutions. 法院、起诉、刑事调查、审判、判决、法律责任、战争罪追责和执法。",
-            "国际关系" to "Diplomacy, relations between states, alliances, international negotiations, treaties, sanctions between countries, summits, and multilateral institutions. 国家间外交、联盟、国际谈判、条约、制裁、峰会和多边组织。",
+            "国际关系" to "Diplomacy, relations between states, Indo-Pacific and Asia-Pacific regional affairs, alliances, international negotiations, treaties, sanctions between countries, summits, and multilateral institutions. 国家间外交、印太与亚太地区事务、联盟、国际谈判、条约、制裁、峰会和多边组织。",
             "经济与金融" to "Macroeconomics, finance, banking, markets, trade, tariffs, taxation, public budgets, employment, inflation, investment, and economic policy. 宏观经济、金融、银行、市场、贸易、关税、税收、财政、就业和投资。",
             "科技与产业" to "Scientific research, technology development, artificial intelligence, semiconductors, computing, telecommunications, cybersecurity, manufacturing, and industrial policy. 科学研究、技术发展、人工智能、半导体、计算机、通信、网络安全和产业政策。",
             "社会与民生" to "Civil society, social movements, protests, migration, demographics, public services, housing, labor, inequality, crime, and everyday living conditions. 社会运动、抗议、移民、人口、公共服务、住房、劳动、贫困和民生。",
