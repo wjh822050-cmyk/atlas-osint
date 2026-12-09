@@ -146,7 +146,9 @@ class MainActivity : Activity() {
         executor.execute {
             try {
                 val articles = fetchVoAArticles()
-                val classifiedArticles = articles.map { article ->
+                val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
+                val newArticles = articles.filterNot { it.link in knownLinks }
+                val classifiedArticles = newArticles.map { article ->
                     article.copy(categories = classifyArticle(article.title, article.summary))
                 }
                 archiveDb.saveArticles(classifiedArticles.map { article ->
@@ -171,7 +173,7 @@ class MainActivity : Activity() {
                     val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
                     categoryCounts = counts
                     statusView.text =
-                        "更新成功：本次检查 ${articles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。"
+                        "更新成功：检查 ${articles.size} 条，新归档 ${newArticles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。"
                     renderCurrentScreen()
                 }
             } catch (error: Exception) {
