@@ -77,9 +77,12 @@ class NewsArchiveDbHelper(context: Context) :
         db.beginTransaction()
         try {
             articles.forEach { article ->
-                val category = article.categories.singleOrNull()?.trim().orEmpty()
-                require(category.isNotBlank()) {
-                    "每篇报道必须且只能有一个有效类别"
+                val categories = article.categories
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                require(categories.isNotEmpty()) {
+                    "每篇报道至少必须有一个有效类别"
                 }
 
                 val values = ContentValues().apply {
@@ -93,22 +96,24 @@ class NewsArchiveDbHelper(context: Context) :
                     "articles", null, values, SQLiteDatabase.CONFLICT_REPLACE
                 )
 
-                // Keep one and only one final category for each article.
+                // Replace the article's previous assignments with every automatic category.
                 db.delete("article_categories", "article_link = ?", arrayOf(article.link))
-                val catalogValues = ContentValues().apply {
-                    put("name", category)
-                    put("created_at", System.currentTimeMillis())
+                categories.forEach { category ->
+                    val catalogValues = ContentValues().apply {
+                        put("name", category)
+                        put("created_at", System.currentTimeMillis())
+                    }
+                    db.insertWithOnConflict(
+                        "categories", null, catalogValues, SQLiteDatabase.CONFLICT_IGNORE
+                    )
+                    val categoryValues = ContentValues().apply {
+                        put("article_link", article.link)
+                        put("category", category)
+                    }
+                    db.insertWithOnConflict(
+                        "article_categories", null, categoryValues, SQLiteDatabase.CONFLICT_IGNORE
+                    )
                 }
-                db.insertWithOnConflict(
-                    "categories", null, catalogValues, SQLiteDatabase.CONFLICT_IGNORE
-                )
-                val categoryValues = ContentValues().apply {
-                    put("article_link", article.link)
-                    put("category", category)
-                }
-                db.insertWithOnConflict(
-                    "article_categories", null, categoryValues, SQLiteDatabase.CONFLICT_IGNORE
-                )
             }
             db.setTransactionSuccessful()
         } finally {
