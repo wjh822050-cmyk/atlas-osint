@@ -35,7 +35,7 @@ class MainActivity : Activity() {
     private val categoryOrder = listOf(
         "政治", "军事与安全", "司法", "国际关系", "经济与金融",
         "科技与产业", "社会与民生", "历史", "历史争议事件",
-        "环境与气候", "健康与医学", "教育、文化与体育", "其他"
+        "环境与气候", "健康与医学", "教育、文化与体育"
     )
 
     private val autoRefreshRunnable = object : Runnable {
@@ -132,6 +132,18 @@ class MainActivity : Activity() {
                         categories = article.categories
                     )
                 })
+                // Rebuild every archived article's single primary category in bounded batches.
+                var offset = 0
+                while (true) {
+                    val batch = archiveDb.getArticlesForReclassification(50, offset)
+                    if (batch.isEmpty()) break
+                    archiveDb.saveArticles(batch.map { article ->
+                        article.copy(
+                            categories = listOf(classifyArticle(article.title, article.summary))
+                        )
+                    })
+                    offset += batch.size
+                }
                 val counts = archiveDb.getCategoryCounts()
                 val totalArchived = archiveDb.getTotalArticleCount()
                 mainHandler.post {
@@ -424,7 +436,6 @@ class MainActivity : Activity() {
         "环境与气候" -> Color.rgb(74, 133, 72)
         "健康与医学" -> Color.rgb(0, 133, 125)
         "教育、文化与体育" -> Color.rgb(112, 94, 170)
-        "其他" -> Color.rgb(112, 119, 128)
         else -> Color.rgb(55, 85, 120)
     }
 
