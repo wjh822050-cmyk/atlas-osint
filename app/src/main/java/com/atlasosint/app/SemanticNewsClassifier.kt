@@ -255,7 +255,7 @@ class SemanticNewsClassifier(context: Context) : AutoCloseable {
         if (topic.length > MAX_DYNAMIC_CATEGORY_LENGTH) {
             topic = topic.take(MAX_DYNAMIC_CATEGORY_LENGTH).trim()
         }
-        return topic.ifBlank { title.trim().take(MAX_DYNAMIC_CATEGORY_LENGTH).ifBlank { "新闻主题" } }
+        return topic.ifBlank { title.trim().take(MAX_DYNAMIC_CATEGORY_LENGTH).ifBlank { summary.trim().take(MAX_DYNAMIC_CATEGORY_LENGTH) } }
     }
 
     private fun dynamicDescription(name: String): String =
