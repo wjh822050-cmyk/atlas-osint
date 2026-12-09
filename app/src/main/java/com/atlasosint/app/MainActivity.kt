@@ -50,6 +50,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         archiveDb = NewsArchiveDbHelper(this)
+        semanticClassifier = SemanticNewsClassifier(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -80,7 +81,7 @@ class MainActivity : Activity() {
         })
 
         statusView = TextView(this).apply {
-            text = "准备读取新闻…"
+            text = "正在准备多语言语义分类模型…"
             textSize = 15f
             setTextColor(Color.rgb(0, 121, 107))
             setPadding(0, 0, 0, 16)
@@ -94,11 +95,22 @@ class MainActivity : Activity() {
         ))
         setContentView(root)
         executor.execute {
+            val modelReady = try {
+                semanticClassifier.initialize(archiveDb.getCategoryCounts().keys)
+                true
+            } catch (error: Exception) {
+                false
+            }
             reclassifyArchive()
             val counts = archiveDb.getCategoryCounts()
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 categoryCounts = counts
+                statusView.text = if (modelReady) {
+                    "多语言语义分类模型已就绪，正在自动整理历史报道…"
+                } else {
+                    "多语言模型暂不可用，当前使用本地基础分类规则；联网后会自动重试。"
+                }
                 renderCurrentScreen()
             }
         }
@@ -130,7 +142,12 @@ class MainActivity : Activity() {
                         link = article.link,
                         publishedAt = article.publishedAt,
                         summary = article.summary,
-                        categories = article.categories
+                        categories = article.categories,
+                        classificationVersion = if (semanticClassifier.isReady) {
+                            semanticClassifier.classificationVersion
+                        } else {
+                            0
+                        }
                     )
                 })
                 reclassifyArchive()
@@ -159,16 +176,17 @@ class MainActivity : Activity() {
     }
 
     private fun reclassifyArchive() {
-        var offset = 0
+        if (!semanticClassifier.isReady) return
+        val version = semanticClassifier.classificationVersion
         while (true) {
-            val batch = archiveDb.getArticlesForReclassification(50, offset)
+            val batch = archiveDb.getArticlesForReclassification(50, version)
             if (batch.isEmpty()) break
             archiveDb.saveArticles(batch.map { article ->
                 article.copy(
-                    categories = classifyArticle(article.title, article.summary)
+                    categories = classifyArticle(article.title, article.summary),
+                    classificationVersion = version
                 )
             })
-            offset += batch.size
         }
     }
 
@@ -411,11 +429,22 @@ class MainActivity : Activity() {
         return plainText.replace(Regex("\\s+"), " ").trim().take(MAX_SUMMARY_LENGTH)
     }
 
-    /**
-     * Temporary multi-label baseline. The semantic model will replace keyword scoring;
-     * every independently supported subject category is retained instead of selecting one.
-     */
     private fun classifyArticle(title: String, summary: String): List<String> {
+        if (semanticClassifier.isReady) {
+            return try {
+                semanticClassifier.classify(title, summary)
+            } catch (_: Exception) {
+                fallbackClassifyArticle(title, summary)
+            }
+        }
+        return fallbackClassifyArticle(title, summary)
+    }
+
+    /**
+     * Local multi-label fallback used only while the semantic model is unavailable.
+     * It retains all independently matched categories rather than selecting one.
+     */
+    private fun fallbackClassifyArticle(title: String, summary: String): List<String> {
         val headline = title.lowercase(Locale.ROOT)
         val body = summary.lowercase(Locale.ROOT)
         val rules = linkedMapOf(
@@ -516,6 +545,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         mainHandler.removeCallbacks(autoRefreshRunnable)
         executor.shutdownNow()
+        semanticClassifier.close()
         super.onDestroy()
     }
 
