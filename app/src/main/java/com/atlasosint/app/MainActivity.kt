@@ -124,7 +124,7 @@ class MainActivity : Activity() {
             reclassifyArchive()
             val counts = archiveDb.getCategoryCounts()
             mainHandler.post {
-                if (isFinishing || isDestroyed) return@post
+                if (isFinishing || isDestroyed || !appIsForeground) return@post
                 categoryCounts = counts
                 if (!modelReady) {
                     statusView.text =
@@ -207,9 +207,9 @@ class MainActivity : Activity() {
     }
 
     private fun reclassifyArchive() {
-        if (!semanticClassifier.isReady) return
+        if (!appIsForeground || !semanticClassifier.isReady) return
         val version = semanticClassifier.classificationVersion
-        while (true) {
+        while (appIsForeground) {
             val batch = archiveDb.getArticlesForReclassification(50, version)
             if (batch.isEmpty()) break
             archiveDb.saveArticles(batch.map { article ->
