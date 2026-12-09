@@ -10,7 +10,8 @@ data class ArchivedArticle(
     val link: String,
     val publishedAt: String,
     val summary: String,
-    val categories: List<String>
+    val categories: List<String>,
+    val classificationVersion: Int = 0
 )
 
 class NewsArchiveDbHelper(context: Context) :
@@ -29,7 +30,8 @@ class NewsArchiveDbHelper(context: Context) :
                 title TEXT NOT NULL,
                 published_at TEXT NOT NULL DEFAULT '',
                 summary TEXT NOT NULL DEFAULT '',
-                saved_at INTEGER NOT NULL
+                saved_at INTEGER NOT NULL,
+                classification_version INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -70,6 +72,11 @@ class NewsArchiveDbHelper(context: Context) :
                 arrayOf(System.currentTimeMillis())
             )
         }
+        if (oldVersion < 6) {
+            db.execSQL(
+                "ALTER TABLE articles ADD COLUMN classification_version INTEGER NOT NULL DEFAULT 0"
+            )
+        }
     }
 
     fun saveArticles(articles: List<ArchivedArticle>) {
@@ -91,6 +98,7 @@ class NewsArchiveDbHelper(context: Context) :
                     put("published_at", article.publishedAt)
                     put("summary", article.summary.take(MAX_SUMMARY_LENGTH))
                     put("saved_at", System.currentTimeMillis())
+                    put("classification_version", article.classificationVersion)
                 }
                 db.insertWithOnConflict(
                     "articles", null, values, SQLiteDatabase.CONFLICT_REPLACE
@@ -170,16 +178,17 @@ class NewsArchiveDbHelper(context: Context) :
         return result
     }
 
-    fun getArticlesForReclassification(limit: Int, offset: Int): List<ArchivedArticle> {
+    fun getArticlesForReclassification(limit: Int, requiredVersion: Int): List<ArchivedArticle> {
         val result = mutableListOf<ArchivedArticle>()
         readableDatabase.rawQuery(
             """
-            SELECT title, link, published_at, summary
+            SELECT title, link, published_at, summary, classification_version
             FROM articles
+            WHERE classification_version < ?
             ORDER BY link ASC
-            LIMIT ? OFFSET ?
+            LIMIT ?
             """.trimIndent(),
-            arrayOf(limit.toString(), offset.toString())
+            arrayOf(requiredVersion.toString(), limit.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 result.add(
@@ -188,7 +197,8 @@ class NewsArchiveDbHelper(context: Context) :
                         link = cursor.getString(1),
                         publishedAt = cursor.getString(2),
                         summary = cursor.getString(3),
-                        categories = emptyList()
+                        categories = emptyList(),
+                        classificationVersion = cursor.getInt(4)
                     )
                 )
             }
@@ -204,7 +214,7 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 5
+        private const val DATABASE_VERSION = 6
         private const val MAX_SUMMARY_LENGTH = 400
     }
 }
