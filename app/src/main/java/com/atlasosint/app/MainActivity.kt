@@ -418,7 +418,7 @@ class MainActivity : Activity() {
             .replace(Regex("""^(突发|快讯|独家|最新消息|消息称|报道说)[：:，,\s]*"""), "")
             .replace(Regex("""[\[【（(].*?[\]】）)]"""), "")
         val actionWords = listOf(
-            "重申", "宣布", "提出", "发布", "推动", "讨论", "警告", "呼吁", "支持",
+            "重申", "宣布", "提出", "发表", "发布", "出台", "公布", "推动", "讨论", "警告", "呼吁", "支持",
             "反对", "批准", "通过", "签署", "启动", "加强", "扩大", "调整", "回应",
             "表示", "称", "指出", "认为", "会见", "访问", "承诺", "计划"
         )
@@ -427,6 +427,7 @@ class MainActivity : Activity() {
             .minByOrNull { it.first }
         if (action != null) topic = topic.substring(action.first + action.second.length)
         topic = topic
+            .replace(Regex("""^(美国|中国|俄罗斯|乌克兰|英国|法国|德国|日本|韩国|一篇|一项|一份|一场|有关|关于)"""), "")
             .replace(Regex("""^[，。！？；：、\s]+"""), "")
             .replace(Regex("""(引发争议|引发关注|受到关注|作出回应)$"""), "")
             .trim()
@@ -441,7 +442,7 @@ class MainActivity : Activity() {
             connectTimeout = 15_000
             readTimeout = 20_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.8.0")
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.9.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
         }
 
