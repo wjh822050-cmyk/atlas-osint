@@ -311,7 +311,7 @@ class MainActivity : Activity() {
             connectTimeout = 15_000
             readTimeout = 20_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.7.0")
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.8.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
         }
 
@@ -480,7 +480,7 @@ class MainActivity : Activity() {
             .replace(Regex("""[^\p{IsHan}A-Za-z0-9·]"""), "")
             .take(10)
             .trim()
-        return if (summarySubject.length >= 2) summarySubject else cleanTitle.take(10).ifBlank { "新闻专题" }
+        return if (summarySubject.length >= 2) summarySubject else cleanTitle.take(10).ifBlank { title.take(10) }
     }
 
     private fun categoryColor(category: String): Int = when (category) {
