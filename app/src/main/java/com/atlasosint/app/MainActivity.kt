@@ -174,8 +174,14 @@ class MainActivity : Activity() {
                     if (isFinishing || isDestroyed) return@post
                     val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
                     categoryCounts = counts
-                    statusView.text =
-                        "更新成功：检查 ${articles.size} 条，新归档 ${newArticles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。"
+                    statusView.text = when {
+                        semanticClassifier.isReady ->
+                            "更新成功：检查 ${articles.size} 条，新归档 ${newArticles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。"
+                        semanticClassifier.hasCachedModelFiles ->
+                            "新闻已更新；正在加载本地多语言语义模型（${updatedAt}）。"
+                        else ->
+                            "新闻已更新；首次准备多语言语义模型约需下载 135 MB（${updatedAt}）。"
+                    }
                     renderCurrentScreen()
                 }
             } catch (error: Exception) {
