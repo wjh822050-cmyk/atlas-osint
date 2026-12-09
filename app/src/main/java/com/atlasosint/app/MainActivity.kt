@@ -94,6 +94,7 @@ class MainActivity : Activity() {
         ))
         setContentView(root)
         executor.execute {
+            archiveDb.removeCategory("待判定")
             val counts = archiveDb.getCategoryCounts()
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
@@ -170,7 +171,7 @@ class MainActivity : Activity() {
         })
         categoryOrder.forEach { category ->
             val count = categoryCounts[category] ?: 0
-            if (count == 0 && category != "待判定") return@forEach
+            if (count == 0) return@forEach
             contentContainer.addView(TextView(this).apply {
                 text = "$category     $count 篇报道   ›"; textSize = 18f
                 setTextColor(categoryColor(category))
@@ -508,9 +509,6 @@ class MainActivity : Activity() {
             categories.add("教育、文化与体育")
         }
 
-        if (categories.isEmpty()) {
-            categories.add("待判定")
-        }
         return categories.toList()
     }
 
