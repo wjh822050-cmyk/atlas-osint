@@ -43,9 +43,11 @@ class MainActivity : Activity() {
 
     private val autoRefreshRunnable = object : Runnable {
         override fun run() {
-            if (!isFinishing && !isDestroyed) {
+            if (appIsForeground && !isFinishing && !isDestroyed) {
                 loadVoAFeed()
-                mainHandler.postDelayed(this, AUTO_REFRESH_INTERVAL_MS)
+                if (appIsForeground && !isFinishing && !isDestroyed) {
+                    mainHandler.postDelayed(this, AUTO_REFRESH_INTERVAL_MS)
+                }
             }
         }
     }
