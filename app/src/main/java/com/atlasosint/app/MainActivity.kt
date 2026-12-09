@@ -132,9 +132,6 @@ class MainActivity : Activity() {
                 mainHandler.post {
                     if (isFinishing || isDestroyed) return@post
                     val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                    val categorizedCount = classifiedArticles.count {
-                        it.categories.isNotEmpty() && "待判定" !in it.categories
-                    }
                     categoryCounts = counts
                     statusView.text =
                         "更新成功：本次检查 ${articles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。"
@@ -271,7 +268,7 @@ class MainActivity : Activity() {
             connectTimeout = 15_000
             readTimeout = 20_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.4")
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.5.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
         }
 
