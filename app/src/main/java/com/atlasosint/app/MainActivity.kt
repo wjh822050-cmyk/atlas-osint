@@ -24,7 +24,14 @@ class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var statusView: TextView
-    private lateinit var articlesContainer: LinearLayout
+    private lateinit var contentContainer: LinearLayout
+    private var currentArticles: List<VoAArticle> = emptyList()
+    private var selectedCategory: String? = null
+    private val categoryOrder = listOf(
+        "政治", "军事与安全", "司法", "国际关系", "经济与金融",
+        "科技与产业", "社会与民生", "历史", "历史争议事件",
+        "环境与气候", "健康与医学", "教育、文化与体育", "待判定"
+    )
 
     private val autoRefreshRunnable = object : Runnable {
         override fun run() {
@@ -57,12 +64,11 @@ class MainActivity : Activity() {
         }
         root.addView(source)
 
-        val classificationInfo = TextView(this).apply {
-            text = "自动分类：结合报道标题与 RSS 摘要；一篇报道可归入多个类别"
-            textSize = 12f
+        root.addView(TextView(this).apply {
+            text = "先选择新闻类别，再查看该类别下的报道。每篇报道可同时归入多个类别。"
+            textSize = 13f
             setPadding(0, 0, 0, 12)
-        }
-        root.addView(classificationInfo)
+        })
 
         statusView = TextView(this).apply {
             text = "准备读取新闻…"
@@ -71,20 +77,11 @@ class MainActivity : Activity() {
         }
         root.addView(statusView)
 
-        articlesContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        val scrollView = ScrollView(this).apply {
-            addView(articlesContainer)
-        }
-        root.addView(
-            scrollView,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
-        )
+        contentContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scrollView = ScrollView(this).apply { addView(contentContainer) }
+        root.addView(scrollView, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
         setContentView(root)
     }
 
@@ -116,47 +113,8 @@ class MainActivity : Activity() {
                     }
                     statusView.text =
                         "更新成功：${articles.size} 条新闻；已识别分类 ${categorizedCount} 条（${updatedAt}）。每 5 分钟自动检查一次。"
-                    articlesContainer.removeAllViews()
-                    classifiedArticles.forEachIndexed { index, article ->
-                        val row = LinearLayout(this).apply {
-                            orientation = LinearLayout.VERTICAL
-                            setPadding(0, 14, 0, 14)
-                        }
-                        val titleView = TextView(this).apply {
-                            text = "${index + 1}. ${article.title}" +
-                                if (article.publishedAt.isBlank()) "" else "\n${article.publishedAt}"
-                            textSize = 17f
-                            isClickable = true
-                            setOnClickListener {
-                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link)))
-                            }
-                        }
-                        row.addView(titleView)
-
-                        val categoryView = TextView(this).apply {
-                            text = "分类：${article.categories.joinToString("、")}"
-                            textSize = 13f
-                            setPadding(0, 7, 0, 0)
-                        }
-                        row.addView(categoryView)
-
-                        if (article.summary.isNotBlank()) {
-                            val summaryView = TextView(this).apply {
-                                text = article.summary
-                                textSize = 13f
-                                setPadding(0, 6, 0, 0)
-                            }
-                            row.addView(summaryView)
-                        }
-                        articlesContainer.addView(row)
-                        if (index < classifiedArticles.lastIndex) {
-                            val divider = TextView(this).apply {
-                                text = "────────────────────"
-                                textSize = 10f
-                            }
-                            articlesContainer.addView(divider)
-                        }
-                    }
+                    currentArticles = classifiedArticles
+                    renderCurrentScreen()
                 }
             } catch (error: Exception) {
                 mainHandler.post {
@@ -168,6 +126,56 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun renderCurrentScreen() {
+        contentContainer.removeAllViews()
+        val category = selectedCategory
+        if (category == null) renderCategoryHome() else renderCategoryArticles(category)
+    }
+
+    private fun renderCategoryHome() {
+        contentContainer.addView(TextView(this).apply {
+            text = "新闻类别"; textSize = 21f; setPadding(0, 8, 0, 12)
+        })
+        categoryOrder.forEach { category ->
+            val count = currentArticles.count { category in it.categories }
+            if (count == 0 && category != "待判定") return@forEach
+            contentContainer.addView(TextView(this).apply {
+                text = "$category     $count 篇报道   ›"; textSize = 18f
+                setPadding(14, 18, 14, 18); isClickable = true
+                setOnClickListener { selectedCategory = category; renderCurrentScreen() }
+            })
+            contentContainer.addView(TextView(this).apply { text = "────────────────────────"; textSize = 10f })
+        }
+        contentContainer.addView(TextView(this).apply {
+            text = "点击类别名称，查看对应报道。新闻列表每 5 分钟自动更新。"
+            textSize = 12f; setPadding(0, 14, 0, 12)
+        })
+    }
+
+    private fun renderCategoryArticles(category: String) {
+        contentContainer.addView(TextView(this).apply {
+            text = "‹ 返回全部类别"; textSize = 16f; setPadding(0, 8, 0, 18); isClickable = true
+            setOnClickListener { selectedCategory = null; renderCurrentScreen() }
+        })
+        contentContainer.addView(TextView(this).apply { text = category; textSize = 22f; setPadding(0, 0, 0, 6) })
+        val matches = currentArticles.filter { category in it.categories }
+        contentContainer.addView(TextView(this).apply { text = "共 ${matches.size} 篇报道"; textSize = 13f; setPadding(0, 0, 0, 12) })
+        if (matches.isEmpty()) {
+            contentContainer.addView(TextView(this).apply { text = "目前没有归入此类别的报道。"; textSize = 15f; setPadding(0, 18, 0, 18) })
+            return
+        }
+        matches.forEachIndexed { index, article ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 14, 0, 14) }
+            row.addView(TextView(this).apply {
+                text = "${index + 1}. ${article.title}"; textSize = 17f; isClickable = true
+                setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link))) }
+            })
+            if (article.publishedAt.isNotBlank()) row.addView(TextView(this).apply { text = article.publishedAt; textSize = 12f; setPadding(0, 5, 0, 0) })
+            if (article.summary.isNotBlank()) row.addView(TextView(this).apply { text = article.summary; textSize = 13f; setPadding(0, 7, 0, 0) })
+            contentContainer.addView(row)
+            if (index < matches.lastIndex) contentContainer.addView(TextView(this).apply { text = "────────────────────────"; textSize = 10f })
+        }
+    }
     private fun fetchVoAArticles(): List<VoAArticle> {
         val connection = (URL(VOA_RSS_URL).openConnection() as HttpsURLConnection).apply {
             requestMethod = "GET"
