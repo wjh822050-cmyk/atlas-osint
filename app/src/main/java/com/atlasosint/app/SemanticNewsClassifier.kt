@@ -34,6 +34,17 @@ class SemanticNewsClassifier(context: Context) : AutoCloseable {
     private var tokenizer: HuggingFaceTokenizer? = null
     private val embeddingCache = mutableMapOf<String, FloatArray>()
     private val dynamicCategories = linkedSetOf<String>()
+    @Volatile private var downloadsAllowed = true
+    @Volatile private var activeConnection: HttpsURLConnection? = null
+
+    fun resumeDownloads() {
+        downloadsAllowed = true
+    }
+
+    fun cancelActiveDownload() {
+        downloadsAllowed = false
+        activeConnection?.disconnect()
+    }
 
     val isReady: Boolean
         get() = session != null && tokenizer != null
@@ -259,6 +270,7 @@ class SemanticNewsClassifier(context: Context) : AutoCloseable {
             return
         }
 
+        if (!downloadsAllowed) throw InterruptedException("应用已离开前台，暂停模型下载")
         val temporary = File(destination.parentFile, destination.name + ".part")
         temporary.delete()
         val connection = (URL(url).openConnection() as HttpsURLConnection).apply {
@@ -267,7 +279,9 @@ class SemanticNewsClassifier(context: Context) : AutoCloseable {
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.9.0")
         }
+        activeConnection = connection
         try {
+            if (!downloadsAllowed) throw InterruptedException("应用已离开前台，暂停模型下载")
             if (connection.responseCode !in 200..299) {
                 throw IllegalStateException("模型文件下载失败：HTTP ${connection.responseCode}")
             }
@@ -275,6 +289,7 @@ class SemanticNewsClassifier(context: Context) : AutoCloseable {
                 temporary.outputStream().buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
+                        if (!downloadsAllowed) throw InterruptedException("应用已离开前台，暂停模型下载")
                         val count = input.read(buffer)
                         if (count < 0) break
                         output.write(buffer, 0, count)
@@ -289,6 +304,7 @@ class SemanticNewsClassifier(context: Context) : AutoCloseable {
             check(temporary.renameTo(destination)) { "无法保存模型文件" }
             marker.writeText(expectedSha256)
         } finally {
+            activeConnection = null
             connection.disconnect()
             temporary.delete()
         }
