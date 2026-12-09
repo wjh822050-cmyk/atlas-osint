@@ -195,7 +195,6 @@ class MainActivity : Activity() {
         )
         orderedCategories.forEach { category ->
             val count = categoryCounts[category] ?: 0
-            if (count == 0) return@forEach
             contentContainer.addView(TextView(this).apply {
                 text = "$category     $count 篇报道   ›"; textSize = 18f
                 setTextColor(categoryColor(category))
@@ -360,7 +359,16 @@ class MainActivity : Activity() {
                     if (article != null) {
                         assignArticleCategory(article, category)
                     } else {
-                        statusView.text = "请在具体报道中创建并归类，新类别会自动保存。"
+                        executor.execute {
+                            archiveDb.createCategory(category)
+                            val counts = archiveDb.getCategoryCounts()
+                            mainHandler.post {
+                                if (isFinishing || isDestroyed) return@post
+                                categoryCounts = counts
+                                statusView.text = "已创建类别：$category"
+                                renderCurrentScreen()
+                            }
+                        }
                     }
                 }
             }
