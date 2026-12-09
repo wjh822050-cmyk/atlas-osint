@@ -25,8 +25,12 @@ class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var statusView: TextView
     private lateinit var contentContainer: LinearLayout
-    private var currentArticles: List<VoAArticle> = emptyList()
+    private lateinit var archiveDb: NewsArchiveDbHelper
+    private var categoryCounts: Map<String, Int> = emptyMap()
     private var selectedCategory: String? = null
+    private var categoryOffset = 0
+    private var categoryLoading = false
+    private var loadMoreView: TextView? = null
     private val categoryOrder = listOf(
         "政治", "军事与安全", "司法", "国际关系", "经济与金融",
         "科技与产业", "社会与民生", "历史", "历史争议事件",
@@ -44,6 +48,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        archiveDb = NewsArchiveDbHelper(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -83,6 +88,14 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         setContentView(root)
+        executor.execute {
+            val counts = archiveDb.getCategoryCounts()
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                categoryCounts = counts
+                renderCurrentScreen()
+            }
+        }
     }
 
     override fun onStart() {
@@ -105,22 +118,37 @@ class MainActivity : Activity() {
                 val classifiedArticles = articles.map { article ->
                     article.copy(categories = classifyArticle(article.title, article.summary))
                 }
+                archiveDb.saveArticles(classifiedArticles.map { article ->
+                    ArchivedArticle(
+                        title = article.title,
+                        link = article.link,
+                        publishedAt = article.publishedAt,
+                        summary = article.summary,
+                        categories = article.categories
+                    )
+                })
+                val counts = archiveDb.getCategoryCounts()
+                val totalArchived = archiveDb.getTotalArticleCount()
                 mainHandler.post {
                     if (isFinishing || isDestroyed) return@post
                     val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
                     val categorizedCount = classifiedArticles.count {
                         it.categories.isNotEmpty() && "待判定" !in it.categories
                     }
+                    categoryCounts = counts
                     statusView.text =
-                        "更新成功：${articles.size} 条新闻；已识别分类 ${categorizedCount} 条（${updatedAt}）。每 5 分钟自动检查一次。"
-                    currentArticles = classifiedArticles
+                        "更新成功：本次检查 ${articles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。"
                     renderCurrentScreen()
                 }
             } catch (error: Exception) {
+                val counts = archiveDb.getCategoryCounts()
+                val totalArchived = archiveDb.getTotalArticleCount()
                 mainHandler.post {
                     if (isFinishing || isDestroyed) return@post
+                    categoryCounts = counts
                     statusView.text =
-                        "更新失败：${error.message ?: "未知错误"}。请检查网络；如果之前已读取新闻，将保留上次列表。"
+                        "本次更新失败：${error.message ?: "未知错误"}。本机仍保存 ${totalArchived} 条历史报道。"
+                    renderCurrentScreen()
                 }
             }
         }
@@ -137,7 +165,7 @@ class MainActivity : Activity() {
             text = "新闻类别"; textSize = 21f; setPadding(0, 8, 0, 12)
         })
         categoryOrder.forEach { category ->
-            val count = currentArticles.count { category in it.categories }
+            val count = categoryCounts[category] ?: 0
             if (count == 0 && category != "待判定") return@forEach
             contentContainer.addView(TextView(this).apply {
                 text = "$category     $count 篇报道   ›"; textSize = 18f
@@ -153,29 +181,90 @@ class MainActivity : Activity() {
     }
 
     private fun renderCategoryArticles(category: String) {
+        categoryOffset = 0
+        categoryLoading = false
+        loadMoreView = null
         contentContainer.addView(TextView(this).apply {
             text = "‹ 返回全部类别"; textSize = 16f; setPadding(0, 8, 0, 18); isClickable = true
             setOnClickListener { selectedCategory = null; renderCurrentScreen() }
         })
-        contentContainer.addView(TextView(this).apply { text = category; textSize = 22f; setPadding(0, 0, 0, 6) })
-        val matches = currentArticles.filter { category in it.categories }
-        contentContainer.addView(TextView(this).apply { text = "共 ${matches.size} 篇报道"; textSize = 13f; setPadding(0, 0, 0, 12) })
-        if (matches.isEmpty()) {
-            contentContainer.addView(TextView(this).apply { text = "目前没有归入此类别的报道。"; textSize = 15f; setPadding(0, 18, 0, 18) })
-            return
+        contentContainer.addView(TextView(this).apply {
+            text = category; textSize = 22f; setPadding(0, 0, 0, 6)
+        })
+        val count = categoryCounts[category] ?: 0
+        contentContainer.addView(TextView(this).apply {
+            text = "本机已保存 $count 篇报道"; textSize = 13f; setPadding(0, 0, 0, 12)
+        })
+        val loadingView = TextView(this).apply {
+            text = "正在读取本地归档…"; textSize = 14f; setPadding(0, 18, 0, 18)
         }
-        matches.forEachIndexed { index, article ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 14, 0, 14) }
-            row.addView(TextView(this).apply {
-                text = "${index + 1}. ${article.title}"; textSize = 17f; isClickable = true
-                setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link))) }
-            })
-            if (article.publishedAt.isNotBlank()) row.addView(TextView(this).apply { text = article.publishedAt; textSize = 12f; setPadding(0, 5, 0, 0) })
-            if (article.summary.isNotBlank()) row.addView(TextView(this).apply { text = article.summary; textSize = 13f; setPadding(0, 7, 0, 0) })
-            contentContainer.addView(row)
-            if (index < matches.lastIndex) contentContainer.addView(TextView(this).apply { text = "────────────────────────"; textSize = 10f })
+        contentContainer.addView(loadingView)
+        loadCategoryPage(category, 0, loadingView)
+    }
+
+    private fun loadCategoryPage(category: String, offset: Int, loadingView: TextView?) {
+        if (categoryLoading) return
+        categoryLoading = true
+        executor.execute {
+            val matches = archiveDb.getArticlesByCategory(category, CATEGORY_PAGE_SIZE, offset)
+            mainHandler.post {
+                categoryLoading = false
+                if (isFinishing || isDestroyed || selectedCategory != category) return@post
+                loadingView?.let { contentContainer.removeView(it) }
+                loadMoreView?.let { contentContainer.removeView(it) }
+                loadMoreView = null
+                if (offset == 0 && matches.isEmpty()) {
+                    contentContainer.addView(TextView(this).apply {
+                        text = "目前没有归入此类别的报道。"; textSize = 15f
+                        setPadding(0, 18, 0, 18)
+                    })
+                    return@post
+                }
+                matches.forEachIndexed { index, article ->
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(0, 14, 0, 14)
+                    }
+                    row.addView(TextView(this).apply {
+                        text = "${offset + index + 1}. ${article.title}"
+                        textSize = 17f
+                        isClickable = true
+                        setOnClickListener {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link)))
+                        }
+                    })
+                    if (article.publishedAt.isNotBlank()) {
+                        row.addView(TextView(this).apply {
+                            text = article.publishedAt; textSize = 12f
+                            setPadding(0, 5, 0, 0)
+                        })
+                    }
+                    if (article.summary.isNotBlank()) {
+                        row.addView(TextView(this).apply {
+                            text = article.summary; textSize = 13f
+                            setPadding(0, 7, 0, 0)
+                        })
+                    }
+                    contentContainer.addView(row)
+                    contentContainer.addView(TextView(this).apply {
+                        text = "────────────────────────"; textSize = 10f
+                    })
+                }
+                categoryOffset = offset + matches.size
+                if (matches.size == CATEGORY_PAGE_SIZE) {
+                    loadMoreView = TextView(this).apply {
+                        text = "加载更多历史报道"; textSize = 15f
+                        setPadding(0, 18, 0, 24); isClickable = true
+                        setOnClickListener {
+                            loadCategoryPage(category, categoryOffset, null)
+                        }
+                    }
+                    contentContainer.addView(loadMoreView)
+                }
+            }
         }
     }
+
     private fun fetchVoAArticles(): List<VoAArticle> {
         val connection = (URL(VOA_RSS_URL).openConnection() as HttpsURLConnection).apply {
             requestMethod = "GET"
@@ -425,8 +514,9 @@ class MainActivity : Activity() {
     )
 
     companion object {
-        private const val AUTO_REFRESH_INTERVAL_MS = 5 * 60 * 1000L
-        private const val MAX_SUMMARY_LENGTH = 600
+        private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
+        private const val CATEGORY_PAGE_SIZE = 50
+        private const val MAX_SUMMARY_LENGTH = 400
         private const val VOA_RSS_URL =
             "https://www.voachinese.com/api/zm_yql-vomx-tpeybti"
     }
