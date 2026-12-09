@@ -64,34 +64,49 @@ class SemanticNewsClassifier(context: Context) : AutoCloseable {
             dynamicCategories.addAll(existingCategories.filterNot { it in CATEGORY_DESCRIPTIONS })
             return
         }
+        ensureForeground()
         modelDirectory.mkdirs()
         downloadIfNeeded(
             MODEL_URL,
             modelFile,
             MODEL_SHA256
         )
+        ensureForeground()
         downloadIfNeeded(
             TOKENIZER_URL,
             tokenizerFile,
             TOKENIZER_SHA256
         )
+        ensureForeground()
 
         val options = OrtSession.SessionOptions()
         options.setIntraOpNumThreads(2)
         options.setInterOpNumThreads(1)
-        try {
-            session = environment.createSession(modelFile.absolutePath, options)
+        val createdSession = try {
+            environment.createSession(modelFile.absolutePath, options)
         } finally {
             options.close()
         }
-        tokenizer = HuggingFaceTokenizer.newInstance(
-            tokenizerFile.toPath(),
-            mapOf(
-                "maxLength" to MAX_TOKEN_LENGTH.toString(),
-                "modelMaxLength" to MAX_TOKEN_LENGTH.toString(),
-                "truncation" to "true"
+        val createdTokenizer = try {
+            HuggingFaceTokenizer.newInstance(
+                tokenizerFile.toPath(),
+                mapOf(
+                    "maxLength" to MAX_TOKEN_LENGTH.toString(),
+                    "modelMaxLength" to MAX_TOKEN_LENGTH.toString(),
+                    "truncation" to "true"
+                )
             )
-        )
+        } catch (error: Exception) {
+            createdSession.close()
+            throw error
+        }
+        if (!downloadsAllowed) {
+            createdTokenizer.close()
+            createdSession.close()
+            throw InterruptedException("应用已离开前台，停止模型初始化")
+        }
+        session = createdSession
+        tokenizer = createdTokenizer
         dynamicCategories.addAll(existingCategories.filterNot { it in CATEGORY_DESCRIPTIONS })
     }
 
@@ -264,7 +279,14 @@ class SemanticNewsClassifier(context: Context) : AutoCloseable {
     private fun dynamicDescription(name: String): String =
         "A specific news topic, event, policy, dispute, or development concerning $name."
 
+    private fun ensureForeground() {
+        if (!downloadsAllowed) {
+            throw InterruptedException("应用已离开前台，暂停模型初始化")
+        }
+    }
+
     private fun downloadIfNeeded(url: String, destination: File, expectedSha256: String) {
+        ensureForeground()
         val marker = File(destination.parentFile, destination.name + ".verified")
         if (destination.isFile && marker.isFile && marker.readText().trim() == expectedSha256) return
 
