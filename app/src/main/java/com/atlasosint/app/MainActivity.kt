@@ -108,6 +108,9 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         semanticClassifier.resumeDownloads()
+        // Refresh the small RSS feed first so the first launch is not blocked by
+        // the one-time model download. New items are reclassified after the model loads.
+        loadVoAFeed()
         executor.execute {
             val modelReady = try {
                 semanticClassifier.initialize(archiveDb.getCategoryCounts().keys)
@@ -130,7 +133,6 @@ class MainActivity : Activity() {
                 }
             }
         }
-        loadVoAFeed()
         mainHandler.removeCallbacks(autoRefreshRunnable)
         mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
     }
