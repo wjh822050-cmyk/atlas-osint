@@ -1,6 +1,7 @@
 package com.atlasosint.app
 
 import android.app.Activity
+import android.graphics.Color
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -58,6 +59,7 @@ class MainActivity : Activity() {
         val heading = TextView(this).apply {
             text = "美国之音中文网"
             textSize = 24f
+            setTextColor(Color.rgb(28, 72, 125))
             setPadding(0, 0, 0, 8)
         }
         root.addView(heading)
@@ -65,6 +67,7 @@ class MainActivity : Activity() {
         val source = TextView(this).apply {
             text = "来源：VOA 官方 RSS · 每 15 分钟检查一次（应用打开时）"
             textSize = 13f
+            setTextColor(Color.rgb(91, 112, 132))
             setPadding(0, 0, 0, 8)
         }
         root.addView(source)
@@ -72,12 +75,14 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "先选择新闻类别，再查看该类别下的报道。每篇报道可同时归入多个类别。"
             textSize = 13f
+            setTextColor(Color.rgb(85, 98, 115))
             setPadding(0, 0, 0, 12)
         })
 
         statusView = TextView(this).apply {
             text = "准备读取新闻…"
             textSize = 15f
+            setTextColor(Color.rgb(0, 121, 107))
             setPadding(0, 0, 0, 16)
         }
         root.addView(statusView)
@@ -159,13 +164,16 @@ class MainActivity : Activity() {
 
     private fun renderCategoryHome() {
         contentContainer.addView(TextView(this).apply {
-            text = "新闻类别"; textSize = 21f; setPadding(0, 8, 0, 12)
+            text = "新闻类别"; textSize = 21f
+            setTextColor(Color.rgb(28, 72, 125))
+            setPadding(0, 8, 0, 12)
         })
         categoryOrder.forEach { category ->
             val count = categoryCounts[category] ?: 0
             if (count == 0 && category != "待判定") return@forEach
             contentContainer.addView(TextView(this).apply {
                 text = "$category     $count 篇报道   ›"; textSize = 18f
+                setTextColor(categoryColor(category))
                 setPadding(14, 18, 14, 18); isClickable = true
                 setOnClickListener { selectedCategory = category; renderCurrentScreen() }
             })
@@ -173,7 +181,9 @@ class MainActivity : Activity() {
         }
         contentContainer.addView(TextView(this).apply {
             text = "点击类别名称，查看对应报道。应用打开时每 15 分钟检查一次新报道。"
-            textSize = 12f; setPadding(0, 14, 0, 12)
+            textSize = 12f
+            setTextColor(Color.rgb(105, 117, 132))
+            setPadding(0, 14, 0, 12)
         })
     }
 
@@ -182,18 +192,26 @@ class MainActivity : Activity() {
         categoryLoading = false
         loadMoreView = null
         contentContainer.addView(TextView(this).apply {
-            text = "‹ 返回全部类别"; textSize = 16f; setPadding(0, 8, 0, 18); isClickable = true
+            text = "‹ 返回全部类别"; textSize = 16f
+            setTextColor(Color.rgb(30, 112, 170))
+            setPadding(0, 8, 0, 18); isClickable = true
             setOnClickListener { selectedCategory = null; renderCurrentScreen() }
         })
         contentContainer.addView(TextView(this).apply {
-            text = category; textSize = 22f; setPadding(0, 0, 0, 6)
+            text = category; textSize = 22f
+            setTextColor(categoryColor(category))
+            setPadding(0, 0, 0, 6)
         })
         val count = categoryCounts[category] ?: 0
         contentContainer.addView(TextView(this).apply {
-            text = "本机已保存 $count 篇报道"; textSize = 13f; setPadding(0, 0, 0, 12)
+            text = "本机已保存 $count 篇报道"; textSize = 13f
+            setTextColor(Color.rgb(104, 116, 130))
+            setPadding(0, 0, 0, 12)
         })
         val loadingView = TextView(this).apply {
-            text = "正在读取本地归档…"; textSize = 14f; setPadding(0, 18, 0, 18)
+            text = "正在读取本地归档…"; textSize = 14f
+            setTextColor(Color.rgb(0, 121, 107))
+            setPadding(0, 18, 0, 18)
         }
         contentContainer.addView(loadingView)
         loadCategoryPage(category, 0, loadingView)
@@ -225,6 +243,7 @@ class MainActivity : Activity() {
                     row.addView(TextView(this).apply {
                         text = "${offset + index + 1}. ${article.title}"
                         textSize = 17f
+                        setTextColor(Color.rgb(35, 91, 145))
                         isClickable = true
                         setOnClickListener {
                             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link)))
@@ -233,12 +252,14 @@ class MainActivity : Activity() {
                     if (article.publishedAt.isNotBlank()) {
                         row.addView(TextView(this).apply {
                             text = article.publishedAt; textSize = 12f
+                            setTextColor(Color.rgb(119, 128, 140))
                             setPadding(0, 5, 0, 0)
                         })
                     }
                     if (article.summary.isNotBlank()) {
                         row.addView(TextView(this).apply {
                             text = article.summary; textSize = 13f
+                            setTextColor(Color.rgb(75, 86, 101))
                             setPadding(0, 7, 0, 0)
                         })
                     }
@@ -495,6 +516,23 @@ class MainActivity : Activity() {
 
     private fun matchesAny(text: String, vararg phrases: String): Boolean =
         phrases.any { phrase -> text.contains(phrase.lowercase(Locale.ROOT)) }
+
+    private fun categoryColor(category: String): Int = when (category) {
+        "政治" -> Color.rgb(40, 91, 160)
+        "军事与安全" -> Color.rgb(184, 75, 55)
+        "司法" -> Color.rgb(117, 82, 155)
+        "国际关系" -> Color.rgb(0, 126, 137)
+        "经济与金融" -> Color.rgb(31, 132, 91)
+        "科技与产业" -> Color.rgb(30, 125, 170)
+        "社会与民生" -> Color.rgb(190, 116, 35)
+        "历史" -> Color.rgb(135, 101, 62)
+        "历史争议事件" -> Color.rgb(153, 66, 83)
+        "环境与气候" -> Color.rgb(74, 133, 72)
+        "健康与医学" -> Color.rgb(0, 133, 125)
+        "教育、文化与体育" -> Color.rgb(112, 94, 170)
+        "待判定" -> Color.rgb(112, 119, 128)
+        else -> Color.rgb(55, 85, 120)
+    }
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(autoRefreshRunnable)
