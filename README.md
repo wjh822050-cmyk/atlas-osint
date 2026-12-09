@@ -1,21 +1,29 @@
 # ATLAS OSINT
 
-当前仓库已重置为最小 Android 工程空壳，等待重新确定产品方向。
+ATLAS OSINT 是一个轻量级 Android 新闻采集与分类应用。目前接入美国之音中文网（VOA）官方 RSS。
 
-## 当前仅保留
+## 当前功能
 
-- 一个原生 Android 应用模块（Kotlin）。
-- 一个最小启动页面。
-- Android Gradle Plugin、Kotlin 插件和基础 Gradle 配置。
-- GitHub Actions 调试构建与单元测试工作流。
+- 应用处于前台时，启动后检查新闻，并每 15 分钟自动检查一次。
+- 解析 RSS 标题、发布时间和短摘要。
+- 根据报道标题与摘要使用本地关键词规则进行多类别归类；不调用收费 AI 服务。
+- 首页按类别浏览报道；同一篇报道可以出现在多个类别中。
+- 使用 Android 内置 SQLite 保存标题、原文链接、发布时间、短摘要和类别关系。
+- 相同原文链接去重；每个类别分页读取，每页最多 50 篇。
+- 点击报道标题打开 VOA 原文。
 
-## 当前不包含
+## 当前限制
 
-原有研究需求、问题拆解、信息搜集计划、联网采集、外部数据源、SQLite 数据层、业务模型和相关测试均已从当前工程版本移除。
+- 目前只接入 VOA 中文网 RSS，不代表已接入全球媒体。
+- RSS 当前最多读取 30 条；只能归档 RSS 实际提供的报道，不能找回源站已从 RSS 移除的全部历史报道。
+- 应用关闭或退到后台后停止定时采集；重新进入前台后继续检查。
+- 本地归档不会因正常退出应用而清空，但卸载应用、清除应用数据或设备损坏可能导致数据丢失。
+- 分类使用透明的本地关键词规则，不是语义 AI，可能出现误分类，需要用真实报道持续校正。
+- 当前不保存图片或整篇网页，只保存短摘要和元数据，以控制存储占用。
 
 ## 构建
 
-需要 JDK 17、Android SDK 35 和 Gradle 8.14.8：
+需要 JDK 17、Android SDK 35 和 Gradle 8.14.8。
 
 ```bash
 gradle --no-daemon :app:testDebugUnitTest
@@ -24,8 +32,11 @@ gradle --no-daemon :app:assembleDebug
 
 APK 输出位置：`app/build/outputs/apk/debug/app-debug.apk`。
 
-## 版本
+当前工程没有单元测试用例源文件；测试任务目前只用于保持构建检查入口，不应将其误认为已覆盖业务逻辑的测试。
 
-应用 ID：`com.atlasosint.app`
+## 应用信息
 
-本次空壳版本：`0.4.0`（versionCode 4）。
+- 应用 ID：`com.atlasosint.app`
+- 当前版本：`0.5.0`（versionCode 5）
+- 数据库：Android 内置 SQLite
+- 第三方运行时依赖：无
