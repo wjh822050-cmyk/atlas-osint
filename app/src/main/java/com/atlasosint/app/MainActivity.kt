@@ -94,6 +94,7 @@ class MainActivity : Activity() {
         ))
         setContentView(root)
         executor.execute {
+            reclassifyArchive()
             val counts = archiveDb.getCategoryCounts()
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
@@ -132,18 +133,7 @@ class MainActivity : Activity() {
                         categories = article.categories
                     )
                 })
-                // Rebuild every archived article's single primary category in bounded batches.
-                var offset = 0
-                while (true) {
-                    val batch = archiveDb.getArticlesForReclassification(50, offset)
-                    if (batch.isEmpty()) break
-                    archiveDb.saveArticles(batch.map { article ->
-                        article.copy(
-                            categories = listOf(classifyArticle(article.title, article.summary))
-                        )
-                    })
-                    offset += batch.size
-                }
+                reclassifyArchive()
                 val counts = archiveDb.getCategoryCounts()
                 val totalArchived = archiveDb.getTotalArticleCount()
                 mainHandler.post {
@@ -165,6 +155,20 @@ class MainActivity : Activity() {
                     renderCurrentScreen()
                 }
             }
+        }
+    }
+
+    private fun reclassifyArchive() {
+        var offset = 0
+        while (true) {
+            val batch = archiveDb.getArticlesForReclassification(50, offset)
+            if (batch.isEmpty()) break
+            archiveDb.saveArticles(batch.map { article ->
+                article.copy(
+                    categories = listOf(classifyArticle(article.title, article.summary))
+                )
+            })
+            offset += batch.size
         }
     }
 
