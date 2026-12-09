@@ -81,6 +81,10 @@ class NewsArchiveDbHelper(context: Context) :
         }
     }
 
+    fun removeCategory(category: String) {
+        writableDatabase.delete("article_categories", "category = ?", arrayOf(category))
+    }
+
     fun getCategoryCounts(): Map<String, Int> {
         val result = linkedMapOf<String, Int>()
         readableDatabase.rawQuery(
