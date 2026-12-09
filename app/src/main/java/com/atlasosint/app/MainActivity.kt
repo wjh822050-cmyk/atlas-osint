@@ -536,9 +536,9 @@ class MainActivity : Activity() {
         val rules = linkedMapOf(
             "历史争议事件" to listOf("六四事件", "六四天安门", "六四屠杀", "八九民运", "天安门镇压", "1989年天安门"),
             "司法" to listOf("战争罪", "反人类罪", "国际刑事法院", "国际法院", "逮捕令", "司法调查", "起诉", "审判", "判决", "检察官", "法院", "法庭", "法律责任", "国际法", "war crime", "arrest warrant", "prosecutor", "trial", "court ruling"),
-            "军事与安全" to listOf("入侵", "侵略", "发动战争", "军事入侵", "武装入侵", "战争", "战事", "战场", "攻势", "空袭", "导弹袭击", "军队", "军事行动", "武装冲突", "invasion", "invaded", "war", "airstrike", "missile strike"),
+            "军事与安全" to listOf("防务", "国防", "军事", "军事部署", "防御体系", "第一岛链", "军事力量", "国防预算", "入侵", "侵略", "发动战争", "军事入侵", "武装入侵", "战争", "战事", "战场", "攻势", "空袭", "导弹袭击", "军队", "军事行动", "武装冲突", "defense", "military", "invasion", "invaded", "war", "airstrike", "missile strike"),
             "政治" to listOf("总统", "总理", "政府", "政策", "政策文件", "政策文稿", "政党", "选举", "大选", "议会", "国会", "内阁", "执政", "反对党", "政治", "白宫", "竞选", "president", "prime minister", "government policy", "election", "parliament", "congress", "political"),
-            "国际关系" to listOf("外交", "外交部", "峰会", "双边关系", "外交关系", "国际谈判", "外交官", "大使", "联合国安理会", "制裁", "国际联盟", "diplomatic", "summit", "bilateral", "foreign ministers", "sanctions"),
+            "国际关系" to listOf("亚太", "印太", "盟友", "伙伴关系", "地区安全", "联盟", "东盟", "外交", "外交部", "峰会", "双边关系", "外交关系", "国际谈判", "外交官", "大使", "联合国安理会", "制裁", "国际联盟", "indo-pacific", "asia-pacific", "diplomatic", "summit", "bilateral", "foreign ministers", "sanctions"),
             "经济与金融" to listOf("经济", "金融", "通货膨胀", "通胀", "利率", "央行", "股市", "股价", "贸易", "关税", "出口", "进口", "失业率", "就业数据", "财政预算", "经济增长", "economy", "inflation", "interest rates", "stock market", "tariff", "trade", "unemployment"),
             "科技与产业" to listOf("人工智能", "芯片", "半导体", "科技", "技术突破", "网络安全", "数据泄露", "软件", "机器人", "航天", "科学研究", "科研", "artificial intelligence", "semiconductor", "cybersecurity", "technology"),
             "社会与民生" to listOf("民众", "社会", "抗议", "示威", "罢工", "移民", "难民", "住房", "贫困", "人口", "社会保障", "公共交通", "犯罪", "社区", "protest", "demonstration", "immigration", "refugees", "cost of living"),
