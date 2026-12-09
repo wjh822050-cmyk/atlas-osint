@@ -28,6 +28,8 @@ class MainActivity : Activity() {
     private lateinit var contentContainer: LinearLayout
     private lateinit var archiveDb: NewsArchiveDbHelper
     private lateinit var semanticClassifier: SemanticNewsClassifier
+    @Volatile private var appIsForeground = false
+    @Volatile private var activeFeedConnection: HttpsURLConnection? = null
     private var categoryCounts: Map<String, Int> = emptyMap()
     private var selectedCategory: String? = null
     private var categoryOffset = 0
@@ -107,6 +109,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        appIsForeground = true
         semanticClassifier.resumeDownloads()
         // Refresh the small RSS feed first so the first launch is not blocked by
         // the one-time model download. New items are reclassified after the model loads.
@@ -138,16 +141,21 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        appIsForeground = false
         mainHandler.removeCallbacks(autoRefreshRunnable)
+        activeFeedConnection?.disconnect()
         semanticClassifier.cancelActiveDownload()
         super.onStop()
     }
 
     private fun loadVoAFeed() {
+        if (!appIsForeground) return
         statusView.text = "正在检查 VOA 新闻更新…"
         executor.execute {
+            if (!appIsForeground) return@execute
             try {
                 val articles = fetchVoAArticles()
+                if (!appIsForeground) return@execute
                 val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
                 val newArticles = articles.filterNot { it.link in knownLinks }
                 val classifiedArticles = newArticles.map { article ->
@@ -171,7 +179,7 @@ class MainActivity : Activity() {
                 val counts = archiveDb.getCategoryCounts()
                 val totalArchived = archiveDb.getTotalArticleCount()
                 mainHandler.post {
-                    if (isFinishing || isDestroyed) return@post
+                    if (isFinishing || isDestroyed || !appIsForeground) return@post
                     val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
                     categoryCounts = counts
                     statusView.text = when {
@@ -188,7 +196,7 @@ class MainActivity : Activity() {
                 val counts = archiveDb.getCategoryCounts()
                 val totalArchived = archiveDb.getTotalArticleCount()
                 mainHandler.post {
-                    if (isFinishing || isDestroyed) return@post
+                    if (isFinishing || isDestroyed || !appIsForeground) return@post
                     categoryCounts = counts
                     statusView.text =
                         "本次更新失败：${error.message ?: "未知错误"}。本机仍保存 ${totalArchived} 条历史报道。"
@@ -374,13 +382,16 @@ class MainActivity : Activity() {
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
         }
 
+        activeFeedConnection = connection
         try {
+            if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
             val responseCode = connection.responseCode
             if (responseCode !in 200..299) {
                 throw IOException("VOA RSS 返回 HTTP $responseCode")
             }
             return connection.inputStream.use { parseFeed(it) }
         } finally {
+            activeFeedConnection = null
             connection.disconnect()
         }
     }
