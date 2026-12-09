@@ -29,8 +29,7 @@ class NewsArchiveDbHelper(context: Context) :
                 title TEXT NOT NULL,
                 published_at TEXT NOT NULL DEFAULT '',
                 summary TEXT NOT NULL DEFAULT '',
-                saved_at INTEGER NOT NULL,
-                category_locked INTEGER NOT NULL DEFAULT 0
+                saved_at INTEGER NOT NULL
             )
             """.trimIndent()
         )
@@ -78,88 +77,39 @@ class NewsArchiveDbHelper(context: Context) :
         db.beginTransaction()
         try {
             articles.forEach { article ->
-                var manuallyLocked = false
-                val existingCategories = mutableListOf<String>()
-                db.query(
-                    "articles", arrayOf("category_locked"), "link = ?",
-                    arrayOf(article.link), null, null, null
-                ).use { cursor ->
-                    if (cursor.moveToFirst()) manuallyLocked = cursor.getInt(0) == 1
+                val category = article.categories.singleOrNull()?.trim().orEmpty()
+                require(category.isNotBlank()) {
+                    "每篇报道必须且只能有一个有效类别"
                 }
-                if (manuallyLocked) {
-                    db.query(
-                        "article_categories", arrayOf("category"), "article_link = ?",
-                        arrayOf(article.link), null, null, null
-                    ).use { cursor ->
-                        while (cursor.moveToNext()) existingCategories.add(cursor.getString(0))
-                    }
-                }
+
                 val values = ContentValues().apply {
                     put("link", article.link)
                     put("title", article.title)
                     put("published_at", article.publishedAt)
                     put("summary", article.summary.take(MAX_SUMMARY_LENGTH))
                     put("saved_at", System.currentTimeMillis())
-                    put("category_locked", if (manuallyLocked) 1 else 0)
                 }
-                db.insertWithOnConflict("articles", null, values, SQLiteDatabase.CONFLICT_REPLACE)
-                if (!manuallyLocked) {
-                    db.delete("article_categories", "article_link = ?", arrayOf(article.link))
-                }
-                (if (manuallyLocked) existingCategories else article.categories).distinct().forEach { category ->
-                    val catalogValues = ContentValues().apply {
-                        put("name", category)
-                        put("created_at", System.currentTimeMillis())
-                    }
-                    db.insertWithOnConflict("categories", null, catalogValues, SQLiteDatabase.CONFLICT_IGNORE)
-                    val categoryValues = ContentValues().apply {
-                        put("article_link", article.link)
-                        put("category", category)
-                    }
-                    db.insertWithOnConflict(
-                        "article_categories", null, categoryValues, SQLiteDatabase.CONFLICT_IGNORE
-                    )
-                }
-            }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
-    }
+                db.insertWithOnConflict(
+                    "articles", null, values, SQLiteDatabase.CONFLICT_REPLACE
+                )
 
-    fun createCategory(category: String) {
-        val normalized = category.trim()
-        if (normalized.isBlank()) return
-        val values = ContentValues().apply {
-            put("name", normalized)
-            put("created_at", System.currentTimeMillis())
-        }
-        writableDatabase.insertWithOnConflict(
-            "categories", null, values, SQLiteDatabase.CONFLICT_IGNORE
-        )
-    }
-
-    fun setArticleCategory(link: String, category: String) {
-        val normalized = category.trim()
-        if (normalized.isBlank()) return
-        val db = writableDatabase
-        db.beginTransaction()
-        try {
-            val catalogValues = ContentValues().apply {
-                put("name", normalized)
-                put("created_at", System.currentTimeMillis())
+                // Keep one and only one final category for each article.
+                db.delete("article_categories", "article_link = ?", arrayOf(article.link))
+                val catalogValues = ContentValues().apply {
+                    put("name", category)
+                    put("created_at", System.currentTimeMillis())
+                }
+                db.insertWithOnConflict(
+                    "categories", null, catalogValues, SQLiteDatabase.CONFLICT_IGNORE
+                )
+                val categoryValues = ContentValues().apply {
+                    put("article_link", article.link)
+                    put("category", category)
+                }
+                db.insertWithOnConflict(
+                    "article_categories", null, categoryValues, SQLiteDatabase.CONFLICT_IGNORE
+                )
             }
-            db.insertWithOnConflict("categories", null, catalogValues, SQLiteDatabase.CONFLICT_IGNORE)
-            val values = ContentValues().apply { put("category_locked", 1) }
-            db.update("articles", values, "link = ?", arrayOf(link))
-            db.delete("article_categories", "article_link = ?", arrayOf(link))
-            val categoryValues = ContentValues().apply {
-                put("article_link", link)
-                put("category", normalized)
-            }
-            db.insertWithOnConflict(
-                "article_categories", null, categoryValues, SQLiteDatabase.CONFLICT_IGNORE
-            )
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -249,7 +199,7 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 4
+        private const val DATABASE_VERSION = 5
         private const val MAX_SUMMARY_LENGTH = 400
     }
 }
