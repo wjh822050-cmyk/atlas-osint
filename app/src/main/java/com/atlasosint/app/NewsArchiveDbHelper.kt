@@ -36,6 +36,14 @@ class NewsArchiveDbHelper(context: Context) :
         )
         db.execSQL(
             """
+            CREATE TABLE categories (
+                name TEXT PRIMARY KEY NOT NULL,
+                created_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
             CREATE TABLE article_categories (
                 article_link TEXT NOT NULL,
                 category TEXT NOT NULL,
@@ -55,6 +63,13 @@ class NewsArchiveDbHelper(context: Context) :
         }
         if (oldVersion < 4) {
             db.execSQL("ALTER TABLE articles ADD COLUMN category_locked INTEGER NOT NULL DEFAULT 0")
+            db.execSQL(
+                "CREATE TABLE categories (name TEXT PRIMARY KEY NOT NULL, created_at INTEGER NOT NULL)"
+            )
+            db.execSQL(
+                "INSERT OR IGNORE INTO categories(name, created_at) SELECT DISTINCT category, ? FROM article_categories",
+                arrayOf(System.currentTimeMillis())
+            )
         }
     }
 
@@ -92,6 +107,11 @@ class NewsArchiveDbHelper(context: Context) :
                     db.delete("article_categories", "article_link = ?", arrayOf(article.link))
                 }
                 (if (manuallyLocked) existingCategories else article.categories).distinct().forEach { category ->
+                    val catalogValues = ContentValues().apply {
+                        put("name", category)
+                        put("created_at", System.currentTimeMillis())
+                    }
+                    db.insertWithOnConflict("categories", null, catalogValues, SQLiteDatabase.CONFLICT_IGNORE)
                     val categoryValues = ContentValues().apply {
                         put("article_link", article.link)
                         put("category", category)
@@ -107,12 +127,29 @@ class NewsArchiveDbHelper(context: Context) :
         }
     }
 
+    fun createCategory(category: String) {
+        val normalized = category.trim()
+        if (normalized.isBlank()) return
+        val values = ContentValues().apply {
+            put("name", normalized)
+            put("created_at", System.currentTimeMillis())
+        }
+        writableDatabase.insertWithOnConflict(
+            "categories", null, values, SQLiteDatabase.CONFLICT_IGNORE
+        )
+    }
+
     fun setArticleCategory(link: String, category: String) {
         val normalized = category.trim()
         if (normalized.isBlank()) return
         val db = writableDatabase
         db.beginTransaction()
         try {
+            val catalogValues = ContentValues().apply {
+                put("name", normalized)
+                put("created_at", System.currentTimeMillis())
+            }
+            db.insertWithOnConflict("categories", null, catalogValues, SQLiteDatabase.CONFLICT_IGNORE)
             val values = ContentValues().apply { put("category_locked", 1) }
             db.update("articles", values, "link = ?", arrayOf(link))
             db.delete("article_categories", "article_link = ?", arrayOf(link))
@@ -133,9 +170,11 @@ class NewsArchiveDbHelper(context: Context) :
         val result = linkedMapOf<String, Int>()
         readableDatabase.rawQuery(
             """
-            SELECT category, COUNT(*) AS article_count
-            FROM article_categories
-            GROUP BY category
+            SELECT c.name, COUNT(ac.article_link) AS article_count
+            FROM categories c
+            LEFT JOIN article_categories ac ON ac.category = c.name
+            GROUP BY c.name
+            ORDER BY c.name COLLATE NOCASE
             """.trimIndent(),
             null
         ).use { cursor ->
