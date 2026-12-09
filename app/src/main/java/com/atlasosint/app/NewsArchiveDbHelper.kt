@@ -149,7 +149,7 @@ class NewsArchiveDbHelper(context: Context) :
             """
             SELECT c.name, COUNT(ac.article_link) AS article_count
             FROM categories c
-            LEFT JOIN article_categories ac ON ac.category = c.name
+            INNER JOIN article_categories ac ON ac.category = c.name
             GROUP BY c.name
             ORDER BY c.name COLLATE NOCASE
             """.trimIndent(),
