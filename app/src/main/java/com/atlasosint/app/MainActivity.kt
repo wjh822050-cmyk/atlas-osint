@@ -390,7 +390,7 @@ class MainActivity : Activity() {
 
     private fun cleanFeedText(raw: String): String {
         val plainText = Html.fromHtml(raw, Html.FROM_HTML_MODE_COMPACT).toString()
-        return plainText.replace(Regex("\\s+"), " ").trim().take(MAX_SUMMARY_LENGTH)
+        return plainText.replace(Regex("\s+"), " ").trim().take(MAX_SUMMARY_LENGTH)
     }
 
     /**
@@ -438,8 +438,8 @@ class MainActivity : Activity() {
 
     private fun deriveDynamicCategory(title: String, summary: String): String {
         val cleanTitle = title
-            .replace(Regex("""^(突发|快讯|独家|最新消息|消息称|报道说)[：:，,\\s]*"""), "")
-            .replace(Regex("""[\\[【（(].*?[\\]】）)]"""), "")
+            .replace(Regex("""^(突发|快讯|独家|最新消息|消息称|报道说)[：:，,\s]*"""), "")
+            .replace(Regex("""[\[【（(].*?[\]】）)]"""), "")
             .trim()
         val suffixes = listOf(
             "事件", "危机", "争端", "冲突", "协议", "法案", "政策", "计划", "倡议",
@@ -454,7 +454,7 @@ class MainActivity : Activity() {
                 if (end < 2) continue
                 val start = maxOf(0, end - 8)
                 var candidate = source.substring(start, end + suffix.length)
-                    .replace(Regex("""^[，。！？；：、\\s]+"""), "")
+                    .replace(Regex("""^[，。！？；：、\s]+"""), "")
                     .replace(Regex("""^(宣布|推出|通过|发生|出现|针对|有关|关于|将|对)"""), "")
                     .trim()
                 ignoredStarts.forEach { ignored ->
@@ -472,19 +472,16 @@ class MainActivity : Activity() {
         val subject = cleanTitle
             .replace(Regex("""^(美国|中国|俄罗斯|乌克兰|欧洲|英国|法国|德国|日本|韩国)"""), "")
             .replace(Regex("""(表示|称|宣布|指出|认为|报道|消息|最新|将|正在|已经|可能|如何|为何)"""), "")
-            .replace(Regex("""[^\\p{IsHan}A-Za-z0-9·]"""), "")
+            .replace(Regex("""[^\p{IsHan}A-Za-z0-9·]"""), "")
             .take(10)
             .trim()
         if (subject.length >= 2) return subject
         val summarySubject = summary
-            .replace(Regex("""[^\\p{IsHan}A-Za-z0-9·]"""), "")
+            .replace(Regex("""[^\p{IsHan}A-Za-z0-9·]"""), "")
             .take(10)
             .trim()
         return if (summarySubject.length >= 2) summarySubject else cleanTitle.take(10).ifBlank { "新闻专题" }
     }
-
-    private fun matchesAny(text: String, vararg phrases: String): Boolean =
-        phrases.any { phrase -> text.contains(phrase.lowercase(Locale.ROOT)) }
 
     private fun categoryColor(category: String): Int = when (category) {
         "政治" -> Color.rgb(40, 91, 160)
