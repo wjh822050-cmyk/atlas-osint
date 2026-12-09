@@ -48,11 +48,9 @@ class NewsArchiveDbHelper(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Preserve archived reports and migrate the retired fallback category.
-        if (oldVersion < 2) {
-            db.execSQL(
-                "UPDATE article_categories SET category = '其他' WHERE category = '待判定'"
-            )
+        // Category assignments are rebuilt from article headline and summary by the app.
+        if (oldVersion < 3) {
+            db.delete("article_categories", null, null)
         }
     }
 
@@ -133,6 +131,32 @@ class NewsArchiveDbHelper(context: Context) :
         return result
     }
 
+    fun getArticlesForReclassification(limit: Int, offset: Int): List<ArchivedArticle> {
+        val result = mutableListOf<ArchivedArticle>()
+        readableDatabase.rawQuery(
+            """
+            SELECT title, link, published_at, summary
+            FROM articles
+            ORDER BY saved_at DESC
+            LIMIT ? OFFSET ?
+            """.trimIndent(),
+            arrayOf(limit.toString(), offset.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result.add(
+                    ArchivedArticle(
+                        title = cursor.getString(0),
+                        link = cursor.getString(1),
+                        publishedAt = cursor.getString(2),
+                        summary = cursor.getString(3),
+                        categories = emptyList()
+                    )
+                )
+            }
+        }
+        return result
+    }
+
     fun getTotalArticleCount(): Int {
         readableDatabase.rawQuery("SELECT COUNT(*) FROM articles", null).use { cursor ->
             return if (cursor.moveToFirst()) cursor.getInt(0) else 0
@@ -141,7 +165,7 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 2
+        private const val DATABASE_VERSION = 3
         private const val MAX_SUMMARY_LENGTH = 400
     }
 }
