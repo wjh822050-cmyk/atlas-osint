@@ -326,8 +326,10 @@ class MainActivity : Activity() {
     private fun showCategoryPicker(article: ArchivedArticle) {
         val suggestions = suggestCategories(article.title, article.summary)
         val existing = categoryCounts.keys.sorted()
-        val choices = (suggestions + existing).distinct().take(12).toMutableList()
-        val options = choices.map { "$it  ·  建议" }.toMutableList()
+        val choices = (suggestions + existing).distinct().toMutableList()
+        val options = choices.map {
+            if (it in suggestions) "建议：$it" else "已有类别：$it"
+        }.toMutableList()
         options.add("＋ 新建类别…")
         AlertDialog.Builder(this)
             .setTitle("选择报道归属")
