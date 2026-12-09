@@ -1,0 +1,61 @@
+name: Rewrite historical commit emails
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/rewrite-history-emails.yml
+
+permissions:
+  contents: write
+
+jobs:
+  rewrite:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out complete repository history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install git-filter-repo
+        shell: bash
+        run: |
+          python3 -m pip install --user git-filter-repo
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Rewrite all branch and tag identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAFE_EMAIL: wjh822050-cmyk@users.noreply.github.com
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Materialize every remote branch locally so the rewrite covers all branches.
+          while read -r ref; do
+            branch="${ref#refs/remotes/origin/}"
+            [ "$branch" = "HEAD" ] && continue
+            if [ "$branch" != "main" ]; then
+              git branch "$branch" "$ref"
+            fi
+          done < <(git for-each-ref --format='%(refname)' refs/remotes/origin)
+
+          # Replace every historical author, committer, and annotated-tag email.
+          git filter-repo --force --email-callback 'return b"wjh822050-cmyk@users.noreply.github.com"'
+
+          # Verify every reachable commit identity and annotated tagger before publishing.
+          bad_commits="$(git log --all --format='%ae%n%ce' | sort -u | grep -Fvx "$SAFE_EMAIL" || true)"
+          bad_taggers="$(git for-each-ref --format='%(taggeremail)' refs/tags | sed '/^$/d' | sort -u | grep -Fvx "<$SAFE_EMAIL>" || true)"
+          if [ -n "$bad_commits" ] || [ -n "$bad_taggers" ]; then
+            echo "Verification failed: unexpected email metadata remains."
+            exit 1
+          fi
+
+          # git-filter-repo removes origin intentionally; restore authenticated remote.
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+          # Publish the rewritten refs only after local verification passes.
+          git push --force origin --all
+          git push --force origin --tags
