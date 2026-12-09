@@ -24,3 +24,8 @@ android {
         jvmTarget = "17"
     }
 }
+
+dependencies {
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+    implementation("ai.djl.huggingface:tokenizers:0.41.0")
+}
