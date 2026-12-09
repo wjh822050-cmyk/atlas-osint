@@ -77,6 +77,56 @@ class NewsArchiveDbHelper(context: Context) :
                 "ALTER TABLE articles ADD COLUMN classification_version INTEGER NOT NULL DEFAULT 0"
             )
         }
+        if (oldVersion < 7) {
+            // Remove the obsolete manual-classification flag without losing archived
+            // articles or their many-to-many category assignments.
+            db.execSQL(
+                "CREATE TEMP TABLE article_categories_backup AS " +
+                    "SELECT article_link, category FROM article_categories"
+            )
+            db.execSQL(
+                """
+                CREATE TABLE articles_new (
+                    link TEXT PRIMARY KEY NOT NULL,
+                    title TEXT NOT NULL,
+                    published_at TEXT NOT NULL DEFAULT '',
+                    summary TEXT NOT NULL DEFAULT '',
+                    saved_at INTEGER NOT NULL,
+                    classification_version INTEGER NOT NULL DEFAULT 0
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO articles_new(link, title, published_at, summary, saved_at, classification_version)
+                SELECT link, title, published_at, summary, saved_at, classification_version
+                FROM articles
+                """.trimIndent()
+            )
+            db.execSQL("DROP TABLE articles")
+            db.execSQL("ALTER TABLE articles_new RENAME TO articles")
+            db.execSQL(
+                """
+                CREATE TABLE article_categories (
+                    article_link TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    PRIMARY KEY (article_link, category),
+                    FOREIGN KEY (article_link) REFERENCES articles(link) ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT OR IGNORE INTO article_categories(article_link, category)
+                SELECT b.article_link, b.category
+                FROM article_categories_backup b
+                INNER JOIN articles a ON a.link = b.article_link
+                """.trimIndent()
+            )
+            db.execSQL("DROP TABLE article_categories_backup")
+            db.execSQL("CREATE INDEX idx_article_categories_category ON article_categories(category)")
+            db.execSQL("CREATE INDEX idx_articles_published_at ON articles(published_at)")
+        }
     }
 
     fun saveArticles(articles: List<ArchivedArticle>) {
@@ -228,7 +278,7 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 6
+        private const val DATABASE_VERSION = 7
         private const val MAX_SUMMARY_LENGTH = 400
     }
 }
