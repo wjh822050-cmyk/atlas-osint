@@ -415,6 +415,8 @@ class MainActivity : Activity() {
 
     private fun extractTopicCategory(title: String): String? {
         var topic = title.trim()
+            .substringBefore("：")
+            .substringBefore(":")
             .replace(Regex("""^(突发|快讯|独家|最新消息|消息称|报道说)[：:，,\s]*"""), "")
             .replace(Regex("""[\[【（(].*?[\]】）)]"""), "")
         val actionWords = listOf(
