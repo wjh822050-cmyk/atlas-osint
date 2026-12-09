@@ -1,6 +1,7 @@
 package com.atlasosint.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.content.Intent
 import android.net.Uri
@@ -8,7 +9,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.Html
+import android.text.InputType
 import android.util.Xml
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -202,10 +205,18 @@ class MainActivity : Activity() {
             contentContainer.addView(TextView(this).apply { text = "────────────────────────"; textSize = 10f })
         }
         contentContainer.addView(TextView(this).apply {
-            text = "点击类别名称，查看对应报道。应用打开时每 15 分钟检查一次新报道。"
+            text = "＋ 新建类别"
+            textSize = 15f
+            setTextColor(Color.rgb(0, 121, 107))
+            setPadding(14, 16, 14, 16)
+            isClickable = true
+            setOnClickListener { showCreateCategoryDialog(null) }
+        })
+        contentContainer.addView(TextView(this).apply {
+            text = "系统会根据报道内容提供多个候选类别；你可以调整归属或新建类别。"
             textSize = 12f
             setTextColor(Color.rgb(105, 117, 132))
-            setPadding(0, 14, 0, 12)
+            setPadding(0, 8, 0, 12)
         })
     }
 
@@ -285,6 +296,14 @@ class MainActivity : Activity() {
                             setPadding(0, 7, 0, 0)
                         })
                     }
+                    row.addView(TextView(this).apply {
+                        text = "当前类别：$category   ·   调整分类"
+                        textSize = 13f
+                        setTextColor(Color.rgb(0, 121, 107))
+                        setPadding(0, 9, 0, 0)
+                        isClickable = true
+                        setOnClickListener { showCategoryPicker(article) }
+                    })
                     contentContainer.addView(row)
                     contentContainer.addView(TextView(this).apply {
                         text = "────────────────────────"; textSize = 10f
@@ -303,6 +322,109 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun showCategoryPicker(article: ArchivedArticle) {
+        val suggestions = suggestCategories(article.title, article.summary)
+        val existing = categoryCounts.keys.sorted()
+        val choices = (suggestions + existing).distinct().take(12).toMutableList()
+        val options = choices.map { "$it  ·  建议" }.toMutableList()
+        options.add("＋ 新建类别…")
+        AlertDialog.Builder(this)
+            .setTitle("选择报道归属")
+            .setMessage(article.title)
+            .setItems(options.toTypedArray()) { _, which ->
+                if (which == options.lastIndex) {
+                    showCreateCategoryDialog(article)
+                } else {
+                    assignArticleCategory(article, choices[which])
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun showCreateCategoryDialog(article: ArchivedArticle?) {
+        val input = EditText(this).apply {
+            hint = "例如：亚太防务战略"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("创建报道类别")
+            .setMessage("类别名称应概括报道主题，不要使用人物姓名或单一事件名称。")
+            .setView(input)
+            .setPositiveButton("创建并归类") { _, _ ->
+                val category = input.text.toString().trim()
+                if (category.isNotBlank()) {
+                    if (article != null) {
+                        assignArticleCategory(article, category)
+                    } else {
+                        statusView.text = "请在具体报道中创建并归类，新类别会自动保存。"
+                    }
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun assignArticleCategory(article: ArchivedArticle, category: String) {
+        executor.execute {
+            archiveDb.setArticleCategory(article.link, category)
+            val counts = archiveDb.getCategoryCounts()
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                categoryCounts = counts
+                statusView.text = "已将报道归入：$category"
+                renderCurrentScreen()
+            }
+        }
+    }
+
+    private fun suggestCategories(title: String, summary: String): List<String> {
+        val text = "$title $summary".lowercase(Locale.ROOT)
+        val rules = linkedMapOf(
+            "军事与安全" to listOf("防务", "国防", "军事", "军队", "军方", "战略", "部署", "武器", "导弹", "空袭", "战争", "冲突", "安全战略", "defense", "military", "security", "troops"),
+            "国际关系" to listOf("亚太", "印太", "地区", "盟友", "外交", "双边", "国际", "峰会", "制裁", "谈判", "indo-pacific", "asia-pacific", "alliance", "diplomacy"),
+            "政治" to listOf("政策", "政府", "总统", "国会", "议会", "选举", "执政", "白宫", "部长", "战略文件", "policy", "government", "president", "congress"),
+            "司法" to listOf("法院", "法庭", "起诉", "审判", "判决", "检察官", "逮捕令", "战争罪", "国际法", "court", "trial", "prosecutor"),
+            "经济与金融" to listOf("经济", "金融", "贸易", "关税", "通胀", "利率", "股市", "就业", "economy", "trade", "tariff", "inflation"),
+            "科技与产业" to listOf("人工智能", "芯片", "半导体", "科技", "网络安全", "机器人", "ai", "semiconductor", "technology"),
+            "社会与民生" to listOf("民众", "社会", "抗议", "示威", "移民", "难民", "住房", "罢工", "protest", "immigration", "refugees"),
+            "环境与气候" to listOf("气候", "污染", "环境", "碳排放", "极端天气", "climate", "pollution"),
+            "健康与医学" to listOf("疫情", "病毒", "疫苗", "医疗", "医院", "疾病", "pandemic", "virus", "vaccine"),
+            "教育、文化与体育" to listOf("教育", "学校", "大学", "电影", "音乐", "文化", "奥运", "足球", "education", "culture", "olympics"),
+            "历史争议事件" to listOf("六四", "天安门镇压", "八九民运", "历史争议", "政治清洗"),
+            "历史" to listOf("历史", "史料", "历史档案", "二战", "冷战史", "历史研究")
+        )
+        val ranked = rules.mapNotNull { (category, words) ->
+            val score = words.count { text.contains(it) }
+            if (score > 0) category to score else null
+        }.sortedByDescending { it.second }.map { it.first }
+        val topic = extractTopicCategory(title)
+        return (listOfNotNull(topic) + ranked).distinct().take(6)
+    }
+
+    private fun extractTopicCategory(title: String): String? {
+        var topic = title.trim()
+            .replace(Regex("""^(突发|快讯|独家|最新消息|消息称|报道说)[：:，,\s]*"""), "")
+            .replace(Regex("""[\[【（(].*?[\]】）)]"""), "")
+        val actionWords = listOf(
+            "重申", "宣布", "提出", "发布", "推动", "讨论", "警告", "呼吁", "支持",
+            "反对", "批准", "通过", "签署", "启动", "加强", "扩大", "调整", "回应",
+            "表示", "称", "指出", "认为", "会见", "访问", "承诺", "计划"
+        )
+        val action = actionWords.map { word -> topic.indexOf(word) to word }
+            .filter { it.first >= 0 }
+            .minByOrNull { it.first }
+        if (action != null) topic = topic.substring(action.first + action.second.length)
+        topic = topic
+            .replace(Regex("""^[，。！？；：、\s]+"""), "")
+            .replace(Regex("""(引发争议|引发关注|受到关注|作出回应)$"""), "")
+            .trim()
+        if (topic.length !in 3..22) return null
+        if (topic in listOf("政策", "战略", "问题", "局势", "计划", "行动", "事件")) return null
+        return topic
     }
 
     private fun fetchVoAArticles(): List<VoAArticle> {
@@ -432,7 +554,7 @@ class MainActivity : Activity() {
         return if (bestScore >= 2 && bestCategory != null) {
             bestCategory!!
         } else {
-            deriveDynamicCategory(title, summary)
+            extractTopicCategory(title) ?: deriveDynamicCategory(title, summary)
         }
     }
 
