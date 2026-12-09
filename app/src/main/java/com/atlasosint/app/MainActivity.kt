@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.Html
 import android.util.Xml
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -52,9 +53,16 @@ class MainActivity : Activity() {
         val source = TextView(this).apply {
             text = "来源：VOA 官方 RSS · 每 5 分钟自动更新（应用打开时）"
             textSize = 13f
-            setPadding(0, 0, 0, 16)
+            setPadding(0, 0, 0, 8)
         }
         root.addView(source)
+
+        val classificationInfo = TextView(this).apply {
+            text = "自动分类：结合报道标题与 RSS 摘要；一篇报道可归入多个类别"
+            textSize = 12f
+            setPadding(0, 0, 0, 12)
+        }
+        root.addView(classificationInfo)
 
         statusView = TextView(this).apply {
             text = "准备读取新闻…"
@@ -97,25 +105,51 @@ class MainActivity : Activity() {
         executor.execute {
             try {
                 val articles = fetchVoAArticles()
+                val classifiedArticles = articles.map { article ->
+                    article.copy(categories = classifyArticle(article.title, article.summary))
+                }
                 mainHandler.post {
                     if (isFinishing || isDestroyed) return@post
                     val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+                    val categorizedCount = classifiedArticles.count {
+                        it.categories.isNotEmpty() && "待判定" !in it.categories
+                    }
                     statusView.text =
-                        "更新成功：${articles.size} 条新闻（${updatedAt}）。每 5 分钟自动检查一次。"
+                        "更新成功：${articles.size} 条新闻；已识别分类 ${categorizedCount} 条（${updatedAt}）。每 5 分钟自动检查一次。"
                     articlesContainer.removeAllViews()
-                    articles.forEachIndexed { index, article ->
-                        val row = TextView(this).apply {
+                    classifiedArticles.forEachIndexed { index, article ->
+                        val row = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(0, 14, 0, 14)
+                        }
+                        val titleView = TextView(this).apply {
                             text = "${index + 1}. ${article.title}" +
                                 if (article.publishedAt.isBlank()) "" else "\n${article.publishedAt}"
                             textSize = 17f
-                            setPadding(0, 16, 0, 16)
                             isClickable = true
                             setOnClickListener {
                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link)))
                             }
                         }
+                        row.addView(titleView)
+
+                        val categoryView = TextView(this).apply {
+                            text = "分类：${article.categories.joinToString("、")}"
+                            textSize = 13f
+                            setPadding(0, 7, 0, 0)
+                        }
+                        row.addView(categoryView)
+
+                        if (article.summary.isNotBlank()) {
+                            val summaryView = TextView(this).apply {
+                                text = article.summary
+                                textSize = 13f
+                                setPadding(0, 6, 0, 0)
+                            }
+                            row.addView(summaryView)
+                        }
                         articlesContainer.addView(row)
-                        if (index < articles.lastIndex) {
+                        if (index < classifiedArticles.lastIndex) {
                             val divider = TextView(this).apply {
                                 text = "────────────────────"
                                 textSize = 10f
@@ -165,16 +199,18 @@ class MainActivity : Activity() {
         var title = ""
         var link = ""
         var publishedAt = ""
+        var summary = ""
 
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             when (parser.eventType) {
                 XmlPullParser.START_TAG -> {
-                    val tag = parser.name.lowercase()
+                    val tag = parser.name.substringAfter(':').lowercase()
                     if (tag == "item" || tag == "entry") {
                         insideEntry = true
                         title = ""
                         link = ""
                         publishedAt = ""
+                        summary = ""
                     } else if (insideEntry) {
                         when (tag) {
                             "title" -> title = parser.nextText().trim()
@@ -184,17 +220,23 @@ class MainActivity : Activity() {
                             }
                             "pubdate", "published", "updated" ->
                                 publishedAt = parser.nextText().trim()
+                            "description", "summary", "content" -> {
+                                val value = parser.nextText().trim()
+                                if (value.isNotBlank() && value.length > summary.length) {
+                                    summary = cleanFeedText(value)
+                                }
+                            }
                         }
                     }
                 }
                 XmlPullParser.END_TAG -> {
-                    val tag = parser.name.lowercase()
+                    val tag = parser.name.substringAfter(':').lowercase()
                     if (insideEntry && (tag == "item" || tag == "entry")) {
                         val uri = Uri.parse(link)
                         val host = uri.host.orEmpty()
                         val isVoAUrl = host == "voachinese.com" || host.endsWith(".voachinese.com")
                         if (title.isNotBlank() && uri.scheme == "https" && isVoAUrl) {
-                            articles.add(VoAArticle(title, link, publishedAt))
+                            articles.add(VoAArticle(title, link, publishedAt, summary))
                         }
                         insideEntry = false
                         if (articles.size >= 30) break
@@ -209,6 +251,157 @@ class MainActivity : Activity() {
         return articles
     }
 
+    private fun cleanFeedText(raw: String): String {
+        val plainText = Html.fromHtml(raw, Html.FROM_HTML_MODE_COMPACT).toString()
+        return plainText.replace(Regex("\\s+"), " ").trim().take(MAX_SUMMARY_LENGTH)
+    }
+
+    /**
+     * Multi-label topic classification based on the article headline and RSS summary.
+     * These are transparent local rules, not a remote or generative AI service.
+     */
+    private fun classifyArticle(title: String, summary: String): List<String> {
+        val text = "$title $summary".lowercase(Locale.ROOT)
+        val categories = linkedSetOf<String>()
+
+        val historicalControversy = matchesAny(
+            text,
+            "六四事件", "六四天安门", "六四屠杀", "八九民运",
+            "天安门事件", "天安门镇压", "1989年天安门", "1989天安门"
+        )
+        if (historicalControversy) {
+            categories.add("历史争议事件")
+        } else if (matchesAny(
+                text,
+                "历史", "史料", "历史学家", "历史档案", "历史研究",
+                "二战", "第二次世界大战", "冷战史", "古代史"
+            )
+        ) {
+            categories.add("历史")
+        }
+
+        val invasionOrWar = matchesAny(
+            text,
+            "入侵", "侵略", "发动战争", "军事入侵", "武装入侵",
+            "战争", "战事", "战场", "攻势", "空袭", "导弹袭击",
+            "军队", "部队", "军事行动", "武装冲突", "乌克兰战争",
+            "invasion", "invaded", "war", "airstrike", "missile strike"
+        )
+        if (invasionOrWar) {
+            categories.add("军事与安全")
+        }
+
+        // The user's explicit example: an invasion report is filed under both
+        // military/security and justice; legal proceedings are also detected below.
+        val legalContext = matchesAny(
+            text,
+            "入侵", "侵略", "战争罪", "反人类罪", "国际刑事法院",
+            "国际法院", "逮捕令", "司法调查", "起诉", "审判", "判决",
+            "检察官", "法院", "法庭", "法律责任", "国际法",
+            "war crime", "international criminal court", "arrest warrant",
+            "prosecutor", "trial", "court ruling"
+        )
+        if (legalContext) {
+            categories.add("司法")
+        }
+
+        if (!historicalControversy && matchesAny(
+                text,
+                "总统", "总理", "政府", "政策", "政策文件", "政策文稿",
+                "政党", "选举", "大选", "议会", "国会", "内阁",
+                "执政", "反对党", "政治", "白宫", "竞选",
+                "president", "prime minister", "government policy", "election",
+                "parliament", "congress", "political"
+            )
+        ) {
+            categories.add("政治")
+        }
+
+        if (matchesAny(
+                text,
+                "外交", "外交部", "峰会", "双边关系", "外交关系",
+                "国际谈判", "外交官", "大使", "联合国安理会",
+                "制裁", "国际联盟", "diplomatic", "summit", "bilateral",
+                "foreign ministers", "sanctions"
+            )
+        ) {
+            categories.add("国际关系")
+        }
+
+        if (matchesAny(
+                text,
+                "经济", "金融", "通货膨胀", "通胀", "利率", "央行",
+                "股市", "股价", "贸易", "关税", "出口", "进口",
+                "失业率", "就业数据", "财政预算", "经济增长",
+                "economy", "inflation", "interest rates", "stock market",
+                "tariff", "trade", "unemployment"
+            )
+        ) {
+            categories.add("经济与金融")
+        }
+
+        if (matchesAny(
+                text,
+                "人工智能", "芯片", "半导体", "科技", "技术突破",
+                "网络安全", "数据泄露", "软件", "机器人", "航天",
+                "科学研究", "科研", "ai", "artificial intelligence",
+                "semiconductor", "cybersecurity", "technology"
+            )
+        ) {
+            categories.add("科技与产业")
+        }
+
+        if (matchesAny(
+                text,
+                "民众", "社会", "抗议", "示威", "罢工", "移民",
+                "难民", "住房", "贫困", "人口", "社会保障",
+                "公共交通", "犯罪", "社区", "protest", "demonstration",
+                "immigration", "refugees", "cost of living"
+            )
+        ) {
+            categories.add("社会与民生")
+        }
+
+        if (matchesAny(
+                text,
+                "气候变化", "全球变暖", "环境", "污染", "碳排放",
+                "极端天气", "森林火灾", "生态", "可再生能源",
+                "climate change", "global warming", "pollution", "wildfire"
+            )
+        ) {
+            categories.add("环境与气候")
+        }
+
+        if (matchesAny(
+                text,
+                "疫情", "病毒", "疾病", "医疗", "医院", "疫苗",
+                "公共卫生", "药物", "患者", "健康", "传染病",
+                "pandemic", "virus", "vaccine", "public health", "hospital"
+            )
+        ) {
+            categories.add("健康与医学")
+        }
+
+        if (matchesAny(
+                text,
+                "学校", "大学", "教育", "学生", "教师", "课程",
+                "电影", "音乐", "艺术", "文化", "奥运", "世界杯",
+                "足球", "篮球", "体育", "运动员", "education",
+                "university", "film", "culture", "olympics", "football"
+            )
+        ) {
+            categories.add("教育、文化与体育")
+        }
+
+        if (categories.isEmpty()) {
+            categories.add("待判定")
+        }
+        return categories.toList()
+    }
+
+    private fun matchesAny(text: String, vararg phrases: String): Boolean =
+        phrases.any { phrase -> text.contains(phrase.lowercase(Locale.ROOT)) }
+
     override fun onDestroy() {
         mainHandler.removeCallbacks(autoRefreshRunnable)
         executor.shutdownNow()
@@ -218,11 +411,14 @@ class MainActivity : Activity() {
     private data class VoAArticle(
         val title: String,
         val link: String,
-        val publishedAt: String
+        val publishedAt: String,
+        val summary: String = "",
+        val categories: List<String> = emptyList()
     )
 
     companion object {
         private const val AUTO_REFRESH_INTERVAL_MS = 5 * 60 * 1000L
+        private const val MAX_SUMMARY_LENGTH = 600
         private const val VOA_RSS_URL =
             "https://www.voachinese.com/api/zm_yql-vomx-tpeybti"
     }
