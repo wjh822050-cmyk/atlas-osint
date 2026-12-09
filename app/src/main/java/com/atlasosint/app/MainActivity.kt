@@ -27,6 +27,7 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var contentContainer: LinearLayout
     private lateinit var archiveDb: NewsArchiveDbHelper
+    private lateinit var semanticClassifier: SemanticNewsClassifier
     private var categoryCounts: Map<String, Int> = emptyMap()
     private var selectedCategory: String? = null
     private var categoryOffset = 0
@@ -95,22 +96,10 @@ class MainActivity : Activity() {
         ))
         setContentView(root)
         executor.execute {
-            val modelReady = try {
-                semanticClassifier.initialize(archiveDb.getCategoryCounts().keys)
-                true
-            } catch (error: Exception) {
-                false
-            }
-            reclassifyArchive()
             val counts = archiveDb.getCategoryCounts()
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 categoryCounts = counts
-                statusView.text = if (modelReady) {
-                    "多语言语义分类模型已就绪，正在自动整理历史报道…"
-                } else {
-                    "多语言模型暂不可用，当前使用本地基础分类规则；联网后会自动重试。"
-                }
                 renderCurrentScreen()
             }
         }
@@ -118,6 +107,29 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        semanticClassifier.resumeDownloads()
+        executor.execute {
+            val modelReady = try {
+                semanticClassifier.initialize(archiveDb.getCategoryCounts().keys)
+                true
+            } catch (_: Exception) {
+                false
+            }
+            reclassifyArchive()
+            val counts = archiveDb.getCategoryCounts()
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                categoryCounts = counts
+                if (!modelReady) {
+                    statusView.text =
+                        "多语言模型暂不可用，当前使用本地基础分类规则；联网后会自动重试。"
+                    renderCurrentScreen()
+                } else {
+                    statusView.text = "多语言语义分类模型已就绪。"
+                    renderCurrentScreen()
+                }
+            }
+        }
         loadVoAFeed()
         mainHandler.removeCallbacks(autoRefreshRunnable)
         mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
@@ -125,6 +137,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         mainHandler.removeCallbacks(autoRefreshRunnable)
+        semanticClassifier.cancelActiveDownload()
         super.onStop()
     }
 
