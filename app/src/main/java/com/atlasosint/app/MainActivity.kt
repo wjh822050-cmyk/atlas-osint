@@ -35,7 +35,7 @@ class MainActivity : Activity() {
     private val categoryOrder = listOf(
         "政治", "军事与安全", "司法", "国际关系", "经济与金融",
         "科技与产业", "社会与民生", "历史", "历史争议事件",
-        "环境与气候", "健康与医学", "教育、文化与体育", "待判定"
+        "环境与气候", "健康与医学", "教育、文化与体育", "其他"
     )
 
     private val autoRefreshRunnable = object : Runnable {
@@ -94,7 +94,6 @@ class MainActivity : Activity() {
         ))
         setContentView(root)
         executor.execute {
-            archiveDb.removeCategory("待判定")
             val counts = archiveDb.getCategoryCounts()
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
@@ -528,7 +527,7 @@ class MainActivity : Activity() {
         "环境与气候" -> Color.rgb(74, 133, 72)
         "健康与医学" -> Color.rgb(0, 133, 125)
         "教育、文化与体育" -> Color.rgb(112, 94, 170)
-        "待判定" -> Color.rgb(112, 119, 128)
+        "其他" -> Color.rgb(112, 119, 128)
         else -> Color.rgb(55, 85, 120)
     }
 
