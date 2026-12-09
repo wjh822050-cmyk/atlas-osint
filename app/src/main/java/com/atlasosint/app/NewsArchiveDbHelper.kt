@@ -48,7 +48,12 @@ class NewsArchiveDbHelper(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Keep archived reports intact. Add explicit migrations if the schema changes.
+        // Preserve archived reports and migrate the retired fallback category.
+        if (oldVersion < 2) {
+            db.execSQL(
+                "UPDATE article_categories SET category = '其他' WHERE category = '待判定'"
+            )
+        }
     }
 
     fun saveArticles(articles: List<ArchivedArticle>) {
@@ -79,10 +84,6 @@ class NewsArchiveDbHelper(context: Context) :
         } finally {
             db.endTransaction()
         }
-    }
-
-    fun removeCategory(category: String) {
-        writableDatabase.delete("article_categories", "category = ?", arrayOf(category))
     }
 
     fun getCategoryCounts(): Map<String, Int> {
@@ -140,7 +141,7 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
         private const val MAX_SUMMARY_LENGTH = 400
     }
 }
