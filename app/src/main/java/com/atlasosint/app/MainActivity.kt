@@ -12,6 +12,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.io.IOException
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 import javax.net.ssl.HttpsURLConnection
 import org.xmlpull.v1.XmlPullParser
@@ -21,6 +24,15 @@ class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var statusView: TextView
     private lateinit var articlesContainer: LinearLayout
+
+    private val autoRefreshRunnable = object : Runnable {
+        override fun run() {
+            if (!isFinishing && !isDestroyed) {
+                loadVoAFeed()
+                mainHandler.postDelayed(this, AUTO_REFRESH_INTERVAL_MS)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,14 +50,14 @@ class MainActivity : Activity() {
         root.addView(heading)
 
         val source = TextView(this).apply {
-            text = "来源：VOA 官方 RSS"
+            text = "来源：VOA 官方 RSS · 每 5 分钟自动更新（应用打开时）"
             textSize = 13f
             setPadding(0, 0, 0, 16)
         }
         root.addView(source)
 
         statusView = TextView(this).apply {
-            text = "正在读取新闻…"
+            text = "准备读取新闻…"
             textSize = 15f
             setPadding(0, 0, 0, 16)
         }
@@ -66,16 +78,30 @@ class MainActivity : Activity() {
             )
         )
         setContentView(root)
+    }
 
+    override fun onStart() {
+        super.onStart()
         loadVoAFeed()
+        mainHandler.removeCallbacks(autoRefreshRunnable)
+        mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
+    }
+
+    override fun onStop() {
+        mainHandler.removeCallbacks(autoRefreshRunnable)
+        super.onStop()
     }
 
     private fun loadVoAFeed() {
+        statusView.text = "正在检查 VOA 新闻更新…"
         executor.execute {
             try {
                 val articles = fetchVoAArticles()
                 mainHandler.post {
-                    statusView.text = "读取成功：${articles.size} 条新闻。点击标题打开原文。"
+                    if (isFinishing || isDestroyed) return@post
+                    val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+                    statusView.text =
+                        "更新成功：${articles.size} 条新闻（${updatedAt}）。每 5 分钟自动检查一次。"
                     articlesContainer.removeAllViews()
                     articles.forEachIndexed { index, article ->
                         val row = TextView(this).apply {
@@ -100,7 +126,9 @@ class MainActivity : Activity() {
                 }
             } catch (error: Exception) {
                 mainHandler.post {
-                    statusView.text = "读取失败：${error.message ?: "未知错误"}\n请检查网络连接后重新打开应用。"
+                    if (isFinishing || isDestroyed) return@post
+                    statusView.text =
+                        "更新失败：${error.message ?: "未知错误"}。请检查网络；如果之前已读取新闻，将保留上次列表。"
                 }
             }
         }
@@ -182,6 +210,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(autoRefreshRunnable)
         executor.shutdownNow()
         super.onDestroy()
     }
@@ -193,6 +222,7 @@ class MainActivity : Activity() {
     )
 
     companion object {
+        private const val AUTO_REFRESH_INTERVAL_MS = 5 * 60 * 1000L
         private const val VOA_RSS_URL =
             "https://www.voachinese.com/api/zm_yql-vomx-tpeybti"
     }
