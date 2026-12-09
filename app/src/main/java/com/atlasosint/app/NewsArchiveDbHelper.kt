@@ -137,7 +137,7 @@ class NewsArchiveDbHelper(context: Context) :
             """
             SELECT title, link, published_at, summary
             FROM articles
-            ORDER BY saved_at DESC
+            ORDER BY link ASC
             LIMIT ? OFFSET ?
             """.trimIndent(),
             arrayOf(limit.toString(), offset.toString())
