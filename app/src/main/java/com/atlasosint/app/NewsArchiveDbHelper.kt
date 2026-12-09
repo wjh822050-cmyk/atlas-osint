@@ -129,6 +129,20 @@ class NewsArchiveDbHelper(context: Context) :
         }
     }
 
+    fun getKnownArticleLinks(links: List<String>): Set<String> {
+        val uniqueLinks = links.distinct()
+        if (uniqueLinks.isEmpty()) return emptySet()
+        val placeholders = uniqueLinks.joinToString(",") { "?" }
+        val result = linkedSetOf<String>()
+        readableDatabase.rawQuery(
+            "SELECT link FROM articles WHERE link IN ($placeholders)",
+            uniqueLinks.toTypedArray()
+        ).use { cursor ->
+            while (cursor.moveToNext()) result.add(cursor.getString(0))
+        }
+        return result
+    }
+
     fun getCategoryCounts(): Map<String, Int> {
         val result = linkedMapOf<String, Int>()
         readableDatabase.rawQuery(
