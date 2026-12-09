@@ -390,7 +390,7 @@ class MainActivity : Activity() {
 
     private fun cleanFeedText(raw: String): String {
         val plainText = Html.fromHtml(raw, Html.FROM_HTML_MODE_COMPACT).toString()
-        return plainText.replace(Regex("\s+"), " ").trim().take(MAX_SUMMARY_LENGTH)
+        return plainText.replace(Regex("\\s+"), " ").trim().take(MAX_SUMMARY_LENGTH)
     }
 
     /**
