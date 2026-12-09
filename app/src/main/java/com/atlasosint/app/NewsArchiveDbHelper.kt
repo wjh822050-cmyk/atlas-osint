@@ -29,7 +29,8 @@ class NewsArchiveDbHelper(context: Context) :
                 title TEXT NOT NULL,
                 published_at TEXT NOT NULL DEFAULT '',
                 summary TEXT NOT NULL DEFAULT '',
-                saved_at INTEGER NOT NULL
+                saved_at INTEGER NOT NULL,
+                category_locked INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -52,6 +53,9 @@ class NewsArchiveDbHelper(context: Context) :
         if (oldVersion < 3) {
             db.delete("article_categories", null, null)
         }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE articles ADD COLUMN category_locked INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     fun saveArticles(articles: List<ArchivedArticle>) {
@@ -59,16 +63,35 @@ class NewsArchiveDbHelper(context: Context) :
         db.beginTransaction()
         try {
             articles.forEach { article ->
+                var manuallyLocked = false
+                val existingCategories = mutableListOf<String>()
+                db.query(
+                    "articles", arrayOf("category_locked"), "link = ?",
+                    arrayOf(article.link), null, null, null
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) manuallyLocked = cursor.getInt(0) == 1
+                }
+                if (manuallyLocked) {
+                    db.query(
+                        "article_categories", arrayOf("category"), "article_link = ?",
+                        arrayOf(article.link), null, null, null
+                    ).use { cursor ->
+                        while (cursor.moveToNext()) existingCategories.add(cursor.getString(0))
+                    }
+                }
                 val values = ContentValues().apply {
                     put("link", article.link)
                     put("title", article.title)
                     put("published_at", article.publishedAt)
                     put("summary", article.summary.take(MAX_SUMMARY_LENGTH))
                     put("saved_at", System.currentTimeMillis())
+                    put("category_locked", if (manuallyLocked) 1 else 0)
                 }
                 db.insertWithOnConflict("articles", null, values, SQLiteDatabase.CONFLICT_REPLACE)
-                db.delete("article_categories", "article_link = ?", arrayOf(article.link))
-                article.categories.distinct().forEach { category ->
+                if (!manuallyLocked) {
+                    db.delete("article_categories", "article_link = ?", arrayOf(article.link))
+                }
+                (if (manuallyLocked) existingCategories else article.categories).distinct().forEach { category ->
                     val categoryValues = ContentValues().apply {
                         put("article_link", article.link)
                         put("category", category)
@@ -78,6 +101,28 @@ class NewsArchiveDbHelper(context: Context) :
                     )
                 }
             }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun setArticleCategory(link: String, category: String) {
+        val normalized = category.trim()
+        if (normalized.isBlank()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply { put("category_locked", 1) }
+            db.update("articles", values, "link = ?", arrayOf(link))
+            db.delete("article_categories", "article_link = ?", arrayOf(link))
+            val categoryValues = ContentValues().apply {
+                put("article_link", link)
+                put("category", normalized)
+            }
+            db.insertWithOnConflict(
+                "article_categories", null, categoryValues, SQLiteDatabase.CONFLICT_IGNORE
+            )
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -165,7 +210,7 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 3
+        private const val DATABASE_VERSION = 4
         private const val MAX_SUMMARY_LENGTH = 400
     }
 }
