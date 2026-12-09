@@ -73,7 +73,7 @@ class MainActivity : Activity() {
         root.addView(source)
 
         root.addView(TextView(this).apply {
-            text = "系统自动识别报道主题，并为每篇报道自动归入一个类别。"
+            text = "系统自动识别报道涉及的主题，并将每篇报道自动归入所有相关类别。"
             textSize = 13f
             setTextColor(Color.rgb(85, 98, 115))
             setPadding(0, 0, 0, 12)
@@ -122,7 +122,7 @@ class MainActivity : Activity() {
             try {
                 val articles = fetchVoAArticles()
                 val classifiedArticles = articles.map { article ->
-                    article.copy(categories = listOf(classifyArticle(article.title, article.summary)))
+                    article.copy(categories = classifyArticle(article.title, article.summary))
                 }
                 archiveDb.saveArticles(classifiedArticles.map { article ->
                     ArchivedArticle(
@@ -412,10 +412,10 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Assign exactly one primary category using weighted headline/summary matches.
-     * Headline matches carry more weight than summary matches.
+     * Temporary multi-label baseline. The semantic model will replace keyword scoring;
+     * every independently supported subject category is retained instead of selecting one.
      */
-    private fun classifyArticle(title: String, summary: String): String {
+    private fun classifyArticle(title: String, summary: String): List<String> {
         val headline = title.lowercase(Locale.ROOT)
         val body = summary.lowercase(Locale.ROOT)
         val rules = linkedMapOf(
@@ -432,26 +432,19 @@ class MainActivity : Activity() {
             "教育、文化与体育" to listOf("学校", "大学", "教育", "学生", "教师", "课程", "电影", "音乐", "艺术", "文化", "奥运", "世界杯", "足球", "篮球", "体育", "运动员", "education", "university", "film", "culture", "olympics", "football"),
             "历史" to listOf("历史", "史料", "历史学家", "历史档案", "历史研究", "二战", "第二次世界大战", "冷战史", "古代史")
         )
-        var bestCategory: String? = null
-        var bestScore = 0
-        rules.forEach { (category, keywords) ->
+        val matchedCategories = rules.mapNotNull { (category, keywords) ->
             var score = 0
             keywords.forEach { keyword ->
                 if (headline.contains(keyword)) score += 3
                 if (body.contains(keyword)) score += 1
             }
-            if (score > bestScore) {
-                bestScore = score
-                bestCategory = category
-            }
+            if (score >= 2) category else null
         }
-        // Only use a fixed category when the article has a meaningful match.
-        // Otherwise derive and persist a topic-specific category from its own content.
-        return if (bestScore >= 2 && bestCategory != null) {
-            bestCategory!!
-        } else {
-            extractTopicCategory(title) ?: deriveDynamicCategory(title, summary)
-        }
+        // Keep every supported category. If none match, retain a topic-specific category;
+        // never return an empty list or an "other"/"unclassified" bucket.
+        return matchedCategories.ifEmpty {
+            listOf(extractTopicCategory(title) ?: deriveDynamicCategory(title, summary))
+        }.distinct()
     }
 
     private fun deriveDynamicCategory(title: String, summary: String): String {
