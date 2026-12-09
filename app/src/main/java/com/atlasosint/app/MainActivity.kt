@@ -184,7 +184,13 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(28, 72, 125))
             setPadding(0, 8, 0, 12)
         })
-        categoryOrder.forEach { category ->
+        val orderedCategories = categoryCounts.keys.sortedWith(
+            compareBy<String> {
+                val index = categoryOrder.indexOf(it)
+                if (index < 0) Int.MAX_VALUE else index
+            }.thenBy { it }
+        )
+        orderedCategories.forEach { category ->
             val count = categoryCounts[category] ?: 0
             if (count == 0) return@forEach
             contentContainer.addView(TextView(this).apply {
@@ -408,7 +414,7 @@ class MainActivity : Activity() {
             "教育、文化与体育" to listOf("学校", "大学", "教育", "学生", "教师", "课程", "电影", "音乐", "艺术", "文化", "奥运", "世界杯", "足球", "篮球", "体育", "运动员", "education", "university", "film", "culture", "olympics", "football"),
             "历史" to listOf("历史", "史料", "历史学家", "历史档案", "历史研究", "二战", "第二次世界大战", "冷战史", "古代史")
         )
-        var bestCategory = "社会与民生"
+        var bestCategory: String? = null
         var bestScore = 0
         rules.forEach { (category, keywords) ->
             var score = 0
@@ -421,7 +427,60 @@ class MainActivity : Activity() {
                 bestCategory = category
             }
         }
-        return bestCategory
+        // Only use a fixed category when the article has a meaningful match.
+        // Otherwise derive and persist a topic-specific category from its own content.
+        return if (bestScore >= 2 && bestCategory != null) {
+            bestCategory!!
+        } else {
+            deriveDynamicCategory(title, summary)
+        }
+    }
+
+    private fun deriveDynamicCategory(title: String, summary: String): String {
+        val cleanTitle = title
+            .replace(Regex("""^(突发|快讯|独家|最新消息|消息称|报道说)[：:，,\\s]*"""), "")
+            .replace(Regex("""[\\[【（(].*?[\\]】）)]"""), "")
+            .trim()
+        val suffixes = listOf(
+            "事件", "危机", "争端", "冲突", "协议", "法案", "政策", "计划", "倡议",
+            "项目", "技术", "疾病", "病毒", "灾害", "行动", "调查", "丑闻", "事故",
+            "运动", "抗议", "谈判", "选举", "会议", "改革", "禁令", "制裁", "袭击",
+            "爆发", "峰会", "协议", "争议", "纠纷"
+        )
+        val ignoredStarts = listOf("有关", "关于", "最新", "国际社会", "多个国家", "美国政府", "中国政府")
+        for (source in listOf(cleanTitle, summary)) {
+            for (suffix in suffixes) {
+                val end = source.indexOf(suffix)
+                if (end < 2) continue
+                val start = maxOf(0, end - 8)
+                var candidate = source.substring(start, end + suffix.length)
+                    .replace(Regex("""^[，。！？；：、\\s]+"""), "")
+                    .replace(Regex("""^(宣布|推出|通过|发生|出现|针对|有关|关于|将|对)"""), "")
+                    .trim()
+                ignoredStarts.forEach { ignored ->
+                    if (candidate.startsWith(ignored) && candidate.length > ignored.length + 2) {
+                        candidate = candidate.removePrefix(ignored)
+                    }
+                }
+                if (candidate.length in 3..16 && candidate.any { it.isLetterOrDigit() }) {
+                    return candidate
+                }
+            }
+        }
+
+        // If no event/topic suffix is present, use a compact subject phrase from the headline.
+        val subject = cleanTitle
+            .replace(Regex("""^(美国|中国|俄罗斯|乌克兰|欧洲|英国|法国|德国|日本|韩国)"""), "")
+            .replace(Regex("""(表示|称|宣布|指出|认为|报道|消息|最新|将|正在|已经|可能|如何|为何)"""), "")
+            .replace(Regex("""[^\\p{IsHan}A-Za-z0-9·]"""), "")
+            .take(10)
+            .trim()
+        if (subject.length >= 2) return subject
+        val summarySubject = summary
+            .replace(Regex("""[^\\p{IsHan}A-Za-z0-9·]"""), "")
+            .take(10)
+            .trim()
+        return if (summarySubject.length >= 2) summarySubject else cleanTitle.take(10).ifBlank { "新闻专题" }
     }
 
     private fun matchesAny(text: String, vararg phrases: String): Boolean =
@@ -440,7 +499,10 @@ class MainActivity : Activity() {
         "环境与气候" -> Color.rgb(74, 133, 72)
         "健康与医学" -> Color.rgb(0, 133, 125)
         "教育、文化与体育" -> Color.rgb(112, 94, 170)
-        else -> Color.rgb(55, 85, 120)
+        else -> {
+            val hue = Math.floorMod(category.hashCode(), 360).toFloat()
+            Color.HSVToColor(floatArrayOf(hue, 0.48f, 0.68f))
+        }
     }
 
     override fun onDestroy() {
