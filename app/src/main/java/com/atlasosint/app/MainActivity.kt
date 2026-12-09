@@ -73,7 +73,7 @@ class MainActivity : Activity() {
         root.addView(source)
 
         root.addView(TextView(this).apply {
-            text = "先选择新闻类别，再查看该类别下的报道。每篇报道可同时归入多个类别。"
+            text = "先选择新闻类别，再查看该类别下的报道。每篇报道只归入一个最匹配的类别。"
             textSize = 13f
             setTextColor(Color.rgb(85, 98, 115))
             setPadding(0, 0, 0, 12)
@@ -121,7 +121,7 @@ class MainActivity : Activity() {
             try {
                 val articles = fetchVoAArticles()
                 val classifiedArticles = articles.map { article ->
-                    article.copy(categories = classifyArticle(article.title, article.summary))
+                    article.copy(categories = listOf(classifyArticle(article.title, article.summary)))
                 }
                 archiveDb.saveArticles(classifiedArticles.map { article ->
                     ArchivedArticle(
@@ -289,7 +289,7 @@ class MainActivity : Activity() {
             connectTimeout = 15_000
             readTimeout = 20_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.5.0")
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.7.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
         }
 
@@ -372,143 +372,40 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Multi-label topic classification based on the article headline and RSS summary.
-     * These are transparent local rules, not a remote or generative AI service.
+     * Assign exactly one primary category using weighted headline/summary matches.
+     * Headline matches carry more weight than summary matches.
      */
-    private fun classifyArticle(title: String, summary: String): List<String> {
-        val text = "$title $summary".lowercase(Locale.ROOT)
-        val categories = linkedSetOf<String>()
-
-        val historicalControversy = matchesAny(
-            text,
-            "六四事件", "六四天安门", "六四屠杀", "八九民运",
-            "天安门事件", "天安门镇压", "1989年天安门", "1989天安门"
+    private fun classifyArticle(title: String, summary: String): String {
+        val headline = title.lowercase(Locale.ROOT)
+        val body = summary.lowercase(Locale.ROOT)
+        val rules = linkedMapOf(
+            "历史争议事件" to listOf("六四事件", "六四天安门", "六四屠杀", "八九民运", "天安门镇压", "1989年天安门"),
+            "司法" to listOf("战争罪", "反人类罪", "国际刑事法院", "国际法院", "逮捕令", "司法调查", "起诉", "审判", "判决", "检察官", "法院", "法庭", "法律责任", "国际法", "war crime", "arrest warrant", "prosecutor", "trial", "court ruling"),
+            "军事与安全" to listOf("入侵", "侵略", "发动战争", "军事入侵", "武装入侵", "战争", "战事", "战场", "攻势", "空袭", "导弹袭击", "军队", "军事行动", "武装冲突", "invasion", "invaded", "war", "airstrike", "missile strike"),
+            "政治" to listOf("总统", "总理", "政府", "政策", "政策文件", "政策文稿", "政党", "选举", "大选", "议会", "国会", "内阁", "执政", "反对党", "政治", "白宫", "竞选", "president", "prime minister", "government policy", "election", "parliament", "congress", "political"),
+            "国际关系" to listOf("外交", "外交部", "峰会", "双边关系", "外交关系", "国际谈判", "外交官", "大使", "联合国安理会", "制裁", "国际联盟", "diplomatic", "summit", "bilateral", "foreign ministers", "sanctions"),
+            "经济与金融" to listOf("经济", "金融", "通货膨胀", "通胀", "利率", "央行", "股市", "股价", "贸易", "关税", "出口", "进口", "失业率", "就业数据", "财政预算", "经济增长", "economy", "inflation", "interest rates", "stock market", "tariff", "trade", "unemployment"),
+            "科技与产业" to listOf("人工智能", "芯片", "半导体", "科技", "技术突破", "网络安全", "数据泄露", "软件", "机器人", "航天", "科学研究", "科研", "artificial intelligence", "semiconductor", "cybersecurity", "technology"),
+            "社会与民生" to listOf("民众", "社会", "抗议", "示威", "罢工", "移民", "难民", "住房", "贫困", "人口", "社会保障", "公共交通", "犯罪", "社区", "protest", "demonstration", "immigration", "refugees", "cost of living"),
+            "环境与气候" to listOf("气候变化", "全球变暖", "环境", "污染", "碳排放", "极端天气", "森林火灾", "生态", "可再生能源", "climate change", "global warming", "pollution", "wildfire"),
+            "健康与医学" to listOf("疫情", "病毒", "疾病", "医疗", "医院", "疫苗", "公共卫生", "药物", "患者", "健康", "传染病", "pandemic", "virus", "vaccine", "public health", "hospital"),
+            "教育、文化与体育" to listOf("学校", "大学", "教育", "学生", "教师", "课程", "电影", "音乐", "艺术", "文化", "奥运", "世界杯", "足球", "篮球", "体育", "运动员", "education", "university", "film", "culture", "olympics", "football"),
+            "历史" to listOf("历史", "史料", "历史学家", "历史档案", "历史研究", "二战", "第二次世界大战", "冷战史", "古代史")
         )
-        if (historicalControversy) {
-            categories.add("历史争议事件")
-        } else if (matchesAny(
-                text,
-                "历史", "史料", "历史学家", "历史档案", "历史研究",
-                "二战", "第二次世界大战", "冷战史", "古代史"
-            )
-        ) {
-            categories.add("历史")
+        var bestCategory = "社会与民生"
+        var bestScore = 0
+        rules.forEach { (category, keywords) ->
+            var score = 0
+            keywords.forEach { keyword ->
+                if (headline.contains(keyword)) score += 3
+                if (body.contains(keyword)) score += 1
+            }
+            if (score > bestScore) {
+                bestScore = score
+                bestCategory = category
+            }
         }
-
-        val invasionOrWar = matchesAny(
-            text,
-            "入侵", "侵略", "发动战争", "军事入侵", "武装入侵",
-            "战争", "战事", "战场", "攻势", "空袭", "导弹袭击",
-            "军队", "部队", "军事行动", "武装冲突", "乌克兰战争",
-            "invasion", "invaded", "war", "airstrike", "missile strike"
-        )
-        if (invasionOrWar) {
-            categories.add("军事与安全")
-        }
-
-        // The user's explicit example: an invasion report is filed under both
-        // military/security and justice; legal proceedings are also detected below.
-        val legalContext = matchesAny(
-            text,
-            "入侵", "侵略", "战争罪", "反人类罪", "国际刑事法院",
-            "国际法院", "逮捕令", "司法调查", "起诉", "审判", "判决",
-            "检察官", "法院", "法庭", "法律责任", "国际法",
-            "war crime", "international criminal court", "arrest warrant",
-            "prosecutor", "trial", "court ruling"
-        )
-        if (legalContext) {
-            categories.add("司法")
-        }
-
-        if (!historicalControversy && matchesAny(
-                text,
-                "总统", "总理", "政府", "政策", "政策文件", "政策文稿",
-                "政党", "选举", "大选", "议会", "国会", "内阁",
-                "执政", "反对党", "政治", "白宫", "竞选",
-                "president", "prime minister", "government policy", "election",
-                "parliament", "congress", "political"
-            )
-        ) {
-            categories.add("政治")
-        }
-
-        if (matchesAny(
-                text,
-                "外交", "外交部", "峰会", "双边关系", "外交关系",
-                "国际谈判", "外交官", "大使", "联合国安理会",
-                "制裁", "国际联盟", "diplomatic", "summit", "bilateral",
-                "foreign ministers", "sanctions"
-            )
-        ) {
-            categories.add("国际关系")
-        }
-
-        if (matchesAny(
-                text,
-                "经济", "金融", "通货膨胀", "通胀", "利率", "央行",
-                "股市", "股价", "贸易", "关税", "出口", "进口",
-                "失业率", "就业数据", "财政预算", "经济增长",
-                "economy", "inflation", "interest rates", "stock market",
-                "tariff", "trade", "unemployment"
-            )
-        ) {
-            categories.add("经济与金融")
-        }
-
-        if (matchesAny(
-                text,
-                "人工智能", "芯片", "半导体", "科技", "技术突破",
-                "网络安全", "数据泄露", "软件", "机器人", "航天",
-                "科学研究", "科研", "ai", "artificial intelligence",
-                "semiconductor", "cybersecurity", "technology"
-            )
-        ) {
-            categories.add("科技与产业")
-        }
-
-        if (matchesAny(
-                text,
-                "民众", "社会", "抗议", "示威", "罢工", "移民",
-                "难民", "住房", "贫困", "人口", "社会保障",
-                "公共交通", "犯罪", "社区", "protest", "demonstration",
-                "immigration", "refugees", "cost of living"
-            )
-        ) {
-            categories.add("社会与民生")
-        }
-
-        if (matchesAny(
-                text,
-                "气候变化", "全球变暖", "环境", "污染", "碳排放",
-                "极端天气", "森林火灾", "生态", "可再生能源",
-                "climate change", "global warming", "pollution", "wildfire"
-            )
-        ) {
-            categories.add("环境与气候")
-        }
-
-        if (matchesAny(
-                text,
-                "疫情", "病毒", "疾病", "医疗", "医院", "疫苗",
-                "公共卫生", "药物", "患者", "健康", "传染病",
-                "pandemic", "virus", "vaccine", "public health", "hospital"
-            )
-        ) {
-            categories.add("健康与医学")
-        }
-
-        if (matchesAny(
-                text,
-                "学校", "大学", "教育", "学生", "教师", "课程",
-                "电影", "音乐", "艺术", "文化", "奥运", "世界杯",
-                "足球", "篮球", "体育", "运动员", "education",
-                "university", "film", "culture", "olympics", "football"
-            )
-        ) {
-            categories.add("教育、文化与体育")
-        }
-
-        return categories.toList()
+        return bestCategory
     }
 
     private fun matchesAny(text: String, vararg phrases: String): Boolean =
