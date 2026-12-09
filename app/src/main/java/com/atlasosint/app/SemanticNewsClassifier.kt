@@ -228,8 +228,8 @@ class SemanticNewsClassifier(context: Context) : AutoCloseable {
 
     private fun deriveDynamicCategory(title: String, summary: String): String {
         var topic = title.trim()
-            .replace(Regex("""^(突发|快讯|独家|最新消息|消息称|报道说)[：:，,\\s]*"""), "")
-            .replace(Regex("""(?i)^(breaking|update|exclusive|latest|report):?\\s*"""), "")
+            .replace(Regex("""^(突发|快讯|独家|最新消息|消息称|报道说)[：:，,\s]*"""), "")
+            .replace(Regex("""(?i)^(breaking|update|exclusive|latest|report):?\s*"""), "")
 
         val chineseActions = listOf(
             "重申", "宣布", "提出", "发表", "发布", "出台", "公布", "推动", "讨论",
@@ -242,14 +242,14 @@ class SemanticNewsClassifier(context: Context) : AutoCloseable {
             topic = topic.substring(chineseAction.first + chineseAction.second.length)
         } else {
             val englishAction = Regex(
-                """(?i)\\b(announces?|announced|proposes?|proposed|releases?|released|issues?|issued|approves?|approved|rejects?|rejected|warns?|warned|calls for|backs|backs|launches?|launched|says|said|reports?|reported)\\b"""
+                """(?i)\b(announces?|announced|proposes?|proposed|releases?|released|issues?|issued|approves?|approved|rejects?|rejected|warns?|warned|calls for|backs|backs|launches?|launched|says|said|reports?|reported)\b"""
             ).find(topic)
             if (englishAction != null) topic = topic.substring(englishAction.range.last + 1)
         }
 
         topic = topic.substringBefore(Regex("""[。！？!?；;|]""").find(topic)?.value ?: "\u0000")
-            .replace(Regex("""(?i)^\\s*(a|an|the|new|latest|about|on|regarding|over|to)\\s+"""), "")
-            .replace(Regex("""^[，。！？；：、,;:\\s-]+"""), "")
+            .replace(Regex("""(?i)^\s*(a|an|the|new|latest|about|on|regarding|over|to)\s+"""), "")
+            .replace(Regex("""^[，。！？；：、,;:\s-]+"""), "")
             .trim()
         if (topic.length < 3) topic = summary.trim().take(40)
         if (topic.length > MAX_DYNAMIC_CATEGORY_LENGTH) {
