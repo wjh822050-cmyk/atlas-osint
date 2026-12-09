@@ -49,6 +49,9 @@ class SemanticNewsClassifier(context: Context) : AutoCloseable {
     val isReady: Boolean
         get() = session != null && tokenizer != null
 
+    val hasCachedModelFiles: Boolean
+        get() = modelFile.isFile && tokenizerFile.isFile
+
     /**
      * Bump this number only when the classification model or category semantics change.
      * The archive uses it to reclassify old records once, not on every app launch.
