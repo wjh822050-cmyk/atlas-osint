@@ -104,6 +104,7 @@ class NewsArchiveDbHelper(context: Context) :
                 """.trimIndent()
             )
             db.execSQL("DROP TABLE articles")
+            db.execSQL("DROP TABLE article_categories")
             db.execSQL("ALTER TABLE articles_new RENAME TO articles")
             db.execSQL(
                 """
