@@ -63,7 +63,7 @@ class MainActivity : Activity() {
         root.addView(heading)
 
         val source = TextView(this).apply {
-            text = "来源：VOA 官方 RSS · 每 5 分钟自动更新（应用打开时）"
+            text = "来源：VOA 官方 RSS · 每 15 分钟检查一次（应用打开时）"
             textSize = 13f
             setPadding(0, 0, 0, 8)
         }
@@ -175,7 +175,7 @@ class MainActivity : Activity() {
             contentContainer.addView(TextView(this).apply { text = "────────────────────────"; textSize = 10f })
         }
         contentContainer.addView(TextView(this).apply {
-            text = "点击类别名称，查看对应报道。新闻列表每 5 分钟自动更新。"
+            text = "点击类别名称，查看对应报道。应用打开时每 15 分钟检查一次新报道。"
             textSize = 12f; setPadding(0, 14, 0, 12)
         })
     }
@@ -259,7 +259,7 @@ class MainActivity : Activity() {
                             loadCategoryPage(category, categoryOffset, null)
                         }
                     }
-                    contentContainer.addView(loadMoreView)
+                    loadMoreView?.let { contentContainer.addView(it) }
                 }
             }
         }
