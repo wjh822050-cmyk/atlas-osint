@@ -165,7 +165,7 @@ class MainActivity : Activity() {
             if (batch.isEmpty()) break
             archiveDb.saveArticles(batch.map { article ->
                 article.copy(
-                    categories = listOf(classifyArticle(article.title, article.summary))
+                    categories = classifyArticle(article.title, article.summary)
                 )
             })
             offset += batch.size
