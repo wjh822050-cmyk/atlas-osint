@@ -159,8 +159,10 @@ class MainActivity : Activity() {
                 val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
                 val newArticles = articles.filterNot { it.link in knownLinks }
                 val classifiedArticles = newArticles.map { article ->
+                    if (!appIsForeground) return@execute
                     article.copy(categories = classifyArticle(article.title, article.summary))
                 }
+                if (!appIsForeground) return@execute
                 archiveDb.saveArticles(classifiedArticles.map { article ->
                     ArchivedArticle(
                         title = article.title,
