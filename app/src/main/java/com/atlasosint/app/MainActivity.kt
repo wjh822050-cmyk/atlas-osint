@@ -65,34 +65,19 @@ class MainActivity : Activity() {
             setPadding(20, 24, 20, 16)
         }
 
-        val heading = TextView(this).apply {
-            text = "美国之音中文网"
-            textSize = 24f
-            setTextColor(Color.rgb(28, 72, 125))
-            setPadding(0, 0, 0, 8)
-        }
-        root.addView(heading)
-
-        val source = TextView(this).apply {
-            text = "来源：VOA 官方 RSS · 前台定时检查 + 后台联网自动更新"
-            textSize = 13f
-            setTextColor(Color.rgb(91, 112, 132))
-            setPadding(0, 0, 0, 8)
-        }
-        root.addView(source)
-
+        // Keep only concise technical guidance above the category list.
         root.addView(TextView(this).apply {
-            text = "每篇报道可匹配一个或多个相关类别；每个类别都必须有内容依据。"
+            text = "分类说明：每篇报道可匹配一个或多个类别；每个类别都必须有标题内容依据。\n更新机制：前台定时检查，后台联网自动刷新；报道保存在本机。"
             textSize = 13f
             setTextColor(Color.rgb(85, 98, 115))
-            setPadding(0, 0, 0, 12)
+            setPadding(0, 0, 0, 8)
         })
 
         statusView = TextView(this).apply {
             text = "正在准备本地规则分类…"
-            textSize = 15f
+            textSize = 14f
             setTextColor(Color.rgb(0, 121, 107))
-            setPadding(0, 0, 0, 16)
+            setPadding(0, 0, 0, 10)
         }
         root.addView(statusView)
 
@@ -122,7 +107,7 @@ class MainActivity : Activity() {
             mainHandler.post {
                 if (isFinishing || isDestroyed || !appIsForeground) return@post
                 categoryCounts = counts
-                statusView.text = "本地规则分类已启用：无需下载或运行 AI 模型。"
+                statusView.text = "本地规则分类已启用；无需下载或运行 AI 模型。"
                 renderCurrentScreen()
             }
         }
@@ -139,7 +124,7 @@ class MainActivity : Activity() {
 
     private fun loadVoAFeed() {
         if (!appIsForeground) return
-        statusView.text = "正在检查 VOA 新闻更新…"
+        statusView.text = "正在检查新闻更新…"
         executor.execute {
             if (!appIsForeground) return@execute
             try {
