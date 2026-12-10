@@ -1,8 +1,8 @@
 package com.atlasosint.app
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.graphics.Color
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -13,6 +13,7 @@ import android.util.Xml
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import java.io.File
 import java.io.IOException
 import java.net.URL
@@ -277,33 +278,13 @@ class MainActivity : Activity() {
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(0, 14, 0, 14)
+                        isClickable = true
+                        setOnClickListener { openArticleInBrowser(article.link) }
                     }
                     row.addView(TextView(this).apply {
                         text = "${offset + index + 1}. ${article.title}"
                         textSize = 17f
                         setTextColor(Color.rgb(35, 91, 145))
-                        isClickable = true
-                        setOnClickListener {
-                            executor.execute {
-                                val savedBody = archiveDb.getArticleContent(article.link)
-                                mainHandler.post {
-                                    if (isFinishing || isDestroyed) return@post
-                                    val localText = if (!savedBody.isNullOrBlank()) {
-                                        "本地保存的报道内容：\n\n$savedBody"
-                                    } else {
-                                        "信息源没有提供可归档的完整正文。\n\n已保存摘要：\n${article.summary.ifBlank { "（无摘要）" }}"
-                                    }
-                                    AlertDialog.Builder(this@MainActivity)
-                                        .setTitle(article.title)
-                                        .setMessage(localText)
-                                        .setPositiveButton("打开原文") { _, _ ->
-                                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link)))
-                                        }
-                                        .setNegativeButton("关闭", null)
-                                        .show()
-                                }
-                            }
-                        }
                     })
                     if (article.publishedAt.isNotBlank()) {
                         row.addView(TextView(this).apply {
@@ -336,6 +317,23 @@ class MainActivity : Activity() {
                     loadMoreView?.let { contentContainer.addView(it) }
                 }
             }
+        }
+    }
+
+    private fun openArticleInBrowser(articleLink: String) {
+        val uri = Uri.parse(articleLink)
+        val host = uri.host.orEmpty()
+        val isAllowedHost = host == "voachinese.com" || host.endsWith(".voachinese.com")
+        if (uri.scheme != "https" || !isAllowedHost) {
+            Toast.makeText(this, "报道链接无效，已阻止打开。", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val browserIntent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+        try {
+            startActivity(browserIntent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "手机上没有可打开此网页的浏览器。", Toast.LENGTH_LONG).show()
         }
     }
 
