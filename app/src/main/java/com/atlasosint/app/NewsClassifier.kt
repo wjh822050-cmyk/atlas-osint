@@ -177,7 +177,7 @@ internal object NewsClassifier {
         establishedTopics.forEach { scores[it] = maxOf(scores[it] ?: 0, 5) }
 
         if (scores["历史争议事件"] != null) scores.remove("历史")
-        if (scores.isEmpty()) return listOf("其他公共议题")
+        if (scores.isEmpty()) return listOf(extractNewTopic(normalizedTitle) ?: "其他公共议题")
 
         val maxScore = scores.values.maxOrNull() ?: return listOf("其他公共议题")
         val threshold = maxOf(MIN_CATEGORY_SCORE, (maxScore * RELATIVE_SCORE_THRESHOLD).toInt())
@@ -189,6 +189,33 @@ internal object NewsClassifier {
             .map { it.key }
 
         return selected.ifEmpty { listOf(scores.maxByOrNull { it.value }!!.key) }
+    }
+
+    /**
+     * Create a durable topic category only when the headline contains a clear,
+     * named subject ending in a recognizable event/document/topic noun.
+     * This avoids the old behavior of slicing arbitrary words from every headline.
+     */
+    private fun extractNewTopic(title: String): String? {
+        val suffixes = listOf(
+            "事件", "危机", "争端", "冲突", "协议", "条约", "法案", "政策",
+            "计划", "倡议", "项目", "技术", "疾病", "病毒", "灾害", "行动",
+            "调查", "丑闻", "事故", "运动", "抗议", "谈判", "选举", "会议",
+            "改革", "禁令", "制裁", "袭击", "峰会", "争议", "纠纷", "公投",
+            "条例", "法规"
+        )
+        val suffixPattern = suffixes.joinToString("|") { Regex.escape(it) }
+        val match = Regex("""([\\p{IsHan}A-Za-z0-9·]{2,14}(?:$suffixPattern))""")
+            .find(title) ?: return null
+        var topic = match.groupValues[1]
+            .replace(Regex("""^(宣布|推出|通过|发生|出现|针对|有关|关于|将|对|签署|批准)"""), "")
+            .trim()
+        val generic = setOf(
+            "政策", "计划", "行动", "事件", "协议", "项目", "技术",
+            "调查", "会议", "改革", "争议", "纠纷", "事故", "危机"
+        )
+        if (topic.length !in 4..16 || topic in generic) return null
+        return topic
     }
 
     private fun titleWeight(keyword: String): Int =
