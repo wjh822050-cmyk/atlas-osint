@@ -31,6 +31,7 @@ class NewsArchiveDbHelper(context: Context) :
                 link TEXT PRIMARY KEY NOT NULL,
                 title TEXT NOT NULL,
                 published_at TEXT NOT NULL DEFAULT '',
+                published_at_epoch INTEGER NOT NULL DEFAULT 0,
                 summary TEXT NOT NULL DEFAULT '',
                 saved_at INTEGER NOT NULL,
                 classification_version INTEGER NOT NULL DEFAULT 0,
@@ -138,6 +139,20 @@ class NewsArchiveDbHelper(context: Context) :
         if (oldVersion < 9) {
             db.execSQL("ALTER TABLE articles ADD COLUMN publisher TEXT NOT NULL DEFAULT ''")
         }
+        if (oldVersion < 10) {
+            db.execSQL("ALTER TABLE articles ADD COLUMN published_at_epoch INTEGER NOT NULL DEFAULT 0")
+            val oldDates = mutableListOf<Pair<String, String>>()
+            db.rawQuery("SELECT link, published_at FROM articles", null).use { cursor ->
+                while (cursor.moveToNext()) oldDates += cursor.getString(0) to cursor.getString(1).orEmpty()
+            }
+            oldDates.forEach { (link, rawDate) ->
+                val epoch = NewsPublicationTime.parseEpochMillis(rawDate) ?: 0L
+                val values = ContentValues().apply { put("published_at_epoch", epoch) }
+                db.update("articles", values, "link = ?", arrayOf(link))
+            }
+            // Publisher labels are intentionally removed from the article list UI and archive.
+            db.execSQL("UPDATE articles SET publisher = ''")
+        }
     }
 
     fun saveArticles(articles: List<ArchivedArticle>) {
@@ -158,12 +173,13 @@ class NewsArchiveDbHelper(context: Context) :
                     put("link", article.link)
                     put("title", article.title)
                     put("published_at", article.publishedAt)
+                    put("published_at_epoch", NewsPublicationTime.parseEpochMillis(article.publishedAt) ?: 0L)
                     put("summary", article.summary.take(MAX_SUMMARY_LENGTH))
                     if (article.content.isNotBlank()) put("content_compressed", ArticleContentCompression.compress(article.content))
                     else if (existingBody != null) put("content_compressed", existingBody)
                     put("saved_at", System.currentTimeMillis())
                     put("classification_version", article.classificationVersion)
-                    put("publisher", article.publisher)
+                    put("publisher", "")
                 }
                 db.insertWithOnConflict(
                     "articles", null, values, SQLiteDatabase.CONFLICT_REPLACE
@@ -241,8 +257,8 @@ class NewsArchiveDbHelper(context: Context) :
             INNER JOIN article_categories c ON c.article_link = a.link
             WHERE c.category = ?
             ORDER BY
-                CASE WHEN a.published_at = '' THEN a.saved_at ELSE 0 END DESC,
-                a.published_at DESC
+                a.published_at_epoch DESC,
+                a.saved_at DESC
             LIMIT ? OFFSET ?
             """.trimIndent(),
             arrayOf(category, limit.toString(), offset.toString())
@@ -309,7 +325,7 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 9
+        private const val DATABASE_VERSION = 10
         private const val MAX_SQLITE_BIND_PARAMETERS = 400
         private const val MAX_SUMMARY_LENGTH = 400
 
