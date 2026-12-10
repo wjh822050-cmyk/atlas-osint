@@ -411,7 +411,7 @@ class MainActivity : Activity() {
             connectTimeout = 12_000
             readTimeout = 15_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.12.0")
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.13.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
         }
         activeFeedConnections.add(connection)
