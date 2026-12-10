@@ -145,81 +145,64 @@ internal object NewsClassifier {
         knownCategories: Collection<String>,
         content: String = ""
     ): List<String> {
+        // Existing user-created topic names are deliberately not treated as domains.
+        // ATLAS uses a stable set of subject categories; it must not invent categories
+        // from incidental fragments in a headline.
         val normalizedTitle = normalize(title)
         val normalizedSummary = normalize(summary)
         val normalizedBody = normalize(content.take(MAX_BODY_CHARS))
-        val combined = listOf(normalizedTitle, normalizedSummary, normalizedBody)
-            .filter { it.isNotBlank() }.joinToString(" ")
 
-        val scores = linkedMapOf<String, Int>()
+        val genericPhrases = setOf(
+            "总统", "总理", "首相", "政党", "政治", "战争", "战事", "战场",
+            "军队", "经济", "金融", "科技", "技术", "环境", "污染", "健康",
+            "疾病", "教育", "文化", "体育", "能源", "石油", "宗教", "历史",
+            "政策", "计划", "事件", "会议", "问题", "国际", "社会"
+        )
+        data class Evidence(
+            val score: Int,
+            val titleHits: Int,
+            val summaryHits: Int
+        )
+        val evidence = linkedMapOf<String, Evidence>()
+
         rules.forEach { rule ->
-            var score = 0
+            var titleHits = 0
+            var summaryHits = 0
+            var bodyHits = 0
             rule.phrases.distinct().forEach { phrase ->
                 val keyword = normalize(phrase)
-                if (keyword.isBlank()) return@forEach
-                if (normalizedTitle.contains(keyword)) score += titleWeight(keyword)
-                if (normalizedSummary.contains(keyword)) score += SUMMARY_WEIGHT
-                if (normalizedBody.contains(keyword)) score += BODY_WEIGHT
+                if (keyword.isBlank() || keyword in genericPhrases) return@forEach
+                if (normalizedTitle.contains(keyword)) titleHits++
+                if (normalizedSummary.contains(keyword)) summaryHits++
+                if (normalizedBody.contains(keyword)) bodyHits++
             }
-            if (score > 0) scores[rule.category] = score
+
+            // A category must be supported by the headline, or by at least two
+            // distinct clues in the summary. Body-only incidental mentions never
+            // create a category. The body can only corroborate an already-qualified
+            // candidate.
+            val qualified = titleHits > 0 || summaryHits >= 2
+            if (qualified) {
+                val corroboration = if (titleHits > 0) minOf(bodyHits, 2) else 0
+                evidence[rule.category] = Evidence(
+                    score = titleHits * TITLE_WEIGHT +
+                        summaryHits * SUMMARY_WEIGHT + corroboration,
+                    titleHits = titleHits,
+                    summaryHits = summaryHits
+                )
+            }
         }
 
-        // Preserve established topic categories only on a meaningful phrase match,
-        // not merely because an article mentions a category name in passing.
-        val establishedTopics = knownCategories
-            .filterNot { it in categoryOrder }
-            .filter { it.length in 3..24 }
-            .filter { topic ->
-                val phrase = normalize(topic)
-                phrase.isNotBlank() && normalizedTitle.contains(phrase) &&
-                    countOccurrences(combined, phrase) >= 1
-            }
-        establishedTopics.forEach { scores[it] = maxOf(scores[it] ?: 0, 5) }
+        if (evidence["历史争议事件"] != null) evidence.remove("历史")
+        if (evidence.isEmpty()) return listOf("其他公共议题")
 
-        if (scores["历史争议事件"] != null) scores.remove("历史")
-        if (scores.isEmpty()) return listOf(extractNewTopic(normalizedTitle) ?: "其他公共议题")
-
-        val maxScore = scores.values.maxOrNull() ?: return listOf("其他公共议题")
-        val threshold = maxOf(MIN_CATEGORY_SCORE, (maxScore * RELATIVE_SCORE_THRESHOLD).toInt())
-        val selected = scores.entries
-            .filter { it.value >= threshold }
-            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }
-                .thenBy { categoryOrder.indexOf(it.key).let { index -> if (index < 0) Int.MAX_VALUE else index } }
-                .thenBy { it.key })
+        return evidence.entries
+            .sortedWith(
+                compareByDescending<Map.Entry<String, Evidence>> { it.value.score }
+                    .thenBy { categoryOrder.indexOf(it.key) }
+            )
             .map { it.key }
-
-        return selected.ifEmpty { listOf(scores.maxByOrNull { it.value }!!.key) }
     }
-
-    /**
-     * Create a durable topic category only when the headline contains a clear,
-     * named subject ending in a recognizable event/document/topic noun.
-     * This avoids the old behavior of slicing arbitrary words from every headline.
-     */
-    private fun extractNewTopic(title: String): String? {
-        val suffixes = listOf(
-            "事件", "危机", "争端", "冲突", "协议", "协定", "条约", "法案", "政策",
-            "计划", "倡议", "项目", "技术", "疾病", "病毒", "灾害", "行动",
-            "调查", "丑闻", "事故", "运动", "抗议", "谈判", "选举", "会议",
-            "改革", "禁令", "制裁", "袭击", "峰会", "争议", "纠纷", "公投",
-            "条例", "法规"
-        )
-        val suffixPattern = suffixes.joinToString("|") { Regex.escape(it) }
-        val match = Regex("""([\p{IsHan}A-Za-z0-9·]{2,14}(?:$suffixPattern))""")
-            .find(title) ?: return null
-        var topic = match.groupValues[1]
-            .replace(Regex("""^(宣布|推出|通过|发生|出现|针对|有关|关于|将|对|签署|批准)"""), "")
-            .trim()
-        val generic = setOf(
-            "政策", "计划", "行动", "事件", "协议", "项目", "技术",
-            "调查", "会议", "改革", "争议", "纠纷", "事故", "危机"
-        )
-        if (topic.length !in 4..16 || topic in generic) return null
-        return topic
-    }
-
-    private fun titleWeight(keyword: String): Int =
-        if (keyword.length <= 2) 2 else TITLE_WEIGHT
 
     private fun normalize(value: String): String =
         Normalizer.normalize(value, Normalizer.Form.NFKC)
@@ -229,21 +212,8 @@ internal object NewsClassifier {
             .replace(Regex("""\s+"""), " ")
             .trim()
 
-    private fun countOccurrences(text: String, phrase: String): Int {
-        var count = 0
-        var from = 0
-        while (true) {
-            val index = text.indexOf(phrase, from)
-            if (index < 0) return count
-            count++
-            from = index + phrase.length
-        }
-    }
-
     private const val TITLE_WEIGHT = 5
     private const val SUMMARY_WEIGHT = 2
     private const val BODY_WEIGHT = 1
-    private const val MIN_CATEGORY_SCORE = 3
-    private const val RELATIVE_SCORE_THRESHOLD = 0.45
     private const val MAX_BODY_CHARS = 4_000
 }
