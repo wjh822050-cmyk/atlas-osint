@@ -175,17 +175,22 @@ internal object NewsClassifier {
             matches[rule.category] = MatchCounts(titleHits, summaryHits, bodyHits)
         }
 
-        val hasHeadlineOrSummaryEvidence = matches.values.any {
-            it.title > 0 || it.summary >= 2
+        val hasTitleEvidence = matches.values.any { it.title > 0 }
+        val hasHeadlineOrSummaryEvidence = hasTitleEvidence || matches.values.any {
+            it.summary >= 2
         }
         val evidence = linkedMapOf<String, Int>()
         matches.forEach { (category, count) ->
-            // Body text may resolve a generic headline only when it contains at
-            // least two distinct clues and neither title nor summary already points
-            // to a domain. It cannot add side-topic categories to a clearly topical
-            // headline.
-            val qualified = count.title > 0 || count.summary >= 2 ||
-                (!hasHeadlineOrSummaryEvidence && count.body >= 2)
+            // Once the headline establishes a domain, other domains must also be
+            // explicitly present in the headline. Summary-only side topics cannot
+            // expand a clearly classified headline.
+            // For a generic headline, two distinct summary clues may qualify a
+            // domain. Body-only evidence is reserved for fully generic feeds.
+            val qualified = if (hasTitleEvidence) {
+                count.title > 0
+            } else {
+                count.summary >= 2 || (!hasHeadlineOrSummaryEvidence && count.body >= 2)
+            }
             if (qualified) {
                 evidence[category] = count.title * TITLE_WEIGHT +
                     count.summary * SUMMARY_WEIGHT + minOf(count.body, 2)
