@@ -7,7 +7,7 @@ import java.util.Locale
  * Lightweight deterministic multi-label news classifier.
  *
  * It uses title, RSS summary and (when supplied) the RSS-provided body.
- * No model, network call, or generated keyword category is used.
+ * No model or network call is used; topic categories require explicit headline patterns.
  */
 internal object NewsClassifier {
     private data class Rule(val category: String, val phrases: List<String>)
@@ -201,7 +201,7 @@ internal object NewsClassifier {
         )
         val actionWords = listOf(
             "发布", "推出", "宣布", "提出", "签署", "通过", "批准", "启动",
-            "实施", "出台", "公布", "讨论", "呼吁", "警告", "重申"
+            "实施", "出台", "公布", "讨论", "呼吁", "警告", "重申", "举行", "召开", "进行"
         )
         val topicCandidates = linkedSetOf<String>()
         topicEndings.forEach { ending ->
@@ -218,7 +218,7 @@ internal object NewsClassifier {
                 var candidate = normalizedTitle.substring(prefixStart, endAt)
                     .trim(' ', '，', ',', '：', ':', '。', '“', '”', '"', '《', '》')
                 candidate = candidate.replace(
-                    Regex("^(最新|有关|相关|新的|新|该|这项|这一|一项|一份|美国|中国政府)$"),
+                    Regex("^(最新|有关|相关|新的|新|该|这项|这一|一项|一份|美国|中国政府)+"),
                     ""
                 )
                 val hanCount = candidate.count { it in '\u4E00'..'\u9FFF' }
