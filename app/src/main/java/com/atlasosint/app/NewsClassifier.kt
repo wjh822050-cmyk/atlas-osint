@@ -16,7 +16,7 @@ internal object NewsClassifier {
         "政治", "军事与安全", "司法", "国际关系", "经济与金融",
         "科技与产业", "社会与民生", "历史争议事件", "历史",
         "环境与气候", "健康与医学", "教育、文化与体育",
-        "能源与资源", "灾害与事故", "宗教与社会", "其他公共议题"
+        "能源与资源", "灾害与事故", "宗教与社会", "未分类"
     )
 
     private val rules = listOf(
@@ -198,7 +198,7 @@ internal object NewsClassifier {
         }
 
         if (evidence["历史争议事件"] != null) evidence.remove("历史")
-        if (evidence.isEmpty()) return listOf("其他公共议题")
+        if (evidence.isEmpty()) return listOf("未分类")
 
         return evidence.entries
             .sortedWith(
