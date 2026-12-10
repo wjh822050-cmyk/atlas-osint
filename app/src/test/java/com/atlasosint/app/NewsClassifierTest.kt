@@ -121,4 +121,28 @@ class NewsClassifierTest {
         assertTrue("历史争议事件" in result)
         assertTrue("历史" !in result)
     }
+
+    @Test fun namedAgreementCreatesSpecificTopicCategory() {
+        val result = NewsClassifier.classifyArticle(
+            "北极航道管理协定正式签署", "", emptyList()
+        )
+        assertTrue("主题：北极航道管理协定" in result)
+    }
+
+    @Test fun equivalentNamedTopicReusesExistingCategoryFingerprint() {
+        val result = NewsClassifier.classifyArticle(
+            "北极航道管理协定正式签署", "", listOf("主题：北极航道协定")
+        )
+        assertTrue("主题：北极航道协定" in result)
+        assertTrue(result.none { it == "主题：北极航道管理协定" })
+    }
+
+    @Test fun genericNewPolicyWordingDoesNotCreateTopicCategory() {
+        val result = NewsClassifier.classifyArticle(
+            "特朗普发布新的政策文件", "", emptyList()
+        )
+        assertTrue("政治" in result)
+        assertTrue(result.none { it.startsWith("主题：") })
+    }
+
 }
