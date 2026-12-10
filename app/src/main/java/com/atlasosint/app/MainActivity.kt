@@ -357,7 +357,12 @@ class MainActivity : Activity() {
             uri.path.orEmpty().startsWith("/zhongwen/")
         val isDwChineseHost = (host == "dw.com" || host.endsWith(".dw.com")) &&
             uri.path.orEmpty().startsWith("/zh/")
-        if (uri.scheme != "https" || (!isVoAHost && !isBbcHost && !isDwChineseHost)) {
+        val isCnaHost = (host == "cna.com.tw" || host.endsWith(".cna.com.tw")) &&
+            uri.path.orEmpty().startsWith("/news/")
+        val isFocusTaiwanHost = (host == "focustaiwan.tw" || host.endsWith(".focustaiwan.tw")) &&
+            uri.path.orEmpty().let { it.isNotBlank() && it != "/" }
+        if (uri.scheme != "https" ||
+            (!isVoAHost && !isBbcHost && !isDwChineseHost && !isCnaHost && !isFocusTaiwanHost)) {
             Toast.makeText(this, "报道链接无效，已阻止打开。", Toast.LENGTH_SHORT).show()
             return
         }
