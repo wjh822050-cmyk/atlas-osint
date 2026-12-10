@@ -33,6 +33,8 @@ class MainActivity : Activity() {
     private val refreshInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
     private val refreshCoordinator = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_FEEDS)
+    private val linkValidationExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_LINK_CHECKS)
+    private val articleLinkCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
     private val activeFeedConnections =
         java.util.concurrent.ConcurrentHashMap.newKeySet<HttpsURLConnection>()
     private var categoryCounts: Map<String, Int> = emptyMap()
@@ -150,7 +152,8 @@ class MainActivity : Activity() {
         try {
             if (!appIsForeground) return
             val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
-            val newArticles = articles.filterNot { it.link in knownLinks }
+            val candidates = articles.filterNot { it.link in knownLinks }
+            val newArticles = candidates.filter { isArticleLinkReachable(it.link) }
             val knownCategories = archiveDb.getCategoryCounts().keys
             val classifiedArticles = newArticles.map { article ->
                 article.copy(
@@ -283,20 +286,43 @@ class MainActivity : Activity() {
         categoryLoading = true
         executor.execute {
             val matches = archiveDb.getArticlesByCategory(category, CATEGORY_PAGE_SIZE, offset)
+            val availability = matches.map { article ->
+                article.link to linkValidationExecutor.submit<Boolean> {
+                    isArticleLinkReachable(article.link)
+                }
+            }.mapNotNull { (link, future) ->
+                link to try { future.get() } catch (_: Exception) { false }
+            }.toMap()
+            val unavailableLinks = availability.filterValues { reachable -> !reachable }.keys
+            if (unavailableLinks.isNotEmpty()) {
+                archiveDb.deleteArticlesByLinks(unavailableLinks.toList())
+            }
+            val visibleMatches = matches.filter { availability[it.link] == true }
+            val refreshedCounts = if (unavailableLinks.isNotEmpty()) archiveDb.getCategoryCounts() else null
             mainHandler.post {
                 categoryLoading = false
                 if (isFinishing || isDestroyed || !appIsForeground || selectedCategory != category) return@post
                 loadingView?.let { contentContainer.removeView(it) }
                 loadMoreView?.let { contentContainer.removeView(it) }
                 loadMoreView = null
-                if (offset == 0 && matches.isEmpty()) {
+                if (refreshedCounts != null) categoryCounts = refreshedCounts
+                if (offset == 0 && visibleMatches.isEmpty()) {
                     contentContainer.addView(TextView(this).apply {
-                        text = "目前没有归入此类别的报道。"; textSize = 15f
+                        text = if (matches.isEmpty()) "目前没有归入此类别的报道。" else "无法打开的报道已自动移除。"
+                        textSize = 15f
                         setPadding(0, 18, 0, 18)
                     })
+                    if (matches.size == CATEGORY_PAGE_SIZE) {
+                        loadMoreView = TextView(this).apply {
+                            text = "继续查看后续报道"; textSize = 15f
+                            setPadding(0, 18, 0, 24); isClickable = true
+                            setOnClickListener { loadCategoryPage(category, offset + matches.size, null) }
+                        }
+                        loadMoreView?.let { contentContainer.addView(it) }
+                    }
                     return@post
                 }
-                matches.forEachIndexed { index, article ->
+                visibleMatches.forEachIndexed { index, article ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(0, 14, 0, 14)
@@ -341,6 +367,16 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun isArticleLinkReachable(link: String): Boolean {
+        val now = System.currentTimeMillis()
+        articleLinkCache[link]?.let { cached ->
+            if (now - cached.first < LINK_CHECK_CACHE_MS) return cached.second
+        }
+        val reachable = ArticleLinkAvailability.isReachable(link)
+        articleLinkCache[link] = now to reachable
+        return reachable
+    }
+
     private fun openArticleInBrowser(articleLink: String) {
         val uri = Uri.parse(articleLink)
         val host = uri.host.orEmpty().lowercase(Locale.ROOT)
@@ -358,8 +394,10 @@ class MainActivity : Activity() {
             Regex("^/\\d{8}/[A-Za-z0-9_-]+/c\\.html$").matches(uri.path.orEmpty())
         val isCctvHost = (host == "news.cctv.com" || host.endsWith(".news.cctv.com")) &&
             uri.path.orEmpty().startsWith("/")
+        val isGoogleNewsHost = host == "news.google.com" &&
+            uri.path.orEmpty().startsWith("/rss/articles/")
         if (uri.scheme != "https" ||
-            (!isVoAHost && !isBbcHost && !isDwChineseHost && !isCnaHost && !isFocusTaiwanHost && !isXinhuaHost && !isCctvHost)) {
+            (!isVoAHost && !isBbcHost && !isDwChineseHost && !isCnaHost && !isFocusTaiwanHost && !isXinhuaHost && !isCctvHost && !isGoogleNewsHost)) {
             Toast.makeText(this, "报道链接无效，已阻止打开。", Toast.LENGTH_SHORT).show()
             return
         }
@@ -537,6 +575,7 @@ class MainActivity : Activity() {
         mainHandler.removeCallbacks(autoRefreshRunnable)
         refreshCoordinator.shutdownNow()
         feedExecutor.shutdownNow()
+        linkValidationExecutor.shutdownNow()
         executor.shutdownNow()
         super.onDestroy()
     }
@@ -554,6 +593,8 @@ class MainActivity : Activity() {
     companion object {
         private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
         private const val MAX_PARALLEL_FEEDS = 8
+        private const val MAX_PARALLEL_LINK_CHECKS = 8
+        private const val LINK_CHECK_CACHE_MS = 24 * 60 * 60 * 1000L
         private const val CATEGORY_PAGE_SIZE = 50
         private const val RULE_CLASSIFICATION_VERSION = 11
         private const val MAX_SUMMARY_LENGTH = 400
