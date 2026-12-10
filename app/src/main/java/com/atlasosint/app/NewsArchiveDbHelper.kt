@@ -259,7 +259,7 @@ class NewsArchiveDbHelper(context: Context) :
         val result = mutableListOf<ArchivedArticle>()
         readableDatabase.rawQuery(
             """
-            SELECT title, link, published_at, summary, classification_version
+            SELECT title, link, published_at, summary, classification_version, content_compressed
             FROM articles
             WHERE classification_version < ?
             ORDER BY link ASC
@@ -275,7 +275,9 @@ class NewsArchiveDbHelper(context: Context) :
                         publishedAt = cursor.getString(2),
                         summary = cursor.getString(3),
                         categories = emptyList(),
-                        classificationVersion = cursor.getInt(4)
+                        classificationVersion = cursor.getInt(4),
+                        content = if (cursor.isNull(5)) "" else
+                            ArticleContentCompression.decompress(cursor.getBlob(5))
                     )
                 )
             }
