@@ -144,10 +144,6 @@ class NewsArchiveDbHelper(context: Context) :
                     .map { it.trim() }
                     .filter { it.isNotBlank() }
                     .distinct()
-                require(categories.isNotEmpty()) {
-                    "每篇报道至少必须有一个有效类别"
-                }
-
                 val existingBody = if (article.content.isBlank()) {
                     db.rawQuery("SELECT content_compressed FROM articles WHERE link = ?", arrayOf(article.link)).use { cursor ->
                         if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getBlob(0) else null
