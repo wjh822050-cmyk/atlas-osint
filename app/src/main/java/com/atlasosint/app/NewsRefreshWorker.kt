@@ -9,6 +9,7 @@ import androidx.work.WorkerParameters
 import java.io.IOException
 import java.net.URL
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
@@ -23,9 +24,9 @@ class NewsRefreshWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val db = NewsArchiveDbHelper(applicationContext)
         try {
             val articles = fetchFeed()
-            val db = NewsArchiveDbHelper(applicationContext)
             val knownLinks = db.getKnownArticleLinks(articles.map { it.link })
             val knownCategories = db.getCategoryCounts().keys
             val newArticles = articles.filterNot { it.link in knownLinks }
@@ -59,8 +60,12 @@ class NewsRefreshWorker(
                 })
             }
             Result.success()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
+        } finally {
+            db.close()
         }
     }
 
