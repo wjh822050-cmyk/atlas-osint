@@ -40,7 +40,7 @@ class MainActivity : Activity() {
         "政治", "军事与安全", "司法", "国际关系", "经济与金融",
         "科技与产业", "社会与民生", "历史", "历史争议事件",
         "环境与气候", "健康与医学", "教育、文化与体育",
-        "能源与资源", "灾害与事故", "宗教与社会", "其他公共议题"
+        "能源与资源", "灾害与事故", "宗教与社会", "未分类"
     )
 
     private val autoRefreshRunnable = object : Runnable {
@@ -495,7 +495,7 @@ class MainActivity : Activity() {
     companion object {
         private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
         private const val CATEGORY_PAGE_SIZE = 50
-        private const val RULE_CLASSIFICATION_VERSION = 5
+        private const val RULE_CLASSIFICATION_VERSION = 6
         private const val MAX_SUMMARY_LENGTH = 400
         private const val MAX_ARTICLE_CONTENT_LENGTH = 100_000
         private const val VOA_RSS_URL =
