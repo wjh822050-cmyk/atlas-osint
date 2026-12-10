@@ -439,6 +439,7 @@ class MainActivity : Activity() {
         var publishedAt = ""
         var summary = ""
         var content = ""
+        var sourceUrl = ""
 
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             when (parser.eventType) {
@@ -451,9 +452,14 @@ class MainActivity : Activity() {
                         publishedAt = ""
                         summary = ""
                         content = ""
+                        sourceUrl = ""
                     } else if (insideEntry) {
                         when (tag) {
                             "title" -> title = parser.nextText().trim()
+                            "source" -> {
+                                sourceUrl = parser.getAttributeValue(null, "url").orEmpty()
+                                parser.nextText()
+                            }
                             "link" -> {
                                 link = parser.getAttributeValue(null, "href")
                                     ?: parser.nextText().trim()
@@ -475,7 +481,7 @@ class MainActivity : Activity() {
                 XmlPullParser.END_TAG -> {
                     val tag = parser.name.substringAfter(':').lowercase()
                     if (insideEntry && (tag == "item" || tag == "entry")) {
-                        if (title.isNotBlank() && feed.acceptsArticleLink(link)) {
+                        if (title.isNotBlank() && feed.acceptsArticleLink(link, sourceUrl)) {
                             articles.add(NewsFeedArticle(title, link, publishedAt, summary, content = content))
                         }
                         insideEntry = false
