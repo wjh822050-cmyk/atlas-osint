@@ -1,6 +1,6 @@
 # ATLAS OSINT
 
-ATLAS OSINT 是一个轻量级 Android 新闻采集与分类应用。目前接入美国之音中文网、BBC 中文网、德国之声中文网官方 RSS；Reuters 在无官方 API 授权时使用 Google News RSS 降级源，并校验条目来源为 reuters.com。
+ATLAS OSINT 是一个轻量级 Android 新闻采集与分类应用。目前接入美国之音中文网、BBC 中文网、德国之声中文网官方 RSS；Reuters 与美联社在无官方 API 授权时使用 Google News RSS 降级源，分别校验条目来源为 reuters.com 与 apnews.com。AP 官方 Media API 需按合同授权；AP 官方 RSS 当前请求返回凭据错误，因此未将其作为可用公共源。
 
 ## 当前功能
 
@@ -39,6 +39,6 @@ APK 输出位置：`app/build/outputs/apk/debug/app-debug.apk`。
 ## 应用信息
 
 - 应用 ID：`com.atlasosint.app`
-- 当前版本：`0.14.0`（versionCode 14）
+- 当前版本：`0.15.0`（versionCode 15）
 - 数据库：Android 内置 SQLite
 - 第三方运行时依赖：无
