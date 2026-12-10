@@ -221,7 +221,7 @@ internal object NewsClassifier {
                     Regex("^(最新|有关|相关|新的|新|该|这项|这一|一项|一份|美国|中国政府)$"),
                     ""
                 )
-                val hanCount = candidate.count { Character.UnicodeScript.of(it) == Character.UnicodeScript.HAN }
+                val hanCount = candidate.count { it in '\u4E00'..'\u9FFF' }
                 val genericOnly = candidate in setOf(
                     "政策", "改革", "计划", "行动", "调查", "危机", "峰会",
                     "协议", "协定", "法案", "事件", "项目", "方案"
