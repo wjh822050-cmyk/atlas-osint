@@ -90,4 +90,22 @@ class NewsRssFeedsTest {
         )
     }
 
+
+    @Test
+    fun acceptsReutersGoogleNewsFallbackOnlyWithReutersSourceAttribution() {
+        val feed = NewsRssFeeds.all.single { it.sourceName == "路透社（Google News RSS）" }
+        val link = "https://news.google.com/rss/articles/CBMi-example?oc=5"
+        assertTrue(feed.acceptsArticleLink(link, "https://www.reuters.com"))
+        assertFalse(feed.acceptsArticleLink(link, "https://example.com"))
+        assertFalse(feed.acceptsArticleLink("https://example.com/article", "https://www.reuters.com"))
+        assertFalse(feed.acceptsArticleLink(link, "http://www.reuters.com"))
+        assertEquals("路透社（Google News RSS）", NewsRssFeeds.sourceNameForArticleUrl(link))
+    }
+
+    @Test
+    fun registersReutersGoogleNewsFallbackFeed() {
+        val feed = NewsRssFeeds.all.single { it.sourceName == "路透社（Google News RSS）" }
+        assertEquals("https://news.google.com/rss/search?q=site%3Areuters.com&hl=en-US&gl=US&ceid=US%3Aen", feed.url)
+    }
+
 }
