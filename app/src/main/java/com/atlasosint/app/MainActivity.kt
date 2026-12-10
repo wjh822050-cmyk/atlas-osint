@@ -47,7 +47,7 @@ class MainActivity : Activity() {
     private val autoRefreshRunnable = object : Runnable {
         override fun run() {
             if (appIsForeground && !isFinishing && !isDestroyed) {
-                loadVoAFeed()
+                loadNewsFeeds()
                 if (appIsForeground && !isFinishing && !isDestroyed) {
                     mainHandler.postDelayed(this, AUTO_REFRESH_INTERVAL_MS)
                 }
@@ -101,7 +101,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         appIsForeground = true
-        loadVoAFeed()
+        loadNewsFeeds()
         executor.execute {
             reclassifyArchive()
             val counts = archiveDb.getCategoryCounts()
@@ -123,13 +123,13 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
-    private fun loadVoAFeed() {
+    private fun loadNewsFeeds() {
         if (!appIsForeground) return
         statusView.text = "正在检查新闻更新…"
         executor.execute {
             if (!appIsForeground) return@execute
             try {
-                val articles = fetchVoAArticles()
+                val articles = fetchAllNewsArticles()
                 if (!appIsForeground) return@execute
                 val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
                 val newArticles = articles.filterNot { it.link in knownLinks }
@@ -286,11 +286,17 @@ class MainActivity : Activity() {
                         textSize = 17f
                         setTextColor(Color.rgb(35, 91, 145))
                     })
+                    row.addView(TextView(this).apply {
+                        text = NewsRssFeeds.sourceNameForArticleUrl(article.link)
+                        textSize = 12f
+                        setTextColor(Color.rgb(119, 128, 140))
+                        setPadding(0, 5, 0, 0)
+                    })
                     if (article.publishedAt.isNotBlank()) {
                         row.addView(TextView(this).apply {
                             text = article.publishedAt; textSize = 12f
                             setTextColor(Color.rgb(119, 128, 140))
-                            setPadding(0, 5, 0, 0)
+                            setPadding(0, 3, 0, 0)
                         })
                     }
                     if (article.summary.isNotBlank()) {
@@ -322,9 +328,12 @@ class MainActivity : Activity() {
 
     private fun openArticleInBrowser(articleLink: String) {
         val uri = Uri.parse(articleLink)
-        val host = uri.host.orEmpty()
-        val isAllowedHost = host == "voachinese.com" || host.endsWith(".voachinese.com")
-        if (uri.scheme != "https" || !isAllowedHost) {
+        val host = uri.host.orEmpty().lowercase(Locale.ROOT)
+        val isVoAHost = host == "voachinese.com" || host.endsWith(".voachinese.com")
+        val isBbcHost = (host == "bbc.com" || host.endsWith(".bbc.com") ||
+            host == "bbc.co.uk" || host.endsWith(".bbc.co.uk")) &&
+            uri.path.orEmpty().startsWith("/zhongwen/")
+        if (uri.scheme != "https" || (!isVoAHost && !isBbcHost)) {
             Toast.makeText(this, "报道链接无效，已阻止打开。", Toast.LENGTH_SHORT).show()
             return
         }
@@ -337,13 +346,13 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun fetchVoAArticles(): List<VoAArticle> {
-        val combined = mutableListOf<VoAArticle>()
+    private fun fetchAllNewsArticles(): List<NewsFeedArticle> {
+        val combined = mutableListOf<NewsFeedArticle>()
         var failedFeeds = 0
-        VoARssFeeds.urls.forEach { feedUrl ->
+        NewsRssFeeds.all.forEach { feed ->
             if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
             try {
-                combined += fetchSingleVoAFeed(feedUrl)
+                combined += fetchSingleNewsFeed(feed)
             } catch (interrupted: InterruptedException) {
                 throw interrupted
             } catch (_: Exception) {
@@ -352,13 +361,13 @@ class MainActivity : Activity() {
         }
         val uniqueArticles = combined.distinctBy { it.link }
         if (uniqueArticles.isEmpty()) {
-            throw IOException("所有美国之音中文网 RSS 订阅均未能获取有效报道（失败 $failedFeeds/${VoARssFeeds.urls.size} 个）")
+            throw IOException("所有新闻 RSS 订阅均未能获取有效报道（失败 $failedFeeds/${NewsRssFeeds.all.size} 个）")
         }
         return uniqueArticles
     }
 
-    private fun fetchSingleVoAFeed(feedUrl: String): List<VoAArticle> {
-        val connection = (URL(feedUrl).openConnection() as HttpsURLConnection).apply {
+    private fun fetchSingleNewsFeed(feed: NewsRssFeed): List<NewsFeedArticle> {
+        val connection = (URL(feed.url).openConnection() as HttpsURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12_000
             readTimeout = 15_000
@@ -371,20 +380,20 @@ class MainActivity : Activity() {
             if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
             val responseCode = connection.responseCode
             if (responseCode !in 200..299) {
-                throw IOException("VOA RSS 返回 HTTP $responseCode")
+                throw IOException("${feed.sourceName} RSS 返回 HTTP $responseCode")
             }
-            return connection.inputStream.use { parseFeed(it) }
+            return connection.inputStream.use { parseFeed(it, feed) }
         } finally {
             activeFeedConnection = null
             connection.disconnect()
         }
     }
-    private fun parseFeed(input: java.io.InputStream): List<VoAArticle> {
+    private fun parseFeed(input: java.io.InputStream, feed: NewsRssFeed): List<NewsFeedArticle> {
         val parser = Xml.newPullParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
             setInput(input, null)
         }
-        val articles = mutableListOf<VoAArticle>()
+        val articles = mutableListOf<NewsFeedArticle>()
         var insideEntry = false
         var title = ""
         var link = ""
@@ -427,11 +436,8 @@ class MainActivity : Activity() {
                 XmlPullParser.END_TAG -> {
                     val tag = parser.name.substringAfter(':').lowercase()
                     if (insideEntry && (tag == "item" || tag == "entry")) {
-                        val uri = Uri.parse(link)
-                        val host = uri.host.orEmpty()
-                        val isVoAUrl = host == "voachinese.com" || host.endsWith(".voachinese.com")
-                        if (title.isNotBlank() && uri.scheme == "https" && isVoAUrl) {
-                            articles.add(VoAArticle(title, link, publishedAt, summary, content = content))
+                        if (title.isNotBlank() && feed.acceptsArticleLink(link)) {
+                            articles.add(NewsFeedArticle(title, link, publishedAt, summary, content = content))
                         }
                         insideEntry = false
                     }
@@ -484,7 +490,7 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    private data class VoAArticle(
+    private data class NewsFeedArticle(
         val title: String,
         val link: String,
         val publishedAt: String,
