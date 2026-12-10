@@ -39,7 +39,8 @@ class MainActivity : Activity() {
     private val categoryOrder = listOf(
         "政治", "军事与安全", "司法", "国际关系", "经济与金融",
         "科技与产业", "社会与民生", "历史", "历史争议事件",
-        "环境与气候", "健康与医学", "教育、文化与体育"
+        "环境与气候", "健康与医学", "教育、文化与体育",
+        "能源与资源", "灾害与事故", "宗教与社会", "其他公共议题"
     )
 
     private val autoRefreshRunnable = object : Runnable {
@@ -149,7 +150,7 @@ class MainActivity : Activity() {
                 val knownCategories = archiveDb.getCategoryCounts().keys
                 val classifiedArticles = newArticles.map { article ->
                     if (!appIsForeground) return@execute
-                    article.copy(categories = classifyArticle(article.title, article.summary, knownCategories))
+                    article.copy(categories = classifyArticle(article.title, article.summary, knownCategories, article.content))
                 }
                 if (!appIsForeground) return@execute
                 archiveDb.saveArticles(classifiedArticles.map { article ->
@@ -454,8 +455,9 @@ class MainActivity : Activity() {
     private fun classifyArticle(
         title: String,
         summary: String,
-        knownCategories: Collection<String>
-    ): List<String> = NewsClassifier.classifyArticle(title, summary, knownCategories)
+        knownCategories: Collection<String>,
+        content: String = ""
+    ): List<String> = NewsClassifier.classifyArticle(title, summary, knownCategories, content)
 
     private fun categoryColor(category: String): Int = when (category) {
         "政治" -> Color.rgb(40, 91, 160)
