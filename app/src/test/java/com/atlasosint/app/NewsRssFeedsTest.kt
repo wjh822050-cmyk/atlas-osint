@@ -99,7 +99,7 @@ class NewsRssFeedsTest {
         assertFalse(feed.acceptsArticleLink(link, "https://example.com"))
         assertFalse(feed.acceptsArticleLink("https://example.com/article", "https://www.reuters.com"))
         assertFalse(feed.acceptsArticleLink(link, "http://www.reuters.com"))
-        assertEquals("路透社（Google News RSS）", NewsRssFeeds.sourceNameForArticleUrl(link))
+        assertEquals("Google News RSS（来源以条目署名为准）", NewsRssFeeds.sourceNameForArticleUrl(link))
     }
 
     @Test
@@ -119,6 +119,8 @@ class NewsRssFeedsTest {
         assertFalse(feed.acceptsArticleLink(link, "https://apnews.com.evil.example"))
         assertFalse(feed.acceptsArticleLink("https://example.com/article", "https://apnews.com"))
         assertFalse(feed.acceptsArticleLink(link, "http://apnews.com"))
+        // A Google News article URL alone does not reveal its publisher; the RSS <source url> does.
+        assertEquals("Google News RSS（来源以条目署名为准）", NewsRssFeeds.sourceNameForArticleUrl(link))
     }
 
     @Test
