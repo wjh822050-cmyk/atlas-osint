@@ -11,7 +11,9 @@ data class ArchivedArticle(
     val publishedAt: String,
     val summary: String,
     val categories: List<String>,
-    val classificationVersion: Int = 0
+    val classificationVersion: Int = 0,
+    val content: String = "",
+    val publisher: String = ""
 )
 
 class NewsArchiveDbHelper(context: Context) :
@@ -29,9 +31,12 @@ class NewsArchiveDbHelper(context: Context) :
                 link TEXT PRIMARY KEY NOT NULL,
                 title TEXT NOT NULL,
                 published_at TEXT NOT NULL DEFAULT '',
+                published_at_epoch INTEGER NOT NULL DEFAULT 0,
                 summary TEXT NOT NULL DEFAULT '',
                 saved_at INTEGER NOT NULL,
-                classification_version INTEGER NOT NULL DEFAULT 0
+                classification_version INTEGER NOT NULL DEFAULT 0,
+                content_compressed BLOB,
+                publisher TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent()
         )
@@ -128,6 +133,26 @@ class NewsArchiveDbHelper(context: Context) :
             db.execSQL("CREATE INDEX idx_article_categories_category ON article_categories(category)")
             db.execSQL("CREATE INDEX idx_articles_published_at ON articles(published_at)")
         }
+        if (oldVersion < 8) {
+            db.execSQL("ALTER TABLE articles ADD COLUMN content_compressed BLOB")
+        }
+        if (oldVersion < 9) {
+            db.execSQL("ALTER TABLE articles ADD COLUMN publisher TEXT NOT NULL DEFAULT ''")
+        }
+        if (oldVersion < 10) {
+            db.execSQL("ALTER TABLE articles ADD COLUMN published_at_epoch INTEGER NOT NULL DEFAULT 0")
+            val oldDates = mutableListOf<Pair<String, String>>()
+            db.rawQuery("SELECT link, published_at FROM articles", null).use { cursor ->
+                while (cursor.moveToNext()) oldDates += cursor.getString(0) to cursor.getString(1).orEmpty()
+            }
+            oldDates.forEach { (link, rawDate) ->
+                val epoch = NewsPublicationTime.parseEpochMillis(rawDate) ?: 0L
+                val values = ContentValues().apply { put("published_at_epoch", epoch) }
+                db.update("articles", values, "link = ?", arrayOf(link))
+            }
+            // Publisher labels are intentionally removed from the article list UI and archive.
+            db.execSQL("UPDATE articles SET publisher = ''")
+        }
     }
 
     fun saveArticles(articles: List<ArchivedArticle>) {
@@ -139,17 +164,22 @@ class NewsArchiveDbHelper(context: Context) :
                     .map { it.trim() }
                     .filter { it.isNotBlank() }
                     .distinct()
-                require(categories.isNotEmpty()) {
-                    "每篇报道至少必须有一个有效类别"
-                }
-
+                val existingBody = if (article.content.isBlank()) {
+                    db.rawQuery("SELECT content_compressed FROM articles WHERE link = ?", arrayOf(article.link)).use { cursor ->
+                        if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getBlob(0) else null
+                    }
+                } else null
                 val values = ContentValues().apply {
                     put("link", article.link)
                     put("title", article.title)
                     put("published_at", article.publishedAt)
+                    put("published_at_epoch", NewsPublicationTime.parseEpochMillis(article.publishedAt) ?: 0L)
                     put("summary", article.summary.take(MAX_SUMMARY_LENGTH))
+                    if (article.content.isNotBlank()) put("content_compressed", ArticleContentCompression.compress(article.content))
+                    else if (existingBody != null) put("content_compressed", existingBody)
                     put("saved_at", System.currentTimeMillis())
                     put("classification_version", article.classificationVersion)
+                    put("publisher", "")
                 }
                 db.insertWithOnConflict(
                     "articles", null, values, SQLiteDatabase.CONFLICT_REPLACE
@@ -183,15 +213,40 @@ class NewsArchiveDbHelper(context: Context) :
     fun getKnownArticleLinks(links: List<String>): Set<String> {
         val uniqueLinks = links.distinct()
         if (uniqueLinks.isEmpty()) return emptySet()
-        val placeholders = uniqueLinks.joinToString(",") { "?" }
+
+        // Android devices may use SQLite builds with the older 999-variable limit.
+        // Keep each IN query below that limit and merge results across batches.
         val result = linkedSetOf<String>()
-        readableDatabase.rawQuery(
-            "SELECT link FROM articles WHERE link IN ($placeholders)",
-            uniqueLinks.toTypedArray()
-        ).use { cursor ->
-            while (cursor.moveToNext()) result.add(cursor.getString(0))
+        chunkArticleLinks(uniqueLinks).forEach { batch ->
+            val placeholders = batch.joinToString(",") { "?" }
+            readableDatabase.rawQuery(
+                "SELECT link FROM articles WHERE link IN ($placeholders)",
+                batch.toTypedArray()
+            ).use { cursor ->
+                while (cursor.moveToNext()) result.add(cursor.getString(0))
+            }
         }
         return result
+    }
+
+    fun deleteArticlesByLinks(links: List<String>) {
+        val uniqueLinks = links.distinct()
+        if (uniqueLinks.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            uniqueLinks.chunked(MAX_SQLITE_BIND_PARAMETERS).forEach { batch ->
+                val placeholders = batch.joinToString(",") { "?" }
+                db.delete("articles", "link IN ($placeholders)", batch.toTypedArray())
+            }
+            db.execSQL(
+                "DELETE FROM categories WHERE NOT EXISTS (" +
+                    "SELECT 1 FROM article_categories WHERE article_categories.category = categories.name)"
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun getCategoryCounts(): Map<String, Int> {
@@ -217,13 +272,13 @@ class NewsArchiveDbHelper(context: Context) :
         val result = mutableListOf<ArchivedArticle>()
         readableDatabase.rawQuery(
             """
-            SELECT a.title, a.link, a.published_at, a.summary
+            SELECT a.title, a.link, a.published_at, a.summary, a.publisher
             FROM articles a
             INNER JOIN article_categories c ON c.article_link = a.link
             WHERE c.category = ?
             ORDER BY
-                CASE WHEN a.published_at = '' THEN a.saved_at ELSE 0 END DESC,
-                a.published_at DESC
+                a.published_at_epoch DESC,
+                a.saved_at DESC
             LIMIT ? OFFSET ?
             """.trimIndent(),
             arrayOf(category, limit.toString(), offset.toString())
@@ -235,7 +290,8 @@ class NewsArchiveDbHelper(context: Context) :
                         link = cursor.getString(1),
                         publishedAt = cursor.getString(2),
                         summary = cursor.getString(3),
-                        categories = listOf(category)
+                        categories = listOf(category),
+                        publisher = cursor.getString(4).orEmpty()
                     )
                 )
             }
@@ -247,7 +303,7 @@ class NewsArchiveDbHelper(context: Context) :
         val result = mutableListOf<ArchivedArticle>()
         readableDatabase.rawQuery(
             """
-            SELECT title, link, published_at, summary, classification_version
+            SELECT title, link, published_at, summary, classification_version, content_compressed, publisher
             FROM articles
             WHERE classification_version < ?
             ORDER BY link ASC
@@ -263,12 +319,22 @@ class NewsArchiveDbHelper(context: Context) :
                         publishedAt = cursor.getString(2),
                         summary = cursor.getString(3),
                         categories = emptyList(),
-                        classificationVersion = cursor.getInt(4)
+                        classificationVersion = cursor.getInt(4),
+                        content = if (cursor.isNull(5)) "" else
+                            ArticleContentCompression.decompress(cursor.getBlob(5)),
+                        publisher = cursor.getString(6).orEmpty()
                     )
                 )
             }
         }
         return result
+    }
+
+    fun getArticleContent(link: String): String? {
+        readableDatabase.rawQuery("SELECT content_compressed FROM articles WHERE link = ?", arrayOf(link)).use { cursor ->
+            if (!cursor.moveToFirst() || cursor.isNull(0)) return null
+            return ArticleContentCompression.decompress(cursor.getBlob(0))
+        }
     }
 
     fun getTotalArticleCount(): Int {
@@ -279,7 +345,11 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 7
+        private const val DATABASE_VERSION = 10
+        private const val MAX_SQLITE_BIND_PARAMETERS = 400
         private const val MAX_SUMMARY_LENGTH = 400
+
+        internal fun chunkArticleLinks(links: List<String>): List<List<String>> =
+            links.chunked(MAX_SQLITE_BIND_PARAMETERS)
     }
 }

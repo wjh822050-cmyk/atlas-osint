@@ -34,13 +34,38 @@ jobs:
           yes | "$SDKMANAGER" --licenses
           set -o pipefail
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+      - name: Clean previous build outputs
+        run: gradle --no-daemon clean
       - name: Run unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
-      - name: Upload APK
+      - name: Verify APK metadata and record provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          echo "$BADGING" | grep -F "package: name='com.atlasosint.app' versionCode='16' versionName='0.16.0'"
+          APK_SIZE="$(stat -c '%s' "$APK")"
+          APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+          {
+            echo "versionName=0.16.0"
+            echo "versionCode=16"
+            echo "commit=$GITHUB_SHA"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "apk_size_bytes=$APK_SIZE"
+            echo "apk_sha256=$APK_SHA256"
+          } > app/build/outputs/apk/debug/build-info.txt
+          cat app/build/outputs/apk/debug/build-info.txt
+      - name: Upload verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: atlas-osint-minimal-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: atlas-osint-0.16.0-${{ github.sha }}
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/build-info.txt
+          retention-days: 14
           if-no-files-found: error

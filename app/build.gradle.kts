@@ -11,8 +11,8 @@ android {
         applicationId = "com.atlasosint.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.15.0"
+        versionCode = 16
+        versionName = "0.16.0"
     }
 
     compileOptions {
@@ -25,7 +25,8 @@ android {
     }
 }
 
+
 dependencies {
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
-    implementation("ai.djl.huggingface:tokenizers:0.41.0")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
+    testImplementation("junit:junit:4.13.2")
 }
