@@ -11,7 +11,8 @@ data class ArchivedArticle(
     val publishedAt: String,
     val summary: String,
     val categories: List<String>,
-    val classificationVersion: Int = 0
+    val classificationVersion: Int = 0,
+    val content: String = ""
 )
 
 class NewsArchiveDbHelper(context: Context) :
@@ -128,6 +129,9 @@ class NewsArchiveDbHelper(context: Context) :
             db.execSQL("CREATE INDEX idx_article_categories_category ON article_categories(category)")
             db.execSQL("CREATE INDEX idx_articles_published_at ON articles(published_at)")
         }
+        if (oldVersion < 8) {
+            db.execSQL("ALTER TABLE articles ADD COLUMN content_compressed BLOB")
+        }
     }
 
     fun saveArticles(articles: List<ArchivedArticle>) {
@@ -143,11 +147,18 @@ class NewsArchiveDbHelper(context: Context) :
                     "每篇报道至少必须有一个有效类别"
                 }
 
+                val existingBody = if (article.content.isBlank()) {
+                    db.rawQuery("SELECT content_compressed FROM articles WHERE link = ?", arrayOf(article.link)).use { cursor ->
+                        if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getBlob(0) else null
+                    }
+                } else null
                 val values = ContentValues().apply {
                     put("link", article.link)
                     put("title", article.title)
                     put("published_at", article.publishedAt)
                     put("summary", article.summary.take(MAX_SUMMARY_LENGTH))
+                    if (article.content.isNotBlank()) put("content_compressed", ArticleContentCompression.compress(article.content))
+                    else if (existingBody != null) put("content_compressed", existingBody)
                     put("saved_at", System.currentTimeMillis())
                     put("classification_version", article.classificationVersion)
                 }
@@ -271,6 +282,13 @@ class NewsArchiveDbHelper(context: Context) :
         return result
     }
 
+    fun getArticleContent(link: String): String? {
+        readableDatabase.rawQuery("SELECT content_compressed FROM articles WHERE link = ?", arrayOf(link)).use { cursor ->
+            if (!cursor.moveToFirst() || cursor.isNull(0)) return null
+            return ArticleContentCompression.decompress(cursor.getBlob(0))
+        }
+    }
+
     fun getTotalArticleCount(): Int {
         readableDatabase.rawQuery("SELECT COUNT(*) FROM articles", null).use { cursor ->
             return if (cursor.moveToFirst()) cursor.getInt(0) else 0
@@ -279,7 +297,7 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 7
+        private const val DATABASE_VERSION = 8
         private const val MAX_SUMMARY_LENGTH = 400
     }
 }
