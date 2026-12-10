@@ -446,7 +446,7 @@ class MainActivity : Activity() {
         }
 
         if (articles.isEmpty()) {
-            throw IOException("RSS 中没有解析到有效的 VOA 新闻条目")
+            throw IOException("RSS 中没有解析到有效新闻条目")
         }
         return articles
     }
