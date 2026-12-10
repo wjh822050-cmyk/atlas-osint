@@ -19,7 +19,12 @@ internal data class NewsRssFeed(
         val host = uri.host.orEmpty().lowercase(Locale.ROOT)
         val domainMatches = host == articleDomain || host.endsWith(".$articleDomain")
         if (uri.scheme != "https" || !domainMatches) return false
-        return sourceName != "BBC中文网" || uri.path.orEmpty().startsWith("/zhongwen/")
+        val path = uri.path.orEmpty()
+        return when (sourceName) {
+            "BBC中文网" -> path.startsWith("/zhongwen/")
+            "德国之声中文网" -> path.startsWith("/zh/")
+            else -> true
+        }
     }
 }
 
@@ -30,10 +35,23 @@ internal object NewsRssFeeds {
         articleDomain = "bbc.com"
     )
 
+    // DW's official Chinese feeds: comprehensive stream plus every currently
+    // verified active editorial section. Overlapping articles are deduplicated
+    // by canonical article URL during refresh.
+    private val dwChinese = listOf(
+        "https://rss.dw.com/rdf/rss-chi-all",
+        "https://rss.dw.com/rdf/rss-chi-press",
+        "https://rss.dw.com/rdf/rss-chi-cul",
+        "https://rss.dw.com/rdf/rss-chi-eco",
+        "https://rss.dw.com/rdf/rss-chi-sci"
+    ).map { url ->
+        NewsRssFeed(url, "德国之声中文网", "dw.com")
+    }
+
     val all: List<NewsRssFeed> =
         VoARssFeeds.urls.map { url ->
             NewsRssFeed(url, "美国之音中文网", "voachinese.com")
-        } + bbcChinese
+        } + bbcChinese + dwChinese
 
     fun sourceNameForArticleUrl(link: String): String {
         val uri = try { URI(link) } catch (_: Exception) { return "未知来源" }
@@ -45,6 +63,8 @@ internal object NewsRssFeeds {
                 path.startsWith("/zhongwen/") -> "BBC中文网"
             host == "voachinese.com" || host.endsWith(".voachinese.com") ->
                 "美国之音中文网"
+            (host == "dw.com" || host.endsWith(".dw.com")) && path.startsWith("/zh/") ->
+                "德国之声中文网"
             else -> "未知来源"
         }
     }
