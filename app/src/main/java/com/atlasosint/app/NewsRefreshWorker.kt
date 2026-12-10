@@ -38,7 +38,8 @@ class NewsRefreshWorker(
                         article.title, article.summary, knownCategories, article.content
                     ),
                     classificationVersion = CLASSIFICATION_VERSION,
-                    content = article.content
+                    content = article.content,
+                    publisher = article.publisher
                 )
             }
             if (classified.isNotEmpty()) db.saveArticles(classified)
@@ -150,9 +151,12 @@ class NewsRefreshWorker(
                     if (insideEntry && (tag == "item" || tag == "entry")) {
                         if (title.isNotBlank() && feed.acceptsArticleLink(link, sourceUrl)) {
                             articles += FeedArticle(
-                                title, link, publishedAt,
-                                summary.take(MAX_SUMMARY_LENGTH),
-                                content.take(MAX_CONTENT_LENGTH)
+                                title = title,
+                                link = link,
+                                publishedAt = publishedAt,
+                                summary = summary.take(MAX_SUMMARY_LENGTH),
+                                content = content.take(MAX_CONTENT_LENGTH),
+                                publisher = feed.sourceName
                             )
                         }
                         insideEntry = false
@@ -173,7 +177,8 @@ class NewsRefreshWorker(
         val link: String,
         val publishedAt: String,
         val summary: String,
-        val content: String
+        val content: String,
+        val publisher: String
     )
 
     companion object {
