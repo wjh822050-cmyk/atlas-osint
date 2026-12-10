@@ -18,7 +18,7 @@ internal data class NewsRssFeed(
         val uri = try { URI(link) } catch (_: Exception) { return false }
         val host = uri.host.orEmpty().lowercase(Locale.ROOT)
         if (uri.scheme != "https") return false
-        if (sourceName == "路透社（Google News RSS）") {
+        if (sourceName == "路透社（Google News RSS）" || sourceName == "美联社（Google News RSS）") {
             val source = try { URI(sourceUrl.orEmpty()) } catch (_: Exception) { return false }
             val sourceHost = source.host.orEmpty().lowercase(Locale.ROOT)
             val expectedSourceHost = when (sourceName) {
