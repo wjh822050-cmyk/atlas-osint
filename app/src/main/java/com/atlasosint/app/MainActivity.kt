@@ -31,7 +31,11 @@ class MainActivity : Activity() {
     private lateinit var contentContainer: LinearLayout
     private lateinit var archiveDb: NewsArchiveDbHelper
     @Volatile private var appIsForeground = false
-    @Volatile private var activeFeedConnection: HttpsURLConnection? = null
+    private val refreshInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val refreshCoordinator = Executors.newSingleThreadExecutor()
+    private val feedExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_FEEDS)
+    private val activeFeedConnections =
+        java.util.concurrent.ConcurrentHashMap.newKeySet<HttpsURLConnection>()
     private var categoryCounts: Map<String, Int> = emptyMap()
     private var selectedCategory: String? = null
     private var categoryOffset = 0
@@ -119,62 +123,80 @@ class MainActivity : Activity() {
     override fun onStop() {
         appIsForeground = false
         mainHandler.removeCallbacks(autoRefreshRunnable)
-        activeFeedConnection?.disconnect()
+        activeFeedConnections.forEach { connection -> connection.disconnect() }
         super.onStop()
     }
 
     private fun loadNewsFeeds() {
-        if (!appIsForeground) return
-        statusView.text = "正在检查新闻更新…"
-        executor.execute {
-            if (!appIsForeground) return@execute
+        if (!appIsForeground || !refreshInProgress.compareAndSet(false, true)) return
+        statusView.text = "正在并行检查新闻更新…"
+
+        // Network waits run independently from database/UI work. A bounded pool
+        // fetches subscriptions concurrently without creating one thread per feed.
+        refreshCoordinator.execute {
             try {
                 val articles = fetchAllNewsArticles()
-                if (!appIsForeground) return@execute
-                val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
-                val newArticles = articles.filterNot { it.link in knownLinks }
-                val knownCategories = archiveDb.getCategoryCounts().keys
-                val classifiedArticles = newArticles.map { article ->
-                    if (!appIsForeground) return@execute
-                    article.copy(categories = classifyArticle(article.title, article.summary, knownCategories, article.content))
+                if (!appIsForeground) {
+                    refreshInProgress.set(false)
+                    return@execute
                 }
-                if (!appIsForeground) return@execute
-                archiveDb.saveArticles(classifiedArticles.map { article ->
-                    ArchivedArticle(
-                        title = article.title,
-                        link = article.link,
-                        publishedAt = article.publishedAt,
-                        summary = article.summary,
-                        categories = article.categories,
-                        classificationVersion = RULE_CLASSIFICATION_VERSION,
-                        content = article.content
-                    )
-                })
-                reclassifyArchive()
-                val counts = archiveDb.getCategoryCounts()
-                val totalArchived = archiveDb.getTotalArticleCount()
-                mainHandler.post {
-                    if (isFinishing || isDestroyed || !appIsForeground) return@post
-                    val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                    categoryCounts = counts
-                    statusView.text =
-                        "更新成功：检查 ${articles.size} 条，新归档 ${newArticles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。本地规则分类已启用。"
-                    renderCurrentScreen()
+                executor.execute {
+                    try {
+                        if (!appIsForeground) return@execute
+                        val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
+                        val newArticles = articles.filterNot { it.link in knownLinks }
+                        val knownCategories = archiveDb.getCategoryCounts().keys
+                        val classifiedArticles = newArticles.map { article ->
+                            if (!appIsForeground) return@execute
+                            article.copy(
+                                categories = classifyArticle(
+                                    article.title, article.summary, knownCategories, article.content
+                                )
+                            )
+                        }
+                        if (!appIsForeground) return@execute
+                        archiveDb.saveArticles(classifiedArticles.map { article ->
+                            ArchivedArticle(
+                                title = article.title,
+                                link = article.link,
+                                publishedAt = article.publishedAt,
+                                summary = article.summary,
+                                categories = article.categories,
+                                classificationVersion = RULE_CLASSIFICATION_VERSION,
+                                content = article.content
+                            )
+                        })
+                        reclassifyArchive()
+                        val counts = archiveDb.getCategoryCounts()
+                        val totalArchived = archiveDb.getTotalArticleCount()
+                        mainHandler.post {
+                            if (isFinishing || isDestroyed || !appIsForeground) return@post
+                            val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+                            categoryCounts = counts
+                            statusView.text =
+                                "更新成功：并行检查 ${articles.size} 条，新归档 ${newArticles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。本地规则分类已启用。"
+                            renderCurrentScreen()
+                        }
+                    } catch (error: Exception) {
+                        showRefreshFailure(error)
+                    } finally {
+                        refreshInProgress.set(false)
+                    }
                 }
             } catch (error: Exception) {
-                val counts = archiveDb.getCategoryCounts()
-                val totalArchived = archiveDb.getTotalArticleCount()
-                mainHandler.post {
-                    if (isFinishing || isDestroyed || !appIsForeground) return@post
-                    categoryCounts = counts
-                    statusView.text =
-                        "本次更新失败：${error.message ?: "未知错误"}。本机仍保存 ${totalArchived} 条历史报道。"
-                    renderCurrentScreen()
-                }
+                refreshInProgress.set(false)
+                showRefreshFailure(error)
             }
         }
     }
 
+    private fun showRefreshFailure(error: Exception) {
+        if (!appIsForeground) return
+        mainHandler.post {
+            if (isFinishing || isDestroyed || !appIsForeground) return@post
+            statusView.text = "本次更新失败：${error.message ?: "未知错误"}。本机历史报道仍保留。"
+        }
+    }
     private fun reclassifyArchive() {
         if (!appIsForeground) return
         val version = RULE_CLASSIFICATION_VERSION
@@ -347,21 +369,37 @@ class MainActivity : Activity() {
     }
 
     private fun fetchAllNewsArticles(): List<NewsFeedArticle> {
+        val feeds = NewsRssFeeds.all
+        val futures = feeds.map { feed ->
+            feedExecutor.submit<List<NewsFeedArticle>> { fetchSingleNewsFeed(feed) }
+        }
         val combined = mutableListOf<NewsFeedArticle>()
         var failedFeeds = 0
-        NewsRssFeeds.all.forEach { feed ->
-            if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
-            try {
-                combined += fetchSingleNewsFeed(feed)
-            } catch (interrupted: InterruptedException) {
-                throw interrupted
-            } catch (_: Exception) {
-                failedFeeds++
+
+        try {
+            futures.forEach { future ->
+                if (!appIsForeground) {
+                    futures.forEach { it.cancel(true) }
+                    throw InterruptedException("应用已离开前台，停止新闻更新")
+                }
+                try {
+                    combined += future.get()
+                } catch (interrupted: InterruptedException) {
+                    futures.forEach { it.cancel(true) }
+                    Thread.currentThread().interrupt()
+                    throw interrupted
+                } catch (_: Exception) {
+                    failedFeeds++
+                }
             }
+        } catch (error: Exception) {
+            futures.forEach { it.cancel(true) }
+            throw error
         }
+
         val uniqueArticles = combined.distinctBy { it.link }
         if (uniqueArticles.isEmpty()) {
-            throw IOException("所有新闻 RSS 订阅均未能获取有效报道（失败 $failedFeeds/${NewsRssFeeds.all.size} 个）")
+            throw IOException("所有新闻 RSS 订阅均未能获取有效报道（失败 $failedFeeds/${feeds.size} 个）")
         }
         return uniqueArticles
     }
@@ -375,7 +413,7 @@ class MainActivity : Activity() {
             setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.12.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
         }
-        activeFeedConnection = connection
+        activeFeedConnections.add(connection)
         try {
             if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
             val responseCode = connection.responseCode
@@ -384,7 +422,7 @@ class MainActivity : Activity() {
             }
             return connection.inputStream.use { parseFeed(it, feed) }
         } finally {
-            activeFeedConnection = null
+            activeFeedConnections.remove(connection)
             connection.disconnect()
         }
     }
@@ -486,6 +524,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(autoRefreshRunnable)
+        refreshCoordinator.shutdownNow()
+        feedExecutor.shutdownNow()
         executor.shutdownNow()
         super.onDestroy()
     }
@@ -501,6 +541,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
+        private const val MAX_PARALLEL_FEEDS = 8
         private const val CATEGORY_PAGE_SIZE = 50
         private const val RULE_CLASSIFICATION_VERSION = 11
         private const val MAX_SUMMARY_LENGTH = 400
