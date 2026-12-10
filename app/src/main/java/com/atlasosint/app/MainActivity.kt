@@ -12,6 +12,7 @@ import android.util.Xml
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.File
 import java.io.IOException
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -53,6 +54,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        File(filesDir, "semantic-model").deleteRecursively()
         archiveDb = NewsArchiveDbHelper(this)
 
         val root = LinearLayout(this).apply {
