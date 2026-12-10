@@ -361,8 +361,10 @@ class MainActivity : Activity() {
             uri.path.orEmpty().startsWith("/news/")
         val isFocusTaiwanHost = (host == "focustaiwan.tw" || host.endsWith(".focustaiwan.tw")) &&
             uri.path.orEmpty().let { it.isNotBlank() && it != "/" }
+        val isXinhuaHost = (host == "news.cn" || host.endsWith(".news.cn")) &&
+            Regex("^/\\d{8}/[A-Za-z0-9_-]+/c\\.html$").matches(uri.path.orEmpty())
         if (uri.scheme != "https" ||
-            (!isVoAHost && !isBbcHost && !isDwChineseHost && !isCnaHost && !isFocusTaiwanHost)) {
+            (!isVoAHost && !isBbcHost && !isDwChineseHost && !isCnaHost && !isFocusTaiwanHost && !isXinhuaHost)) {
             Toast.makeText(this, "报道链接无效，已阻止打开。", Toast.LENGTH_SHORT).show()
             return
         }
@@ -487,8 +489,9 @@ class MainActivity : Activity() {
                 XmlPullParser.END_TAG -> {
                     val tag = parser.name.substringAfter(':').lowercase()
                     if (insideEntry && (tag == "item" || tag == "entry")) {
-                        if (title.isNotBlank() && feed.acceptsArticleLink(link, sourceUrl)) {
-                            articles.add(NewsFeedArticle(title, link, publishedAt, summary, content = content, publisher = feed.sourceName))
+                        val canonicalLink = feed.canonicalizeArticleLink(link)
+                        if (title.isNotBlank() && feed.acceptsArticleLink(canonicalLink, sourceUrl)) {
+                            articles.add(NewsFeedArticle(title, canonicalLink, publishedAt, summary, content = content, publisher = feed.sourceName))
                         }
                         insideEntry = false
                     }

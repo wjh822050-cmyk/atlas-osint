@@ -186,4 +186,37 @@ class NewsRssFeedsTest {
         )
     }
 
+    @Test
+    fun registersLiveXinhuaNewsFeed() {
+        val feed = NewsRssFeeds.all.single { it.sourceName == "新华社" }
+        assertEquals("https://rsshub.app/news/whxw", feed.url)
+    }
+
+    @Test
+    fun canonicalizesAndValidatesXinhuaOriginalArticleLinks() {
+        val feed = NewsRssFeeds.all.single { it.sourceName == "新华社" }
+        val httpLink = "http://www.news.cn/20261210/79db4af8935c49bc91caa3d0b0d696f2/c.html"
+        val httpsLink = "https://www.news.cn/20261210/79db4af8935c49bc91caa3d0b0d696f2/c.html"
+
+        assertEquals(httpsLink, feed.canonicalizeArticleLink(httpLink))
+        assertTrue(feed.acceptsArticleLink(httpsLink))
+        assertFalse(feed.acceptsArticleLink("https://www.news.cn/politics/index.htm"))
+        assertFalse(feed.acceptsArticleLink("https://news.cn.evil.example/20261210/id/c.html"))
+        assertFalse(feed.acceptsArticleLink("https://example.com/20261210/id/c.html"))
+    }
+
+    @Test
+    fun identifiesXinhuaPublisherFromOriginalArticleUrl() {
+        assertEquals(
+            "新华社",
+            NewsRssFeeds.sourceNameForArticleUrl(
+                "https://www.news.cn/20261210/79db4af8935c49bc91caa3d0b0d696f2/c.html"
+            )
+        )
+        assertEquals(
+            "未知来源",
+            NewsRssFeeds.sourceNameForArticleUrl("https://news.cn.evil.example/20261210/id/c.html")
+        )
+    }
+
 }
