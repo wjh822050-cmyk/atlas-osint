@@ -145,9 +145,6 @@ internal object NewsClassifier {
         knownCategories: Collection<String>,
         content: String = ""
     ): List<String> {
-        // Existing user-created topic names are deliberately not treated as domains.
-        // ATLAS uses a stable set of subject categories; it must not invent categories
-        // from incidental fragments in a headline.
         val normalizedTitle = normalize(title)
         val normalizedSummary = normalize(summary)
         val normalizedBody = normalize(content.take(MAX_BODY_CHARS))
@@ -181,11 +178,6 @@ internal object NewsClassifier {
         }
         val evidence = linkedMapOf<String, Int>()
         matches.forEach { (category, count) ->
-            // Once the headline establishes a domain, other domains must also be
-            // explicitly present in the headline. Summary-only side topics cannot
-            // expand a clearly classified headline.
-            // For a generic headline, two distinct summary clues may qualify a
-            // domain. Body-only evidence is reserved for fully generic feeds.
             val qualified = if (hasTitleEvidence) {
                 count.title > 0
             } else {
@@ -198,15 +190,104 @@ internal object NewsClassifier {
         }
 
         if (evidence["历史争议事件"] != null) evidence.remove("历史")
-        if (evidence.isEmpty()) return emptyList()
+
+        // Create a specific topic category only when the headline contains a
+        // recognizable named-topic ending. Generic fragments such as "新政策"
+        // and "某个事件" are deliberately rejected.
+        val topicEndings = listOf(
+            "协定", "协议", "条约", "法案", "计划", "行动", "调查", "危机",
+            "峰会", "改革", "制裁", "争端", "冲突", "倡议", "项目",
+            "运动", "宣言", "方案", "政策"
+        )
+        val actionWords = listOf(
+            "发布", "推出", "宣布", "提出", "签署", "通过", "批准", "启动",
+            "实施", "出台", "公布", "讨论", "呼吁", "警告", "重申"
+        )
+        val topicCandidates = linkedSetOf<String>()
+        topicEndings.forEach { ending ->
+            var from = 0
+            while (true) {
+                val at = normalizedTitle.indexOf(ending, from)
+                if (at < 0) break
+                val endAt = at + ending.length
+                var prefixStart = maxOf(0, at - 20)
+                actionWords.forEach { action ->
+                    val actionAt = normalizedTitle.lastIndexOf(action, at)
+                    if (actionAt >= prefixStart) prefixStart = actionAt + action.length
+                }
+                var candidate = normalizedTitle.substring(prefixStart, endAt)
+                    .trim(' ', '，', ',', '：', ':', '。', '“', '”', '"', '《', '》')
+                candidate = candidate.replace(
+                    Regex("^(最新|有关|相关|新的|新|该|这项|这一|一项|一份|美国|中国政府)$"),
+                    ""
+                )
+                val hanCount = candidate.count { Character.UnicodeScript.of(it) == Character.UnicodeScript.HAN }
+                val genericOnly = candidate in setOf(
+                    "政策", "改革", "计划", "行动", "调查", "危机", "峰会",
+                    "协议", "协定", "法案", "事件", "项目", "方案"
+                )
+                if (hanCount >= 4 && candidate.length >= 5 && !genericOnly &&
+                    !candidate.endsWith("政策文件") && !candidate.endsWith("政策文稿")) {
+                    topicCandidates += candidate
+                }
+                from = endAt
+            }
+        }
+
+        // Do not duplicate a well-known historical controversy as a second
+        // headline-derived topic.
+        if (evidence["历史争议事件"] != null) {
+            topicCandidates.removeAll { candidate ->
+                listOf("六四", "天安门镇压", "文化大革命", "南京大屠杀")
+                    .any { candidate.contains(it) }
+            }
+        }
+
+        val existingTopics = knownCategories.filter { it.startsWith("主题：") }
+        topicCandidates.forEach { candidate ->
+            val matched = existingTopics.firstOrNull { existing ->
+                topicFingerprintMatches(candidate, existing.removePrefix("主题："))
+            }
+            val category = matched ?: "主题：$candidate"
+            evidence[category] = (evidence[category] ?: 0) + TITLE_WEIGHT
+        }
 
         return evidence.entries
             .sortedWith(
                 compareByDescending<Map.Entry<String, Int>> { it.value }
-                    .thenBy { categoryOrder.indexOf(it.key) }
+                    .thenBy {
+                        val index = categoryOrder.indexOf(it.key)
+                        if (index < 0) Int.MAX_VALUE else index
+                    }
+                    .thenBy { it.key }
             )
             .map { it.key }
     }
+
+    /**
+     * Conservative, deterministic fingerprint comparison for headline topics.
+     * It only compares topic categories with topic categories, never broad domains.
+     */
+    private fun topicFingerprintMatches(first: String, second: String): Boolean {
+        val a = normalizeTopicFingerprint(first)
+        val b = normalizeTopicFingerprint(second)
+        if (a == b) return true
+        if (minOf(a.length, b.length) < 5) return false
+        if (a.contains(b) || b.contains(a)) {
+            return minOf(a.length, b.length).toDouble() / maxOf(a.length, b.length) >= 0.78
+        }
+        val aPairs = a.toList().windowed(2).map { it.joinToString("") }.toSet()
+        val bPairs = b.toList().windowed(2).map { it.joinToString("") }.toSet()
+        if (aPairs.isEmpty() || bPairs.isEmpty()) return false
+        val overlap = aPairs.intersect(bPairs).size.toDouble() /
+            minOf(aPairs.size, bPairs.size)
+        return overlap >= 0.80
+    }
+
+    private fun normalizeTopicFingerprint(value: String): String =
+        normalize(value)
+            .replace(Regex("[\\s，。、“”‘’：:；;（）()《》<>「」『』_-]"), "")
+            .removePrefix("主题")
 
     private fun normalize(value: String): String =
         Normalizer.normalize(value, Normalizer.Form.NFKC)
