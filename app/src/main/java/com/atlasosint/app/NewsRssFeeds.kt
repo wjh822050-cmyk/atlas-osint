@@ -14,6 +14,20 @@ internal data class NewsRssFeed(
     val sourceName: String,
     private val articleDomain: String
 ) {
+    fun canonicalizeArticleLink(link: String): String {
+        if (sourceName != "新华社") return link
+        val uri = try { URI(link) } catch (_: Exception) { return link }
+        val host = uri.host.orEmpty().lowercase(Locale.ROOT)
+        if (uri.scheme != "http" || !(host == articleDomain || host.endsWith(".$articleDomain"))) {
+            return link
+        }
+        return try {
+            URI("https", uri.userInfo, uri.host, -1, uri.path, uri.query, uri.fragment).toASCIIString()
+        } catch (_: Exception) {
+            link
+        }
+    }
+
     fun acceptsArticleLink(link: String, sourceUrl: String? = null): Boolean {
         val uri = try { URI(link) } catch (_: Exception) { return false }
         val host = uri.host.orEmpty().lowercase(Locale.ROOT)
@@ -39,6 +53,7 @@ internal data class NewsRssFeed(
             "德国之声中文网" -> path.startsWith("/zh/")
             "中央社" -> path.startsWith("/news/")
             "中央社（Focus Taiwan 英文）" -> path.isNotBlank() && path != "/"
+            "新华社" -> Regex("^/\\d{8}/[A-Za-z0-9_-]+/c\\.html$").matches(path)
             else -> true
         }
     }
@@ -104,11 +119,20 @@ internal object NewsRssFeeds {
         articleDomain = "focustaiwan.tw"
     )
 
+    // The legacy official Xinhua RSS directory is stale. This live RSSHub route
+    // reads Xinhua's current news listing and preserves original news.cn article links.
+    // It is a third-party generated feed, not an official Xinhua RSS endpoint.
+    private val xinhuaNews = NewsRssFeed(
+        url = "https://rsshub.app/news/whxw",
+        sourceName = "新华社",
+        articleDomain = "news.cn"
+    )
+
     val all: List<NewsRssFeed> =
         VoARssFeeds.urls.map { url ->
             NewsRssFeed(url, "美国之音中文网", "voachinese.com")
         } + bbcChinese + dwChinese + reutersFallback + apFallback +
-            cnaChinese + focusTaiwanEnglish
+            cnaChinese + focusTaiwanEnglish + xinhuaNews
 
     fun sourceNameForArticleUrl(link: String): String {
         val uri = try { URI(link) } catch (_: Exception) { return "未知来源" }
@@ -128,6 +152,8 @@ internal object NewsRssFeeds {
                 "中央社（Focus Taiwan 英文）"
             host == "news.google.com" && path.startsWith("/rss/articles/") ->
                 "Google News RSS（来源以条目署名为准）"
+            (host == "news.cn" || host.endsWith(".news.cn")) &&
+                Regex("^/\\d{8}/[A-Za-z0-9_-]+/c\\.html$").matches(path) -> "新华社"
             else -> "未知来源"
         }
     }
