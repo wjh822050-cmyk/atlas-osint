@@ -1,0 +1,43 @@
+name: 功能建议
+description: 提出 ATLAS OSINT 的新功能或改进建议
+title: "[功能建议] "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢你为 ATLAS OSINT 提出建议。提交建议不代表该功能一定会被采纳或实现。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你希望解决什么问题？
+      description: 描述目前遇到的不便或需求。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你建议增加或改进什么？
+      description: 尽量具体地描述功能和操作方式。
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景
+      description: 在什么情况下会使用这个功能？
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 已考虑的替代方案
+      description: 是否有其他解决办法？
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其他补充
+    validations:
+      required: false
