@@ -94,6 +94,9 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         setContentView(root)
+        // Render cached categories on the first frame; keep database and network work off the UI thread.
+        categoryCounts = readCachedCategoryCounts()
+        renderCurrentScreen()
     }
 
     override fun onStart() {
@@ -104,6 +107,7 @@ class MainActivity : Activity() {
         // archive reclassification must never gate the first category render.
         executor.execute {
             val counts = archiveDb.getCategoryCounts()
+            cacheCategoryCounts(counts)
             mainHandler.post {
                 if (isFinishing || isDestroyed || !appIsForeground) return@post
                 categoryCounts = counts
@@ -199,6 +203,7 @@ class MainActivity : Activity() {
             })
             val counts = archiveDb.getCategoryCounts()
             val totalArchived = archiveDb.getTotalArticleCount()
+            cacheCategoryCounts(counts)
             mainHandler.post {
                 if (isFinishing || isDestroyed || !appIsForeground) return@post
                 val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
@@ -211,6 +216,7 @@ class MainActivity : Activity() {
             reclassificationExecutor.execute {
                 reclassifyArchive()
                 val refreshedCounts = archiveDb.getCategoryCounts()
+                cacheCategoryCounts(refreshedCounts)
                 mainHandler.post {
                     if (isFinishing || isDestroyed || !appIsForeground) return@post
                     if (refreshedCounts != categoryCounts) {
@@ -254,6 +260,27 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun readCachedCategoryCounts(): Map<String, Int> {
+        val snapshot = getSharedPreferences(CATEGORY_CACHE_PREFS, MODE_PRIVATE)
+            .getString(CATEGORY_CACHE_KEY, null)
+            ?: return categoryOrder.associateWith { 0 }
+        val cached = snapshot.lineSequence().mapNotNull { line ->
+            val separator = line.indexOf('\t')
+            if (separator <= 0) null else {
+                val name = line.substring(0, separator)
+                val count = line.substring(separator + 1).toIntOrNull()
+                if (name.isBlank() || count == null || count < 0) null else name to count
+            }
+        }.toMap()
+        return if (cached.isEmpty()) categoryOrder.associateWith { 0 } else cached
+    }
+
+    private fun cacheCategoryCounts(counts: Map<String, Int>) {
+        val snapshot = counts.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+        getSharedPreferences(CATEGORY_CACHE_PREFS, MODE_PRIVATE).edit()
+            .putString(CATEGORY_CACHE_KEY, snapshot)
+            .apply()
+    }
     private fun renderCurrentScreen() {
         contentContainer.removeAllViews()
         val category = selectedCategory
@@ -266,7 +293,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(28, 72, 125))
             setPadding(0, 8, 0, 12)
         })
-        val orderedCategories = categoryCounts.keys.sortedWith(
+        val orderedCategories = (categoryOrder + categoryCounts.keys.filterNot { it in categoryOrder }).sortedWith(
             compareBy<String> {
                 val index = categoryOrder.indexOf(it)
                 if (index < 0) Int.MAX_VALUE else index
@@ -391,6 +418,7 @@ class MainActivity : Activity() {
                 executor.execute {
                     archiveDb.deleteArticlesByLinks(unavailableLinks)
                     val refreshedCounts = archiveDb.getCategoryCounts()
+                    cacheCategoryCounts(refreshedCounts)
                     mainHandler.post {
                         if (isFinishing || isDestroyed || !appIsForeground || selectedCategory != category) return@post
                         categoryCounts = refreshedCounts
@@ -634,6 +662,8 @@ class MainActivity : Activity() {
         private const val LINK_CHECK_CACHE_MS = 24 * 60 * 60 * 1000L
         private const val CATEGORY_PAGE_SIZE = 50
         private const val RULE_CLASSIFICATION_VERSION = 11
+        private const val CATEGORY_CACHE_PREFS = "atlas_startup_cache"
+        private const val CATEGORY_CACHE_KEY = "category_counts_v1"
         private const val MAX_SUMMARY_LENGTH = 400
         private const val MAX_ARTICLE_CONTENT_LENGTH = 100_000
     }
