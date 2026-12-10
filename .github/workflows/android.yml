@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main, native-android]
+    branches: [main, native-android, fix/integrate-latest-news-pipeline]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
       - name: Set up JDK 17
         uses: actions/setup-java@v6
         with:
@@ -34,38 +36,48 @@ jobs:
           yes | "$SDKMANAGER" --licenses
           set -o pipefail
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
-      - name: Clean previous build outputs
-        run: gradle --no-daemon clean
-      - name: Run unit tests
-        run: gradle --no-daemon :app:testDebugUnitTest
-      - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
-      - name: Verify APK metadata and record provenance
+      - name: Remove previous build outputs
+        run: gradle --no-daemon :app:clean
+      - name: Run tests and build without cached outputs
+        run: gradle --no-daemon --no-build-cache :app:testDebugUnitTest :app:assembleDebug
+      - name: Verify APK metadata and prepare uniquely named artifact
+        id: apk
         shell: bash
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK"
+          SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$SOURCE_APK"
+          EXPECTED_CODE="$(awk -F '=' '/versionCode/ {gsub(/[[:space:]]/, "", $2); print $2; exit}' app/build.gradle.kts)"
+          EXPECTED_NAME="$(sed -n 's/.*versionName = "\\([^"]*\\)".*/\\1/p' app/build.gradle.kts | head -n 1)"
+          test -n "$EXPECTED_CODE"
+          test -n "$EXPECTED_NAME"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
-          BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.atlasosint.app' versionCode='16' versionName='0.16.0'"
-          APK_SIZE="$(stat -c '%s' "$APK")"
-          APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+          test -x "$AAPT"
+          BADGING="$("$AAPT" dump badging "$SOURCE_APK")"
+          ACTUAL_CODE="$(printf '%s\\n' "$BADGING" | sed -n "s/^package:.*versionCode='\\([^']*\\)'.*/\\1/p")"
+          ACTUAL_NAME="$(printf '%s\\n' "$BADGING" | sed -n "s/^package:.*versionName='\\([^']*\\)'.*/\\1/p")"
+          test "$ACTUAL_CODE" = "$EXPECTED_CODE"
+          test "$ACTUAL_NAME" = "$EXPECTED_NAME"
+          mkdir -p dist
+          APK_NAME="atlas-osint-${EXPECTED_NAME}-${GITHUB_SHA:0:7}.apk"
+          cp "$SOURCE_APK" "dist/$APK_NAME"
+          APK_SIZE="$(stat -c '%s' "dist/$APK_NAME")"
+          APK_SHA256="$(sha256sum "dist/$APK_NAME" | awk '{print $1}')"
           {
-            echo "versionName=0.16.0"
-            echo "versionCode=16"
+            echo "versionName=$ACTUAL_NAME"
+            echo "versionCode=$ACTUAL_CODE"
             echo "commit=$GITHUB_SHA"
-            echo "run_id=$GITHUB_RUN_ID"
-            echo "apk_size_bytes=$APK_SIZE"
-            echo "apk_sha256=$APK_SHA256"
-          } > app/build/outputs/apk/debug/build-info.txt
-          cat app/build/outputs/apk/debug/build-info.txt
+            echo "apk=$APK_NAME"
+            echo "sizeBytes=$APK_SIZE"
+            echo "sha256=$APK_SHA256"
+          } > dist/build-info.txt
+          echo "artifact_name=atlas-osint-${EXPECTED_NAME}-${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$APK_SIZE" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
       - name: Upload verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: atlas-osint-0.16.0-${{ github.sha }}
-          path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/debug/build-info.txt
-          retention-days: 14
+          name: ${{ steps.apk.outputs.artifact_name }}
+          path: dist/
           if-no-files-found: error
+          retention-days: 30
