@@ -184,8 +184,8 @@ internal object NewsClassifier {
     private fun normalize(value: String): String =
         Normalizer.normalize(value, Normalizer.Form.NFKC)
             .lowercase(Locale.ROOT)
-            .replace(Regex("""[\\t\\r\\n]+"""), " ")
-            .replace(Regex("""\\s+"""), " ")
+            .replace(Regex("""[\t\r\n]+"""), " ")
+            .replace(Regex("""\s+"""), " ")
             .trim()
 
     private const val TITLE_WEIGHT = 5
