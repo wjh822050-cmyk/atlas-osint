@@ -152,9 +152,9 @@ class MainActivity : Activity() {
     private fun loadNewsFeeds() {
         if (!appIsForeground || !refreshInProgress.compareAndSet(false, true)) return
         if (categoryCounts.isEmpty()) {
-            statusView.text = "本机类别读取中；新闻源正在后台检查…"
+            statusView.text = "本机类别读取中；正在并行抓取新闻源…"
         } else {
-            statusView.text = "本机类别已显示；正在后台检查新闻更新…"
+            statusView.text = "本机类别已显示；正在并行抓取新闻源…"
         }
 
         // Network waits run independently from database/UI work. A bounded pool
@@ -179,7 +179,9 @@ class MainActivity : Activity() {
             if (!appIsForeground) return
             val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
             val candidates = articles.filterNot { it.link in knownLinks }
-            val newArticles = candidates.filter { isArticleLinkReachable(it.link) }
+            // RSS feed URL/domain validation already happens during parsing. Do not make one
+            // blocking network request per article: archive new entries immediately.
+            val newArticles = candidates
             val knownCategories = archiveDb.getCategoryCounts().keys
             val classifiedArticles = newArticles.map { article ->
                 article.copy(
@@ -515,7 +517,7 @@ class MainActivity : Activity() {
             connectTimeout = 12_000
             readTimeout = 15_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.15.0")
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.18.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
         }
         activeFeedConnections.add(connection)
