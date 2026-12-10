@@ -155,7 +155,7 @@ internal object NewsClassifier {
         val genericPhrases = setOf(
             "总统", "总理", "首相", "政党", "政治", "战争", "战事", "战场",
             "军队", "经济", "金融", "科技", "技术", "环境", "污染", "健康",
-            "疾病", "教育", "文化", "体育", "能源", "石油", "宗教", "历史",
+            "疾病", "教育", "文化", "体育", "能源", "宗教", "历史",
             "政策", "计划", "事件", "会议", "问题", "国际", "社会"
         )
         data class MatchCounts(val title: Int, val summary: Int, val body: Int)
@@ -213,6 +213,5 @@ internal object NewsClassifier {
 
     private const val TITLE_WEIGHT = 5
     private const val SUMMARY_WEIGHT = 2
-    private const val BODY_WEIGHT = 1
     private const val MAX_BODY_CHARS = 4_000
 }
