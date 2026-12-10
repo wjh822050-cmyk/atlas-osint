@@ -14,11 +14,20 @@ internal data class NewsRssFeed(
     val sourceName: String,
     private val articleDomain: String
 ) {
-    fun acceptsArticleLink(link: String): Boolean {
+    fun acceptsArticleLink(link: String, sourceUrl: String? = null): Boolean {
         val uri = try { URI(link) } catch (_: Exception) { return false }
         val host = uri.host.orEmpty().lowercase(Locale.ROOT)
+        if (uri.scheme != "https") return false
+        if (sourceName == "路透社（Google News RSS）") {
+            val source = try { URI(sourceUrl.orEmpty()) } catch (_: Exception) { return false }
+            val sourceHost = source.host.orEmpty().lowercase(Locale.ROOT)
+            val attributedToReuters = source.scheme == "https" &&
+                (sourceHost == "reuters.com" || sourceHost.endsWith(".reuters.com"))
+            return attributedToReuters && host == "news.google.com" &&
+                uri.path.startsWith("/rss/articles/")
+        }
         val domainMatches = host == articleDomain || host.endsWith(".$articleDomain")
-        if (uri.scheme != "https" || !domainMatches) return false
+        if (!domainMatches) return false
         val path = uri.path.orEmpty()
         return when (sourceName) {
             "BBC中文网" -> path.startsWith("/zhongwen/")
@@ -48,10 +57,18 @@ internal object NewsRssFeeds {
         NewsRssFeed(url, "德国之声中文网", "dw.com")
     }
 
+    // Reuters has no public unauthenticated API/RSS. Use Google News as a clearly
+    // labelled fallback, accepting entries only when their source URL is Reuters.
+    private val reutersFallback = NewsRssFeed(
+        url = "https://news.google.com/rss/search?q=site%3Areuters.com&hl=en-US&gl=US&ceid=US%3Aen",
+        sourceName = "路透社（Google News RSS）",
+        articleDomain = "reuters.com"
+    )
+
     val all: List<NewsRssFeed> =
         VoARssFeeds.urls.map { url ->
             NewsRssFeed(url, "美国之音中文网", "voachinese.com")
-        } + bbcChinese + dwChinese
+        } + bbcChinese + dwChinese + reutersFallback
 
     fun sourceNameForArticleUrl(link: String): String {
         val uri = try { URI(link) } catch (_: Exception) { return "未知来源" }
@@ -65,6 +82,8 @@ internal object NewsRssFeeds {
                 "美国之音中文网"
             (host == "dw.com" || host.endsWith(".dw.com")) && path.startsWith("/zh/") ->
                 "德国之声中文网"
+            host == "news.google.com" && path.startsWith("/rss/articles/") ->
+                "路透社（Google News RSS）"
             else -> "未知来源"
         }
     }
