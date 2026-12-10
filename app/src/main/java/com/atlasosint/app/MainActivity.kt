@@ -316,7 +316,7 @@ class MainActivity : Activity() {
                         loadMoreView = TextView(this).apply {
                             text = "继续查看后续报道"; textSize = 15f
                             setPadding(0, 18, 0, 24); isClickable = true
-                            setOnClickListener { loadCategoryPage(category, offset + matches.size, null) }
+                            setOnClickListener { loadCategoryPage(category, offset + visibleMatches.size, null) }
                         }
                         loadMoreView?.let { contentContainer.addView(it) }
                     }
@@ -352,7 +352,7 @@ class MainActivity : Activity() {
                         text = "────────────────────────"; textSize = 10f
                     })
                 }
-                categoryOffset = offset + matches.size
+                categoryOffset = offset + visibleMatches.size
                 if (matches.size == CATEGORY_PAGE_SIZE) {
                     loadMoreView = TextView(this).apply {
                         text = "加载更多历史报道"; textSize = 15f
