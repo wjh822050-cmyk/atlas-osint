@@ -9,7 +9,7 @@ class NewsClassifierTest {
         NewsClassifier.classifyArticle(title, summary, emptyList(), body).toSet()
 
     @Test fun oneReportCanMatchMultipleSupportedCategories() {
-        val result = classify("总统宣布对芯片出口实施新限制")
+        val result = classify("总统选举候选人提出芯片出口管制方案")
         assertTrue(result.contains("政治"))
         assertTrue(result.contains("科技与产业"))
         assertTrue(result.contains("经济与金融"))
