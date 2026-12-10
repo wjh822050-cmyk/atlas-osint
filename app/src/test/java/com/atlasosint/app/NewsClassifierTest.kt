@@ -78,8 +78,8 @@ class NewsClassifierTest {
     }
 
     @Test fun namedNewTopicIsCreatedWhenNoFixedRuleMatches() {
-        val result = classify("多国签署全球海洋塑料污染治理协定")
-        assertTrue(result.any { it.contains("协定") })
+        val result = classify("多国签署北极航道管理协定")
+        assertTrue("北极航道管理协定" in result)
         assertTrue("其他公共议题" !in result)
     }
 
