@@ -142,19 +142,19 @@ class MainActivity : Activity() {
                 }
                 executor.execute databaseTask@{
                     try {
-                        if (!appIsForeground) return@execute
+                        if (!appIsForeground) return@databaseTask
                         val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
                         val newArticles = articles.filterNot { it.link in knownLinks }
                         val knownCategories = archiveDb.getCategoryCounts().keys
                         val classifiedArticles = newArticles.map { article ->
-                            if (!appIsForeground) return@execute
+                            if (!appIsForeground) return@databaseTask
                             article.copy(
                                 categories = classifyArticle(
                                     article.title, article.summary, knownCategories, article.content
                                 )
                             )
                         }
-                        if (!appIsForeground) return@execute
+                        if (!appIsForeground) return@databaseTask
                         archiveDb.saveArticles(classifiedArticles.map { article ->
                             ArchivedArticle(
                                 title = article.title,
