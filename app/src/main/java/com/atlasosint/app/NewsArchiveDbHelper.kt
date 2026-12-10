@@ -229,6 +229,26 @@ class NewsArchiveDbHelper(context: Context) :
         return result
     }
 
+    fun deleteArticlesByLinks(links: List<String>) {
+        val uniqueLinks = links.distinct()
+        if (uniqueLinks.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            uniqueLinks.chunked(MAX_SQLITE_BIND_PARAMETERS).forEach { batch ->
+                val placeholders = batch.joinToString(",") { "?" }
+                db.delete("articles", "link IN ($placeholders)", batch.toTypedArray())
+            }
+            db.execSQL(
+                "DELETE FROM categories WHERE NOT EXISTS (" +
+                    "SELECT 1 FROM article_categories WHERE article_categories.category = categories.name)"
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun getCategoryCounts(): Map<String, Int> {
         val result = linkedMapOf<String, Int>()
         readableDatabase.rawQuery(
