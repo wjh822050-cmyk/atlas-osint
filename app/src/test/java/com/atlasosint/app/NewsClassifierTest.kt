@@ -96,6 +96,15 @@ class NewsClassifierTest {
         assertTrue("科技与产业" !in result)
     }
 
+    @Test fun multipleIncidentalSummaryKeywordsDoNotOverrideHeadlineDomain() {
+        val result = classify(
+            "政府公布新的选举安排",
+            "报道背景提到人工智能、半导体产业和网络安全"
+        )
+        assertTrue("政治" in result)
+        assertTrue("科技与产业" !in result)
+    }
+
     @Test fun vagueHeadlineDoesNotInventANewCategory() {
         val result = classify("北极航道管理协定正式签署")
         assertTrue("其他公共议题" in result)
