@@ -219,4 +219,32 @@ class NewsRssFeedsTest {
         )
     }
 
+    @Test
+    fun registersLiveCctvNewsRssHubFeed() {
+        val feed = NewsRssFeeds.all.single { it.sourceName == "央视新闻（RSSHub）" }
+        assertEquals("https://rsshub.app/cctv/news", feed.url)
+    }
+
+    @Test
+    fun acceptsOnlyCctvNewsOriginalArticleHosts() {
+        val feed = NewsRssFeeds.all.single { it.sourceName == "央视新闻（RSSHub）" }
+        assertTrue(feed.acceptsArticleLink("https://news.cctv.com/2026/12/10/ARTIexample.shtml"))
+        assertTrue(feed.acceptsArticleLink("https://news.cctv.com/news/example.shtml"))
+        assertFalse(feed.acceptsArticleLink("https://news.cctv.com.evil.example/article"))
+        assertFalse(feed.acceptsArticleLink("https://example.com/article"))
+        assertFalse(feed.acceptsArticleLink("http://news.cctv.com/article"))
+    }
+
+    @Test
+    fun identifiesCctvPublisherFromOriginalArticleUrl() {
+        assertEquals(
+            "央视新闻",
+            NewsRssFeeds.sourceNameForArticleUrl("https://news.cctv.com/2026/12/10/ARTIexample.shtml")
+        )
+        assertEquals(
+            "未知来源",
+            NewsRssFeeds.sourceNameForArticleUrl("https://news.cctv.com.evil.example/article")
+        )
+    }
+
 }
