@@ -145,4 +145,13 @@ class NewsClassifierTest {
         assertTrue(result.none { it.startsWith("主题：") })
     }
 
+
+    @Test fun genericDiplomaticSummitDoesNotBecomeNamedTopic() {
+        val result = NewsClassifier.classifyArticle(
+            "多国领导人举行外交峰会", "", emptyList()
+        )
+        assertTrue("国际关系" in result)
+        assertTrue(result.none { it.startsWith("主题：") })
+    }
+
 }
