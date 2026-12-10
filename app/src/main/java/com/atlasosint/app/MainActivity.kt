@@ -35,6 +35,7 @@ class MainActivity : Activity() {
     private lateinit var archiveDb: NewsArchiveDbHelper
     private lateinit var semanticClassifier: SemanticNewsClassifier
     @Volatile private var appIsForeground = false
+    @Volatile private var foregroundGeneration = 0L
     @Volatile private var activeFeedConnection: HttpsURLConnection? = null
     private var categoryCounts: Map<String, Int> = emptyMap()
     private var selectedCategory: String? = null
@@ -122,14 +123,22 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         appIsForeground = true
+        val startupGeneration = ++foregroundGeneration
         // Refresh the small RSS feed first so the first launch is not blocked by
         // the one-time model download. New items are reclassified after the model loads.
         loadVoAFeed()
         executor.execute {
-            if (!appIsForeground || isFinishing || isDestroyed) return@execute
+            if (!isCurrentForeground(startupGeneration)) return@execute
             // ONNX Runtime and tokenizer setup are deliberately deferred off the UI thread.
             semanticClassifier.resumeDownloads()
+            if (!isCurrentForeground(startupGeneration)) {
+                semanticClassifier.cancelActiveDownload()
+                return@execute
+            }
             val modelReady = try {
+                if (!isCurrentForeground(startupGeneration)) {
+                    throw InterruptedException("应用已离开前台，跳过模型初始化")
+                }
                 semanticClassifier.initialize(archiveDb.getCategoryCounts().keys)
                 true
             } catch (_: Exception) {
@@ -156,12 +165,16 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        foregroundGeneration++
         appIsForeground = false
         mainHandler.removeCallbacks(autoRefreshRunnable)
         activeFeedConnection?.disconnect()
         if (semanticClassifierDelegate.isInitialized()) semanticClassifier.cancelActiveDownload()
         super.onStop()
     }
+
+    private fun isCurrentForeground(generation: Long): Boolean =
+        appIsForeground && foregroundGeneration == generation
 
     private fun loadVoAFeed() {
         if (!appIsForeground) return
