@@ -158,12 +158,8 @@ internal object NewsClassifier {
             "疾病", "教育", "文化", "体育", "能源", "石油", "宗教", "历史",
             "政策", "计划", "事件", "会议", "问题", "国际", "社会"
         )
-        data class Evidence(
-            val score: Int,
-            val titleHits: Int,
-            val summaryHits: Int
-        )
-        val evidence = linkedMapOf<String, Evidence>()
+        data class MatchCounts(val title: Int, val summary: Int, val body: Int)
+        val matches = linkedMapOf<String, MatchCounts>()
 
         rules.forEach { rule ->
             var titleHits = 0
@@ -176,20 +172,23 @@ internal object NewsClassifier {
                 if (normalizedSummary.contains(keyword)) summaryHits++
                 if (normalizedBody.contains(keyword)) bodyHits++
             }
+            matches[rule.category] = MatchCounts(titleHits, summaryHits, bodyHits)
+        }
 
-            // A category must be supported by the headline, or by at least two
-            // distinct clues in the summary. Body-only incidental mentions never
-            // create a category. The body can only corroborate an already-qualified
-            // candidate.
-            val qualified = titleHits > 0 || summaryHits >= 2
+        val hasHeadlineOrSummaryEvidence = matches.values.any {
+            it.title > 0 || it.summary >= 2
+        }
+        val evidence = linkedMapOf<String, Int>()
+        matches.forEach { (category, count) ->
+            // Body text may resolve a generic headline only when it contains at
+            // least two distinct clues and neither title nor summary already points
+            // to a domain. It cannot add side-topic categories to a clearly topical
+            // headline.
+            val qualified = count.title > 0 || count.summary >= 2 ||
+                (!hasHeadlineOrSummaryEvidence && count.body >= 2)
             if (qualified) {
-                val corroboration = if (titleHits > 0) minOf(bodyHits, 2) else 0
-                evidence[rule.category] = Evidence(
-                    score = titleHits * TITLE_WEIGHT +
-                        summaryHits * SUMMARY_WEIGHT + corroboration,
-                    titleHits = titleHits,
-                    summaryHits = summaryHits
-                )
+                evidence[category] = count.title * TITLE_WEIGHT +
+                    count.summary * SUMMARY_WEIGHT + minOf(count.body, 2)
             }
         }
 
@@ -198,7 +197,7 @@ internal object NewsClassifier {
 
         return evidence.entries
             .sortedWith(
-                compareByDescending<Map.Entry<String, Evidence>> { it.value.score }
+                compareByDescending<Map.Entry<String, Int>> { it.value }
                     .thenBy { categoryOrder.indexOf(it.key) }
             )
             .map { it.key }
