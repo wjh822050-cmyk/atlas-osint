@@ -133,14 +133,14 @@ class MainActivity : Activity() {
 
         // Network waits run independently from database/UI work. A bounded pool
         // fetches subscriptions concurrently without creating one thread per feed.
-        refreshCoordinator.execute {
+        refreshCoordinator.execute refreshTask@{
             try {
                 val articles = fetchAllNewsArticles()
                 if (!appIsForeground) {
                     refreshInProgress.set(false)
-                    return@execute
+                    return@refreshTask
                 }
-                executor.execute {
+                executor.execute databaseTask@{
                     try {
                         if (!appIsForeground) return@execute
                         val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
