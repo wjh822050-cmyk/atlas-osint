@@ -1,0 +1,169 @@
+package com.atlasosint.app
+
+import java.net.URI
+import java.util.Locale
+
+/**
+ * Public BBC Chinese RSS currently maintained without syndication credentials.
+ * The old section-specific RSS URLs are no longer live; the current homepage feed
+ * covers the BBC Chinese site's news stream. The former simplified URL redirects
+ * to the canonical Traditional Chinese feed, so it is not registered separately.
+ */
+internal data class NewsRssFeed(
+    val url: String,
+    val sourceName: String,
+    private val articleDomain: String
+) {
+    fun canonicalizeArticleLink(link: String): String {
+        if (sourceName != "新华社") return link
+        val uri = try { URI(link) } catch (_: Exception) { return link }
+        val host = uri.host.orEmpty().lowercase(Locale.ROOT)
+        if (uri.scheme != "http" || !(host == articleDomain || host.endsWith(".$articleDomain"))) {
+            return link
+        }
+        return try {
+            URI("https", uri.userInfo, uri.host, -1, uri.path, uri.query, uri.fragment).toASCIIString()
+        } catch (_: Exception) {
+            link
+        }
+    }
+
+    fun acceptsArticleLink(link: String, sourceUrl: String? = null): Boolean {
+        val uri = try { URI(link) } catch (_: Exception) { return false }
+        val host = uri.host.orEmpty().lowercase(Locale.ROOT)
+        if (uri.scheme != "https") return false
+        if (sourceName == "路透社（Google News RSS）" || sourceName == "美联社（Google News RSS）") {
+            val source = try { URI(sourceUrl.orEmpty()) } catch (_: Exception) { return false }
+            val sourceHost = source.host.orEmpty().lowercase(Locale.ROOT)
+            val expectedSourceHost = when (sourceName) {
+                "路透社（Google News RSS）" -> "reuters.com"
+                "美联社（Google News RSS）" -> "apnews.com"
+                else -> return false
+            }
+            val attributedToExpectedSource = source.scheme == "https" &&
+                (sourceHost == expectedSourceHost || sourceHost.endsWith(".$expectedSourceHost"))
+            return attributedToExpectedSource && host == "news.google.com" &&
+                uri.path.startsWith("/rss/articles/")
+        }
+        val domainMatches = host == articleDomain || host.endsWith(".$articleDomain")
+        if (!domainMatches) return false
+        val path = uri.path.orEmpty()
+        return when (sourceName) {
+            "BBC中文网" -> path.startsWith("/zhongwen/")
+            "德国之声中文网" -> path.startsWith("/zh/")
+            "中央社" -> path.startsWith("/news/")
+            "中央社（Focus Taiwan 英文）" -> path.isNotBlank() && path != "/"
+            "新华社" -> Regex("^/\\d{8}/[A-Za-z0-9_-]+/c\\.html$").matches(path)
+            else -> true
+        }
+    }
+}
+
+internal object NewsRssFeeds {
+    private val bbcChinese = NewsRssFeed(
+        url = "https://feeds.bbci.co.uk/zhongwen/trad/rss.xml",
+        sourceName = "BBC中文网",
+        articleDomain = "bbc.com"
+    )
+
+    // DW's official Chinese feeds: comprehensive stream plus every currently
+    // verified active editorial section. Overlapping articles are deduplicated
+    // by canonical article URL during refresh.
+    private val dwChinese = listOf(
+        "https://rss.dw.com/rdf/rss-chi-all",
+        "https://rss.dw.com/rdf/rss-chi-press",
+        "https://rss.dw.com/rdf/rss-chi-cul",
+        "https://rss.dw.com/rdf/rss-chi-eco",
+        "https://rss.dw.com/rdf/rss-chi-sci"
+    ).map { url ->
+        NewsRssFeed(url, "德国之声中文网", "dw.com")
+    }
+
+    // Reuters has no public unauthenticated API/RSS. Use Google News as a clearly
+    // labelled fallback, accepting entries only when their source URL is Reuters.
+    private val reutersFallback = NewsRssFeed(
+        url = "https://news.google.com/rss/search?q=site%3Areuters.com&hl=en-US&gl=US&ceid=US%3Aen",
+        sourceName = "路透社（Google News RSS）",
+        articleDomain = "reuters.com"
+    )
+
+    // AP Media API is the preferred licensed integration. Without AP credentials,
+    // use Google News RSS restricted to AP's own domain and verify <source url>.
+    private val apFallback = NewsRssFeed(
+        url = "https://news.google.com/rss/search?q=site%3Aapnews.com&hl=en-US&gl=US&ceid=US%3Aen",
+        sourceName = "美联社（Google News RSS）",
+        articleDomain = "apnews.com"
+    )
+
+    // All 11 Chinese-language feeds listed by CNA on its official RSS page.
+    private val cnaChinese = listOf(
+        "https://feeds.feedburner.com/rsscna/politics",
+        "https://feeds.feedburner.com/rsscna/intworld",
+        "https://feeds.feedburner.com/rsscna/mainland",
+        "https://feeds.feedburner.com/rsscna/finance",
+        "https://feeds.feedburner.com/rsscna/technology",
+        "https://feeds.feedburner.com/rsscna/lifehealth",
+        "https://feeds.feedburner.com/rsscna/social",
+        "https://feeds.feedburner.com/rsscna/local",
+        "https://feeds.feedburner.com/rsscna/culture",
+        "https://feeds.feedburner.com/rsscna/sport",
+        "https://feeds.feedburner.com/rsscna/stars"
+    ).map { url ->
+        NewsRssFeed(url, "中央社", "cna.com.tw")
+    }
+
+    // CNA's English-language Focus Taiwan service also has a live RSS feed.
+    private val focusTaiwanEnglish = NewsRssFeed(
+        url = "https://feeds.feedburner.com/rsscna/engnews",
+        sourceName = "中央社（Focus Taiwan 英文）",
+        articleDomain = "focustaiwan.tw"
+    )
+
+    // RSSHub generates this feed from CCTV News' current news category page.
+    // It is a third-party-generated feed; article links remain on news.cctv.com.
+    private val cctvNews = NewsRssFeed(
+        url = "https://rsshub.app/cctv/news",
+        sourceName = "央视新闻（RSSHub）",
+        articleDomain = "news.cctv.com"
+    )
+
+    // The legacy official Xinhua RSS directory is stale. This live RSSHub route
+    // reads Xinhua's current news listing and preserves original news.cn article links.
+    // It is a third-party generated feed, not an official Xinhua RSS endpoint.
+    private val xinhuaNews = NewsRssFeed(
+        url = "https://rsshub.app/news/whxw",
+        sourceName = "新华社",
+        articleDomain = "news.cn"
+    )
+
+    val all: List<NewsRssFeed> =
+        VoARssFeeds.urls.map { url ->
+            NewsRssFeed(url, "美国之音中文网", "voachinese.com")
+        } + bbcChinese + dwChinese + reutersFallback + apFallback +
+            cnaChinese + focusTaiwanEnglish + xinhuaNews + cctvNews
+
+    fun sourceNameForArticleUrl(link: String): String {
+        val uri = try { URI(link) } catch (_: Exception) { return "未知来源" }
+        val host = uri.host.orEmpty().lowercase(Locale.ROOT)
+        val path = uri.path.orEmpty()
+        return when {
+            (host == "bbc.com" || host.endsWith(".bbc.com") ||
+                host == "bbc.co.uk" || host.endsWith(".bbc.co.uk")) &&
+                path.startsWith("/zhongwen/") -> "BBC中文网"
+            host == "voachinese.com" || host.endsWith(".voachinese.com") ->
+                "美国之音中文网"
+            (host == "dw.com" || host.endsWith(".dw.com")) && path.startsWith("/zh/") ->
+                "德国之声中文网"
+            (host == "cna.com.tw" || host.endsWith(".cna.com.tw")) && path.startsWith("/news/") ->
+                "中央社"
+            (host == "focustaiwan.tw" || host.endsWith(".focustaiwan.tw")) && path.isNotBlank() && path != "/" ->
+                "中央社（Focus Taiwan 英文）"
+            host == "news.google.com" && path.startsWith("/rss/articles/") ->
+                "Google News RSS（来源以条目署名为准）"
+            (host == "news.cn" || host.endsWith(".news.cn")) &&
+                Regex("^/\\d{8}/[A-Za-z0-9_-]+/c\\.html$").matches(path) -> "新华社"
+            (host == "news.cctv.com" || host.endsWith(".news.cctv.com")) -> "央视新闻"
+            else -> "未知来源"
+        }
+    }
+}
