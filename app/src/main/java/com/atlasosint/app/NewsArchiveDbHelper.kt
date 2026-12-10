@@ -32,7 +32,8 @@ class NewsArchiveDbHelper(context: Context) :
                 published_at TEXT NOT NULL DEFAULT '',
                 summary TEXT NOT NULL DEFAULT '',
                 saved_at INTEGER NOT NULL,
-                classification_version INTEGER NOT NULL DEFAULT 0
+                classification_version INTEGER NOT NULL DEFAULT 0,
+                content_compressed BLOB
             )
             """.trimIndent()
         )
