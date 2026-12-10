@@ -129,4 +129,61 @@ class NewsRssFeedsTest {
         assertEquals("https://news.google.com/rss/search?q=site%3Aapnews.com&hl=en-US&gl=US&ceid=US%3Aen", feed.url)
     }
 
+
+    @Test
+    fun registersEveryOfficialCnaChineseRssFeedAndFocusTaiwanEnglishFeed() {
+        val cnaFeeds = NewsRssFeeds.all.filter { it.sourceName == "中央社" }
+        assertEquals(
+            setOf(
+                "https://feeds.feedburner.com/rsscna/politics",
+                "https://feeds.feedburner.com/rsscna/intworld",
+                "https://feeds.feedburner.com/rsscna/mainland",
+                "https://feeds.feedburner.com/rsscna/finance",
+                "https://feeds.feedburner.com/rsscna/technology",
+                "https://feeds.feedburner.com/rsscna/lifehealth",
+                "https://feeds.feedburner.com/rsscna/social",
+                "https://feeds.feedburner.com/rsscna/local",
+                "https://feeds.feedburner.com/rsscna/culture",
+                "https://feeds.feedburner.com/rsscna/sport",
+                "https://feeds.feedburner.com/rsscna/stars"
+            ),
+            cnaFeeds.map { it.url }.toSet()
+        )
+        assertEquals(11, cnaFeeds.size)
+
+        val englishFeed = NewsRssFeeds.all.single {
+            it.sourceName == "中央社（Focus Taiwan 英文）"
+        }
+        assertEquals("https://feeds.feedburner.com/rsscna/engnews", englishFeed.url)
+    }
+
+    @Test
+    fun acceptsOnlyCnaOwnedChineseAndFocusTaiwanArticleUrls() {
+        val cna = NewsRssFeeds.all.first { it.sourceName == "中央社" }
+        assertTrue(cna.acceptsArticleLink("https://www.cna.com.tw/news/aipl/202612100170.aspx"))
+        assertFalse(cna.acceptsArticleLink("https://www.cna.com.tw/list/aipl.aspx"))
+        assertFalse(cna.acceptsArticleLink("https://www.cna.com.tw.evil.example/news/aipl/1.aspx"))
+        assertFalse(cna.acceptsArticleLink("http://www.cna.com.tw/news/aipl/1.aspx"))
+
+        val english = NewsRssFeeds.all.single {
+            it.sourceName == "中央社（Focus Taiwan 英文）"
+        }
+        assertTrue(english.acceptsArticleLink("https://focustaiwan.tw/politics/202612100015"))
+        assertFalse(english.acceptsArticleLink("https://focustaiwan.tw/"))
+        assertFalse(english.acceptsArticleLink("https://focustaiwan.tw.evil.example/politics/1"))
+        assertFalse(english.acceptsArticleLink("http://focustaiwan.tw/politics/1"))
+    }
+
+    @Test
+    fun identifiesCnaPublishersFromOriginalArticleUrls() {
+        assertEquals(
+            "中央社",
+            NewsRssFeeds.sourceNameForArticleUrl("https://www.cna.com.tw/news/aopl/202612100237.aspx")
+        )
+        assertEquals(
+            "中央社（Focus Taiwan 英文）",
+            NewsRssFeeds.sourceNameForArticleUrl("https://focustaiwan.tw/politics/202612100015")
+        )
+    }
+
 }
