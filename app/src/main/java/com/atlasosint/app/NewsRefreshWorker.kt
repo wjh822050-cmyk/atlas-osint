@@ -72,9 +72,9 @@ class NewsRefreshWorker(
     private fun fetchFeed(): List<FeedArticle> {
         val combined = mutableListOf<FeedArticle>()
         var failedFeeds = 0
-        VoARssFeeds.urls.forEach { feedUrl ->
+        NewsRssFeeds.all.forEach { feed ->
             try {
-                combined += fetchSingleFeed(feedUrl)
+                combined += fetchSingleFeed(feed)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -83,13 +83,13 @@ class NewsRefreshWorker(
         }
         val uniqueArticles = combined.distinctBy { it.link }
         if (uniqueArticles.isEmpty()) {
-            throw IOException("All VOA Chinese RSS subscriptions failed: $failedFeeds/${VoARssFeeds.urls.size}")
+            throw IOException("All configured news RSS subscriptions failed: $failedFeeds/${NewsRssFeeds.all.size}")
         }
         return uniqueArticles
     }
 
-    private fun fetchSingleFeed(feedUrl: String): List<FeedArticle> {
-        val connection = (URL(feedUrl).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
+    private fun fetchSingleFeed(feed: NewsRssFeed): List<FeedArticle> {
+        val connection = (URL(feed.url).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12_000
             readTimeout = 15_000
@@ -99,14 +99,14 @@ class NewsRefreshWorker(
         }
         try {
             val code = connection.responseCode
-            if (code !in 200..299) throw IOException("VOA RSS HTTP $code")
-            return connection.inputStream.use { parseFeed(it) }
+            if (code !in 200..299) throw IOException("${feed.sourceName} RSS HTTP $code")
+            return connection.inputStream.use { parseFeed(it, feed) }
         } finally {
             connection.disconnect()
         }
     }
 
-    private fun parseFeed(input: java.io.InputStream): List<FeedArticle> {
+    private fun parseFeed(input: java.io.InputStream, feed: NewsRssFeed): List<FeedArticle> {
         val parser = Xml.newPullParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
             setInput(input, null)
@@ -145,10 +145,7 @@ class NewsRefreshWorker(
                 XmlPullParser.END_TAG -> {
                     val tag = parser.name.substringAfter(':').lowercase()
                     if (insideEntry && (tag == "item" || tag == "entry")) {
-                        val uri = Uri.parse(link)
-                        val host = uri.host.orEmpty()
-                        if (title.isNotBlank() && uri.scheme == "https" &&
-                            (host == "voachinese.com" || host.endsWith(".voachinese.com"))) {
+                        if (title.isNotBlank() && feed.acceptsArticleLink(link)) {
                             articles += FeedArticle(
                                 title, link, publishedAt,
                                 summary.take(MAX_SUMMARY_LENGTH),
