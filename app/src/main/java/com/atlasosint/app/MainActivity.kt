@@ -82,7 +82,7 @@ class MainActivity : Activity() {
         root.addView(source)
 
         root.addView(TextView(this).apply {
-            text = "系统自动识别报道涉及的主题，并将每篇报道自动归入所有相关类别。"
+            text = "系统识别每篇报道的一个核心主题；证据不足时不强行分类。"
             textSize = 13f
             setTextColor(Color.rgb(85, 98, 115))
             setPadding(0, 0, 0, 12)
@@ -495,7 +495,7 @@ class MainActivity : Activity() {
     companion object {
         private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
         private const val CATEGORY_PAGE_SIZE = 50
-        private const val RULE_CLASSIFICATION_VERSION = 9
+        private const val RULE_CLASSIFICATION_VERSION = 10
         private const val MAX_SUMMARY_LENGTH = 400
         private const val MAX_ARTICLE_CONTENT_LENGTH = 100_000
         private const val VOA_RSS_URL =
