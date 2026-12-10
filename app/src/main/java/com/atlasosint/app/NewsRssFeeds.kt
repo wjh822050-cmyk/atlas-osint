@@ -21,9 +21,14 @@ internal data class NewsRssFeed(
         if (sourceName == "路透社（Google News RSS）") {
             val source = try { URI(sourceUrl.orEmpty()) } catch (_: Exception) { return false }
             val sourceHost = source.host.orEmpty().lowercase(Locale.ROOT)
-            val attributedToReuters = source.scheme == "https" &&
-                (sourceHost == "reuters.com" || sourceHost.endsWith(".reuters.com"))
-            return attributedToReuters && host == "news.google.com" &&
+            val expectedSourceHost = when (sourceName) {
+                "路透社（Google News RSS）" -> "reuters.com"
+                "美联社（Google News RSS）" -> "apnews.com"
+                else -> return false
+            }
+            val attributedToExpectedSource = source.scheme == "https" &&
+                (sourceHost == expectedSourceHost || sourceHost.endsWith(".$expectedSourceHost"))
+            return attributedToExpectedSource && host == "news.google.com" &&
                 uri.path.startsWith("/rss/articles/")
         }
         val domainMatches = host == articleDomain || host.endsWith(".$articleDomain")
@@ -65,10 +70,18 @@ internal object NewsRssFeeds {
         articleDomain = "reuters.com"
     )
 
+    // AP Media API is the preferred licensed integration. Without AP credentials,
+    // use Google News RSS restricted to AP's own domain and verify <source url>.
+    private val apFallback = NewsRssFeed(
+        url = "https://news.google.com/rss/search?q=site%3Aapnews.com&hl=en-US&gl=US&ceid=US%3Aen",
+        sourceName = "美联社（Google News RSS）",
+        articleDomain = "apnews.com"
+    )
+
     val all: List<NewsRssFeed> =
         VoARssFeeds.urls.map { url ->
             NewsRssFeed(url, "美国之音中文网", "voachinese.com")
-        } + bbcChinese + dwChinese + reutersFallback
+        } + bbcChinese + dwChinese + reutersFallback + apFallback
 
     fun sourceNameForArticleUrl(link: String): String {
         val uri = try { URI(link) } catch (_: Exception) { return "未知来源" }
@@ -83,7 +96,7 @@ internal object NewsRssFeeds {
             (host == "dw.com" || host.endsWith(".dw.com")) && path.startsWith("/zh/") ->
                 "德国之声中文网"
             host == "news.google.com" && path.startsWith("/rss/articles/") ->
-                "路透社（Google News RSS）"
+                "Google News RSS（来源以条目署名为准）"
             else -> "未知来源"
         }
     }
