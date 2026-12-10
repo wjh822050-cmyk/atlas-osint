@@ -137,7 +137,6 @@ class NewsRefreshWorker(
                             )
                         }
                         insideEntry = false
-                        if (articles.size >= 30) break
                     }
                 }
             }
