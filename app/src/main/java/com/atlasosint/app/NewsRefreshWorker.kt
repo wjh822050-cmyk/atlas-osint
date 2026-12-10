@@ -153,7 +153,7 @@ class NewsRefreshWorker(
                             articles += FeedArticle(
                                 title = title,
                                 link = link,
-                                publishedAt = publishedAt,
+                                publishedAt = NewsPublicationTime.normalize(publishedAt),
                                 summary = summary.take(MAX_SUMMARY_LENGTH),
                                 content = content.take(MAX_CONTENT_LENGTH),
                                 publisher = feed.sourceName
