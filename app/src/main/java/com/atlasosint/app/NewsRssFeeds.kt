@@ -1,6 +1,6 @@
 package com.atlasosint.app
 
-import android.net.Uri
+import java.net.URI
 import java.util.Locale
 
 /**
@@ -14,7 +14,7 @@ internal data class NewsRssFeed(
     private val articleDomain: String
 ) {
     fun acceptsArticleLink(link: String): Boolean {
-        val uri = Uri.parse(link)
+        val uri = try { URI(link) } catch (_: Exception) { return false }
         val host = uri.host.orEmpty().lowercase(Locale.ROOT)
         val domainMatches = host == articleDomain || host.endsWith(".$articleDomain")
         if (uri.scheme != "https" || !domainMatches) return false
