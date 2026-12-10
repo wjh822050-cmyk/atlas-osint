@@ -1,6 +1,6 @@
 # ATLAS OSINT
 
-ATLAS OSINT 是一个轻量级 Android 新闻采集与分类应用。目前接入美国之音中文网、BBC 中文网、德国之声中文网官方 RSS、台湾中央社的 11 个官方中文 RSS 分类源和 Focus Taiwan 英文 RSS，以及通过 RSSHub 生成的新华社新闻聚合 RSS（文章链接保留为新华网原文）。Reuters 与美联社在无官方 API 授权时使用 Google News RSS 降级源，分别校验条目来源为 reuters.com 与 apnews.com。AP 官方 Media API 需按合同授权；AP 官方 RSS 当前请求返回凭据错误，因此未将其作为可用公共源。
+ATLAS OSINT 是一个轻量级 Android 新闻采集与分类应用。目前接入美国之音中文网、BBC 中文网、德国之声中文网官方 RSS、台湾中央社的 11 个官方中文 RSS 分类源和 Focus Taiwan 英文 RSS，以及通过 RSSHub 生成的新华社新闻聚合 RSS 和央视新闻 RSS（文章链接保留为各自官网原文）。Reuters 与美联社在无官方 API 授权时使用 Google News RSS 降级源，分别校验条目来源为 reuters.com 与 apnews.com。AP 官方 Media API 需按合同授权；AP 官方 RSS 当前请求返回凭据错误，因此未将其作为可用公共源。
 
 ## 当前功能
 
@@ -18,7 +18,7 @@ ATLAS OSINT 是一个轻量级 Android 新闻采集与分类应用。目前接�
 
 - Reuters 与美联社降级源通过 Google News RSS 分别检索 `site:reuters.com` 和 `site:apnews.com`；两者都不是通讯社官方 API，条目必须带有对应官网来源署名，文章链接为 Google News 跳转链接。
 - 中央社中文来源使用中央社官方 RSS 目录列出的 11 个分类 feed；Focus Taiwan 英文来源使用 CNA 英文新闻 RSS。中央社 RSS 仅提供标题、前言、文章链接等摘要信息，应用保留媒体署名和原文链接，不抓取或重制全文。
-- 新华社官方旧 RSS 目录列出的中文和英文频道地址已逐一实测；中文源最新条目主要停留在 2013—2023 年，英文源主要停留在 2017—2020 年，另有失效地址，因此没有接入这些陈旧地址。当前改用 RSSHub 的 `https://rsshub.app/news/whxw` 聚合订阅；该路由实时读取新华网当前新闻列表，保留 `news.cn` 原文链接。RSSHub 是第三方生成服务，并非新华社官方 RSS；应用将其标注为新华社，并将源站 HTTP 文章链接规范化为 HTTPS。
+- 央视新闻使用 RSSHub 的 `https://rsshub.app/cctv/news` 聚合订阅；实测返回 2026-12-10 的最新新闻条目，原文链接指向 `news.cctv.com`。该 RSS 由 RSSHub 第三方生成，并非央视官方 RSS；旧官方 RSS 地址已确认过时，因此不使用。\n- 新华社官方旧 RSS 目录列出的中文和英文频道地址已逐一实测；中文源最新条目主要停留在 2013—2023 年，英文源主要停留在 2017—2020 年，另有失效地址，因此没有接入这些陈旧地址。当前改用 RSSHub 的 `https://rsshub.app/news/whxw` 聚合订阅；该路由实时读取新华网当前新闻列表，保留 `news.cn` 原文链接。RSSHub 是第三方生成服务，并非新华社官方 RSS；应用将其标注为新华社，并将源站 HTTP 文章链接规范化为 HTTPS。
 - AP 官方 Media API 可程序化访问已授权内容，范围受合同权益约束；AP 官方 RSS 地址当前请求返回凭据错误，故当前使用 Google News RSS 降级。Google News RSS 标注仅供个人非商业 feed reader 使用。
 - 采集程序不再设置固定的报道条数上限，会解析并归档 RSS 实际返回的全部有效报道；但 RSS 本身只提供信息源开放的条目，不能找回源站已从 RSS 移除的全部历史报道。
 - 应用关闭或退到后台后停止定时采集；重新进入前台后继续检查。
