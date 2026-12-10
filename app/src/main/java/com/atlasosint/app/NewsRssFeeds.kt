@@ -35,7 +35,7 @@ internal object NewsRssFeeds {
         } + bbcChinese
 
     fun sourceNameForArticleUrl(link: String): String {
-        val uri = Uri.parse(link)
+        val uri = try { URI(link) } catch (_: Exception) { return "未知来源" }
         val host = uri.host.orEmpty().lowercase(Locale.ROOT)
         return if ((host == "bbc.com" || host.endsWith(".bbc.com") ||
                     host == "bbc.co.uk" || host.endsWith(".bbc.co.uk")) &&
