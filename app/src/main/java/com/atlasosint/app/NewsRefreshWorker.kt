@@ -159,7 +159,7 @@ class NewsRefreshWorker(
 
     companion object {
         private const val VOA_RSS_URL = "https://www.voachinese.com/api/zm_yql-vomx-tpeybti"
-        private const val CLASSIFICATION_VERSION = 7
+        private const val CLASSIFICATION_VERSION = 8
         private const val MAX_SUMMARY_LENGTH = 400
         private const val MAX_CONTENT_LENGTH = 100_000
         private const val MAX_RETRIES = 5
