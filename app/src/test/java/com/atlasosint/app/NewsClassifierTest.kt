@@ -77,6 +77,12 @@ class NewsClassifierTest {
         assertEquals(1, classify("一项鲜为人知的新公共议题").size)
     }
 
+    @Test fun namedNewTopicIsCreatedWhenNoFixedRuleMatches() {
+        val result = classify("多国签署全球海洋塑料污染治理协定")
+        assertTrue(result.any { it.contains("协定") })
+        assertTrue("其他公共议题" !in result)
+    }
+
     @Test fun knownTopicIsReusedOnlyWhenItAppearsInHeadline() {
         val categories = NewsClassifier.classifyArticle(
             "当地选举结果公布",
