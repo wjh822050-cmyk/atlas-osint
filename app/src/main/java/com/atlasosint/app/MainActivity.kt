@@ -354,7 +354,9 @@ class MainActivity : Activity() {
         val isBbcHost = (host == "bbc.com" || host.endsWith(".bbc.com") ||
             host == "bbc.co.uk" || host.endsWith(".bbc.co.uk")) &&
             uri.path.orEmpty().startsWith("/zhongwen/")
-        if (uri.scheme != "https" || (!isVoAHost && !isBbcHost)) {
+        val isDwChineseHost = (host == "dw.com" || host.endsWith(".dw.com")) &&
+            uri.path.orEmpty().startsWith("/zh/")
+        if (uri.scheme != "https" || (!isVoAHost && !isBbcHost && !isDwChineseHost)) {
             Toast.makeText(this, "报道链接无效，已阻止打开。", Toast.LENGTH_SHORT).show()
             return
         }
