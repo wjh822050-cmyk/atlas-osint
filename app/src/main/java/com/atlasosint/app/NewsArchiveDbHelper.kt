@@ -12,7 +12,8 @@ data class ArchivedArticle(
     val summary: String,
     val categories: List<String>,
     val classificationVersion: Int = 0,
-    val content: String = ""
+    val content: String = "",
+    val publisher: String = ""
 )
 
 class NewsArchiveDbHelper(context: Context) :
@@ -33,7 +34,8 @@ class NewsArchiveDbHelper(context: Context) :
                 summary TEXT NOT NULL DEFAULT '',
                 saved_at INTEGER NOT NULL,
                 classification_version INTEGER NOT NULL DEFAULT 0,
-                content_compressed BLOB
+                content_compressed BLOB,
+                publisher TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent()
         )
@@ -133,6 +135,9 @@ class NewsArchiveDbHelper(context: Context) :
         if (oldVersion < 8) {
             db.execSQL("ALTER TABLE articles ADD COLUMN content_compressed BLOB")
         }
+        if (oldVersion < 9) {
+            db.execSQL("ALTER TABLE articles ADD COLUMN publisher TEXT NOT NULL DEFAULT ''")
+        }
     }
 
     fun saveArticles(articles: List<ArchivedArticle>) {
@@ -158,6 +163,7 @@ class NewsArchiveDbHelper(context: Context) :
                     else if (existingBody != null) put("content_compressed", existingBody)
                     put("saved_at", System.currentTimeMillis())
                     put("classification_version", article.classificationVersion)
+                    put("publisher", article.publisher)
                 }
                 db.insertWithOnConflict(
                     "articles", null, values, SQLiteDatabase.CONFLICT_REPLACE
@@ -225,7 +231,7 @@ class NewsArchiveDbHelper(context: Context) :
         val result = mutableListOf<ArchivedArticle>()
         readableDatabase.rawQuery(
             """
-            SELECT a.title, a.link, a.published_at, a.summary
+            SELECT a.title, a.link, a.published_at, a.summary, a.publisher
             FROM articles a
             INNER JOIN article_categories c ON c.article_link = a.link
             WHERE c.category = ?
@@ -243,7 +249,8 @@ class NewsArchiveDbHelper(context: Context) :
                         link = cursor.getString(1),
                         publishedAt = cursor.getString(2),
                         summary = cursor.getString(3),
-                        categories = listOf(category)
+                        categories = listOf(category),
+                        publisher = cursor.getString(4).orEmpty()
                     )
                 )
             }
@@ -255,7 +262,7 @@ class NewsArchiveDbHelper(context: Context) :
         val result = mutableListOf<ArchivedArticle>()
         readableDatabase.rawQuery(
             """
-            SELECT title, link, published_at, summary, classification_version, content_compressed
+            SELECT title, link, published_at, summary, classification_version, content_compressed, publisher
             FROM articles
             WHERE classification_version < ?
             ORDER BY link ASC
@@ -273,7 +280,8 @@ class NewsArchiveDbHelper(context: Context) :
                         categories = emptyList(),
                         classificationVersion = cursor.getInt(4),
                         content = if (cursor.isNull(5)) "" else
-                            ArticleContentCompression.decompress(cursor.getBlob(5))
+                            ArticleContentCompression.decompress(cursor.getBlob(5)),
+                        publisher = cursor.getString(6).orEmpty()
                     )
                 )
             }
@@ -296,7 +304,7 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 8
+        private const val DATABASE_VERSION = 9
         private const val MAX_SUMMARY_LENGTH = 400
     }
 }
