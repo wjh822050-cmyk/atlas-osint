@@ -108,4 +108,23 @@ class NewsRssFeedsTest {
         assertEquals("https://news.google.com/rss/search?q=site%3Areuters.com&hl=en-US&gl=US&ceid=US%3Aen", feed.url)
     }
 
+
+    @Test
+    fun acceptsApGoogleNewsFallbackOnlyWithApSourceAttribution() {
+        val feed = NewsRssFeeds.all.single { it.sourceName == "美联社（Google News RSS）" }
+        val link = "https://news.google.com/rss/articles/CBMi-ap-example?oc=5"
+        assertTrue(feed.acceptsArticleLink(link, "https://apnews.com"))
+        assertTrue(feed.acceptsArticleLink(link, "https://www.apnews.com"))
+        assertFalse(feed.acceptsArticleLink(link, "https://example.com"))
+        assertFalse(feed.acceptsArticleLink(link, "https://apnews.com.evil.example"))
+        assertFalse(feed.acceptsArticleLink("https://example.com/article", "https://apnews.com"))
+        assertFalse(feed.acceptsArticleLink(link, "http://apnews.com"))
+    }
+
+    @Test
+    fun registersApGoogleNewsFallbackFeed() {
+        val feed = NewsRssFeeds.all.single { it.sourceName == "美联社（Google News RSS）" }
+        assertEquals("https://news.google.com/rss/search?q=site%3Aapnews.com&hl=en-US&gl=US&ceid=US%3Aen", feed.url)
+    }
+
 }
