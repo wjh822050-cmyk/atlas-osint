@@ -5,8 +5,8 @@ import java.util.Locale
 
 /**
  * Multi-category classifier. A report may match several established domains.
- * Every returned category needs direct headline evidence or repeated corroboration
- * in both summary and body; body-only incidental mentions are ignored.
+ * Each category must have explicit evidence in the headline. Summary and body
+ * may corroborate a headline match, but can never introduce a new category.
  */
 internal object NewsClassifier {
     private data class Rule(val category: String, val phrases: List<String>)
@@ -131,7 +131,6 @@ internal object NewsClassifier {
         ))
     )
 
-
     fun classifyArticle(
         title: String,
         summary: String,
@@ -156,14 +155,12 @@ internal object NewsClassifier {
             val phrases = rule.phrases.map(::normalize).distinct()
                 .filter { it.isNotBlank() && it !in genericPhrases }
             val titleHits = phrases.count { containsPhrase(normalizedTitle, it) }
+            if (titleHits == 0) return@mapNotNull null
+
+            // Summary and body can strengthen an explicit headline match,
+            // but must never create a category absent from the headline.
             val summaryHits = phrases.count { containsPhrase(normalizedSummary, it) }
             val bodyHits = phrases.count { containsPhrase(normalizedBody, it) }
-
-            // Headline is the primary signal. A category absent from the headline
-            // is accepted only when the summary and body independently repeat it.
-            val supported = titleHits > 0 || (summaryHits >= 2 && bodyHits >= 2)
-            if (!supported) return@mapNotNull null
-
             val score = titleHits * TITLE_WEIGHT +
                 summaryHits * SUMMARY_WEIGHT +
                 minOf(bodyHits, MAX_BODY_CONTRIBUTION)
