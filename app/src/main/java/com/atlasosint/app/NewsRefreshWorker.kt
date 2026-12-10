@@ -1,14 +1,12 @@
 package com.atlasosint.app
 
 import android.content.Context
-import android.net.Uri
 import android.text.Html
 import android.util.Xml
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import java.io.IOException
 import java.net.URL
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -157,7 +155,7 @@ class NewsRefreshWorker(
                 }
             }
         }
-        if (articles.isEmpty()) throw IOException("RSS 中没有解析到有效的 VOA 新闻条目")
+        if (articles.isEmpty()) throw IOException("RSS 中没有解析到有效新闻条目")
         return articles
     }
 
