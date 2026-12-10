@@ -61,7 +61,6 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        File(filesDir, "semantic-model").deleteRecursively()
         archiveDb = NewsArchiveDbHelper(this)
         NewsRefreshScheduler.schedule(this)
 
