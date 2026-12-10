@@ -70,10 +70,29 @@ class NewsRefreshWorker(
     }
 
     private fun fetchFeed(): List<FeedArticle> {
-        val connection = (URL(VOA_RSS_URL).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
+        val combined = mutableListOf<FeedArticle>()
+        var failedFeeds = 0
+        VoARssFeeds.urls.forEach { feedUrl ->
+            try {
+                combined += fetchSingleFeed(feedUrl)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                failedFeeds++
+            }
+        }
+        val uniqueArticles = combined.distinctBy { it.link }
+        if (uniqueArticles.isEmpty()) {
+            throw IOException("All VOA Chinese RSS subscriptions failed: $failedFeeds/${VoARssFeeds.urls.size}")
+        }
+        return uniqueArticles
+    }
+
+    private fun fetchSingleFeed(feedUrl: String): List<FeedArticle> {
+        val connection = (URL(feedUrl).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 15_000
-            readTimeout = 20_000
+            connectTimeout = 12_000
+            readTimeout = 15_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.12.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
@@ -158,7 +177,6 @@ class NewsRefreshWorker(
     )
 
     companion object {
-        private const val VOA_RSS_URL = "https://www.voachinese.com/api/zm_yql-vomx-tpeybti"
         private const val CLASSIFICATION_VERSION = 11
         private const val MAX_SUMMARY_LENGTH = 400
         private const val MAX_CONTENT_LENGTH = 100_000
