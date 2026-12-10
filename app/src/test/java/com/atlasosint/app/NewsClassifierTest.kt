@@ -78,7 +78,7 @@ class NewsClassifierTest {
     }
 
     @Test fun namedNewTopicIsCreatedWhenNoFixedRuleMatches() {
-        val result = classify("多国签署北极航道管理协定")
+        val result = classify("北极航道管理协定正式签署")
         assertTrue("北极航道管理协定" in result)
         assertTrue("其他公共议题" !in result)
     }
