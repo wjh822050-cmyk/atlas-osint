@@ -25,6 +25,8 @@ import org.xmlpull.v1.XmlPullParser
 
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
+    private val articleProcessingExecutor = Executors.newSingleThreadExecutor()
+    private val reclassificationExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var statusView: TextView
     private lateinit var contentContainer: LinearLayout
@@ -92,30 +94,46 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         setContentView(root)
-        executor.execute {
-            val counts = archiveDb.getCategoryCounts()
-            mainHandler.post {
-                if (isFinishing || isDestroyed) return@post
-                categoryCounts = counts
-                renderCurrentScreen()
-            }
-        }
     }
 
     override fun onStart() {
         super.onStart()
         appIsForeground = true
-        loadNewsFeeds()
+
+        // Load the existing local category index first. Network refresh and
+        // archive reclassification must never gate the first category render.
         executor.execute {
-            reclassifyArchive()
             val counts = archiveDb.getCategoryCounts()
             mainHandler.post {
                 if (isFinishing || isDestroyed || !appIsForeground) return@post
                 categoryCounts = counts
-                statusView.text = "本地规则分类已启用；无需下载或运行 AI 模型。"
+                statusView.text = if (counts.isEmpty()) {
+                    "本机暂无已分类报道；正在后台更新新闻。"
+                } else {
+                    "本机类别已加载；新闻源正在后台更新。"
+                }
                 renderCurrentScreen()
             }
         }
+
+        // Reclassification is maintenance work; run it independently and
+        // refresh the category counts only after the local index is visible.
+        reclassificationExecutor.execute {
+            reclassifyArchive()
+            val counts = archiveDb.getCategoryCounts()
+            mainHandler.post {
+                if (isFinishing || isDestroyed || !appIsForeground) return@post
+                if (counts != categoryCounts) {
+                    categoryCounts = counts
+                    renderCurrentScreen()
+                }
+                if (counts.isNotEmpty()) {
+                    statusView.text = "本地类别已显示；规则分类后台校准完成。"
+                }
+            }
+        }
+
+        loadNewsFeeds()
         mainHandler.removeCallbacks(autoRefreshRunnable)
         mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
     }
@@ -129,7 +147,11 @@ class MainActivity : Activity() {
 
     private fun loadNewsFeeds() {
         if (!appIsForeground || !refreshInProgress.compareAndSet(false, true)) return
-        statusView.text = "正在并行检查新闻更新…"
+        if (categoryCounts.isEmpty()) {
+            statusView.text = "本机类别读取中；新闻源正在后台检查…"
+        } else {
+            statusView.text = "本机类别已显示；正在后台检查新闻更新…"
+        }
 
         // Network waits run independently from database/UI work. A bounded pool
         // fetches subscriptions concurrently without creating one thread per feed.
@@ -140,7 +162,7 @@ class MainActivity : Activity() {
                     refreshInProgress.set(false)
                     return@execute
                 }
-                executor.execute { processFetchedArticles(articles) }
+                articleProcessingExecutor.execute { processFetchedArticles(articles) }
             } catch (error: Exception) {
                 refreshInProgress.set(false)
                 showRefreshFailure(error)
@@ -175,7 +197,6 @@ class MainActivity : Activity() {
                     publisher = article.publisher
                 )
             })
-            reclassifyArchive()
             val counts = archiveDb.getCategoryCounts()
             val totalArchived = archiveDb.getTotalArticleCount()
             mainHandler.post {
@@ -183,8 +204,20 @@ class MainActivity : Activity() {
                 val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
                 categoryCounts = counts
                 statusView.text =
-                    "更新成功：并行检查 ${articles.size} 条，新归档 ${newArticles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。本地规则分类已启用。"
+                    "更新成功：检查 ${articles.size} 条，新归档 ${newArticles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。"
                 renderCurrentScreen()
+            }
+            // Reclassify old records after publishing the newly available index.
+            reclassificationExecutor.execute {
+                reclassifyArchive()
+                val refreshedCounts = archiveDb.getCategoryCounts()
+                mainHandler.post {
+                    if (isFinishing || isDestroyed || !appIsForeground) return@post
+                    if (refreshedCounts != categoryCounts) {
+                        categoryCounts = refreshedCounts
+                        renderCurrentScreen()
+                    }
+                }
             }
         } catch (error: Exception) {
             showRefreshFailure(error)
@@ -580,6 +613,8 @@ class MainActivity : Activity() {
         refreshCoordinator.shutdownNow()
         feedExecutor.shutdownNow()
         linkValidationExecutor.shutdownNow()
+        articleProcessingExecutor.shutdownNow()
+        reclassificationExecutor.shutdownNow()
         executor.shutdownNow()
         super.onDestroy()
     }
