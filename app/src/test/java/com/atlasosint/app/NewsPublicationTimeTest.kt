@@ -14,7 +14,7 @@ class NewsPublicationTimeTest {
     @Test
     fun parsesIsoAtomTimestampAndDisplaysLocalTime() {
         val raw = "2026-12-10T11:43:45Z"
-        assertEquals(NewsPublicationTime.parseEpochMillis(raw) ?: -1L, NewsPublicationTime.parseEpochMillis(raw) ?: -2L)
+        assertEquals(1_796_903_025_000L, NewsPublicationTime.parseEpochMillis(raw) ?: -1L)
         assertTrue(NewsPublicationTime.display(raw).contains("2026-12-10"))
     }
 
