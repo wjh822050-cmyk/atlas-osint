@@ -197,13 +197,18 @@ class NewsArchiveDbHelper(context: Context) :
     fun getKnownArticleLinks(links: List<String>): Set<String> {
         val uniqueLinks = links.distinct()
         if (uniqueLinks.isEmpty()) return emptySet()
-        val placeholders = uniqueLinks.joinToString(",") { "?" }
+
+        // Android devices may use SQLite builds with the older 999-variable limit.
+        // Keep each IN query below that limit and merge results across batches.
         val result = linkedSetOf<String>()
-        readableDatabase.rawQuery(
-            "SELECT link FROM articles WHERE link IN ($placeholders)",
-            uniqueLinks.toTypedArray()
-        ).use { cursor ->
-            while (cursor.moveToNext()) result.add(cursor.getString(0))
+        uniqueLinks.chunked(MAX_SQLITE_BIND_PARAMETERS).forEach { batch ->
+            val placeholders = batch.joinToString(",") { "?" }
+            readableDatabase.rawQuery(
+                "SELECT link FROM articles WHERE link IN ($placeholders)",
+                batch.toTypedArray()
+            ).use { cursor ->
+                while (cursor.moveToNext()) result.add(cursor.getString(0))
+            }
         }
         return result
     }
@@ -305,6 +310,7 @@ class NewsArchiveDbHelper(context: Context) :
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
         private const val DATABASE_VERSION = 9
+        private const val MAX_SQLITE_BIND_PARAMETERS = 900
         private const val MAX_SUMMARY_LENGTH = 400
     }
 }
