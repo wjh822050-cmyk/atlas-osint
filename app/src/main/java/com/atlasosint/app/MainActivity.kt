@@ -126,6 +126,7 @@ class MainActivity : Activity() {
         // the one-time model download. New items are reclassified after the model loads.
         loadVoAFeed()
         executor.execute {
+            if (!appIsForeground || isFinishing || isDestroyed) return@execute
             // ONNX Runtime and tokenizer setup are deliberately deferred off the UI thread.
             semanticClassifier.resumeDownloads()
             val modelReady = try {
@@ -265,6 +266,7 @@ class MainActivity : Activity() {
             .putString(CATEGORY_CACHE_KEY, snapshot)
             .apply()
     }
+
     private fun renderCurrentScreen() {
         contentContainer.removeAllViews()
         val category = selectedCategory
