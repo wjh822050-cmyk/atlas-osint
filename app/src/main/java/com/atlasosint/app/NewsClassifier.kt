@@ -45,7 +45,7 @@ internal object NewsClassifier {
             "总统候选人", "总理人选", "政府改组", "内阁改组", "政策文件",
             "政策文稿", "政策声明", "行政命令", "执政党", "反对党",
             "政治改革", "政治危机", "竞选活动", "选举结果", "投票结果",
-            "白宫", "总统", "总理", "首相", "政府", "政党", "选举",
+            "白宫", "总统", "总理", "首相", "政党", "选举",
             "大选", "议会", "国会", "内阁", "执政", "政治", "议员",
             "president", "prime minister", "election", "parliament",
             "congress", "cabinet", "political party", "government policy"
