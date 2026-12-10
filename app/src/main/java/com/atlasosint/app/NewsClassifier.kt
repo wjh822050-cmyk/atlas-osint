@@ -205,7 +205,7 @@ internal object NewsClassifier {
             "条例", "法规"
         )
         val suffixPattern = suffixes.joinToString("|") { Regex.escape(it) }
-        val match = Regex("""([\\p{IsHan}A-Za-z0-9·]{2,14}(?:$suffixPattern))""")
+        val match = Regex("""([\p{IsHan}A-Za-z0-9·]{2,14}(?:$suffixPattern))""")
             .find(title) ?: return null
         var topic = match.groupValues[1]
             .replace(Regex("""^(宣布|推出|通过|发生|出现|针对|有关|关于|将|对|签署|批准)"""), "")
