@@ -9,6 +9,9 @@ import java.io.IOException
 import java.net.URL
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 
@@ -68,23 +71,28 @@ class NewsRefreshWorker(
         }
     }
 
-    private fun fetchFeed(): List<FeedArticle> {
-        val combined = mutableListOf<FeedArticle>()
-        var failedFeeds = 0
-        NewsRssFeeds.all.forEach { feed ->
-            try {
-                combined += fetchSingleFeed(feed)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                failedFeeds++
+    private suspend fun fetchFeed(): List<FeedArticle> = coroutineScope {
+        // Fetch independent publishers concurrently. A single broken/slow source
+        // must not prevent successful sources from contributing their articles.
+        val results = NewsRssFeeds.all.map { feed ->
+            async(Dispatchers.IO) {
+                try {
+                    fetchSingleFeed(feed)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
+                }
             }
-        }
+        }.awaitAll()
+
+        val combined = results.flatten()
+        val failedFeeds = results.count { it.isEmpty() }
         val uniqueArticles = combined.distinctBy { it.link }
         if (uniqueArticles.isEmpty()) {
             throw IOException("All configured news RSS subscriptions failed: $failedFeeds/${NewsRssFeeds.all.size}")
         }
-        return uniqueArticles
+        uniqueArticles
     }
 
     private fun fetchSingleFeed(feed: NewsRssFeed): List<FeedArticle> {
