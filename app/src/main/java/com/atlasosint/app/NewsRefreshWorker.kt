@@ -92,7 +92,7 @@ class NewsRefreshWorker(
             connectTimeout = 12_000
             readTimeout = 15_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.12.0")
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.14.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
         }
         try {
@@ -116,16 +116,21 @@ class NewsRefreshWorker(
         var publishedAt = ""
         var summary = ""
         var content = ""
+        var sourceUrl = ""
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             when (parser.eventType) {
                 XmlPullParser.START_TAG -> {
                     val tag = parser.name.substringAfter(':').lowercase()
                     if (tag == "item" || tag == "entry") {
                         insideEntry = true
-                        title = ""; link = ""; publishedAt = ""; summary = ""; content = ""
+                        title = ""; link = ""; publishedAt = ""; summary = ""; content = ""; sourceUrl = ""
                     } else if (insideEntry) {
                         when (tag) {
                             "title" -> title = parser.nextText().trim()
+                            "source" -> {
+                                sourceUrl = parser.getAttributeValue(null, "url").orEmpty()
+                                parser.nextText()
+                            }
                             "link" -> link = parser.getAttributeValue(null, "href")
                                 ?: parser.nextText().trim()
                             "pubdate", "published", "updated" -> publishedAt = parser.nextText().trim()
@@ -143,7 +148,7 @@ class NewsRefreshWorker(
                 XmlPullParser.END_TAG -> {
                     val tag = parser.name.substringAfter(':').lowercase()
                     if (insideEntry && (tag == "item" || tag == "entry")) {
-                        if (title.isNotBlank() && feed.acceptsArticleLink(link)) {
+                        if (title.isNotBlank() && feed.acceptsArticleLink(link, sourceUrl)) {
                             articles += FeedArticle(
                                 title, link, publishedAt,
                                 summary.take(MAX_SUMMARY_LENGTH),
