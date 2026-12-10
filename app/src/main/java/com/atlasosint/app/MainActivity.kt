@@ -22,7 +22,13 @@ import javax.net.ssl.HttpsURLConnection
 import org.xmlpull.v1.XmlPullParser
 
 class MainActivity : Activity() {
+    // Keep database reads independent from slow RSS/network/model work.
     private val executor = Executors.newSingleThreadExecutor()
+    private val databaseExecutor = Executors.newSingleThreadExecutor()
+    private val semanticClassifierDelegate = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        SemanticNewsClassifier(this)
+    }
+    private val semanticClassifier by semanticClassifierDelegate
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var statusView: TextView
     private lateinit var contentContainer: LinearLayout
@@ -55,7 +61,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         archiveDb = NewsArchiveDbHelper(this)
-        semanticClassifier = SemanticNewsClassifier(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -99,8 +104,13 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         setContentView(root)
-        executor.execute {
+
+        // Paint categories from the last saved snapshot immediately; never wait for SQLite.
+        categoryCounts = readCachedCategoryCounts()
+        renderCurrentScreen()
+        databaseExecutor.execute {
             val counts = archiveDb.getCategoryCounts()
+            cacheCategoryCounts(counts)
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 categoryCounts = counts
@@ -112,11 +122,12 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         appIsForeground = true
-        semanticClassifier.resumeDownloads()
         // Refresh the small RSS feed first so the first launch is not blocked by
         // the one-time model download. New items are reclassified after the model loads.
         loadVoAFeed()
         executor.execute {
+            // ONNX Runtime and tokenizer setup are deliberately deferred off the UI thread.
+            semanticClassifier.resumeDownloads()
             val modelReady = try {
                 semanticClassifier.initialize(archiveDb.getCategoryCounts().keys)
                 true
@@ -128,6 +139,7 @@ class MainActivity : Activity() {
             mainHandler.post {
                 if (isFinishing || isDestroyed || !appIsForeground) return@post
                 categoryCounts = counts
+                cacheCategoryCounts(counts)
                 if (!modelReady) {
                     statusView.text =
                         "多语言模型暂不可用，当前使用本地基础分类规则；联网后会自动重试。"
@@ -146,7 +158,7 @@ class MainActivity : Activity() {
         appIsForeground = false
         mainHandler.removeCallbacks(autoRefreshRunnable)
         activeFeedConnection?.disconnect()
-        semanticClassifier.cancelActiveDownload()
+        if (semanticClassifierDelegate.isInitialized()) semanticClassifier.cancelActiveDownload()
         super.onStop()
     }
 
@@ -186,6 +198,7 @@ class MainActivity : Activity() {
                     if (isFinishing || isDestroyed || !appIsForeground) return@post
                     val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
                     categoryCounts = counts
+                    cacheCategoryCounts(counts)
                     statusView.text = when {
                         semanticClassifier.isReady ->
                             "更新成功：检查 ${articles.size} 条，新归档 ${newArticles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。"
@@ -202,6 +215,7 @@ class MainActivity : Activity() {
                 mainHandler.post {
                     if (isFinishing || isDestroyed || !appIsForeground) return@post
                     categoryCounts = counts
+                    cacheCategoryCounts(counts)
                     statusView.text =
                         "本次更新失败：${error.message ?: "未知错误"}。本机仍保存 ${totalArchived} 条历史报道。"
                     renderCurrentScreen()
@@ -230,6 +244,27 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun readCachedCategoryCounts(): Map<String, Int> {
+        val snapshot = getSharedPreferences(CATEGORY_CACHE_PREFS, MODE_PRIVATE)
+            .getString(CATEGORY_CACHE_KEY, null)
+            ?: return categoryOrder.associateWith { 0 }
+        val cached = snapshot.lineSequence().mapNotNull { line ->
+            val separator = line.indexOf('\t')
+            if (separator <= 0) null else {
+                val name = line.substring(0, separator)
+                val count = line.substring(separator + 1).toIntOrNull()
+                if (name.isBlank() || count == null) null else name to count
+            }
+        }.toMap()
+        return if (cached.isEmpty()) categoryOrder.associateWith { 0 } else cached
+    }
+
+    private fun cacheCategoryCounts(counts: Map<String, Int>) {
+        val snapshot = counts.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+        getSharedPreferences(CATEGORY_CACHE_PREFS, MODE_PRIVATE).edit()
+            .putString(CATEGORY_CACHE_KEY, snapshot)
+            .apply()
+    }
     private fun renderCurrentScreen() {
         contentContainer.removeAllViews()
         val category = selectedCategory
@@ -242,7 +277,8 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(28, 72, 125))
             setPadding(0, 8, 0, 12)
         })
-        val orderedCategories = categoryCounts.keys.sortedWith(
+        val visibleCategories = categoryOrder + categoryCounts.keys.filterNot { it in categoryOrder }
+        val orderedCategories = visibleCategories.sortedWith(
             compareBy<String> {
                 val index = categoryOrder.indexOf(it)
                 if (index < 0) Int.MAX_VALUE else index
@@ -293,7 +329,7 @@ class MainActivity : Activity() {
     private fun loadCategoryPage(category: String, offset: Int, loadingView: TextView?) {
         if (categoryLoading) return
         categoryLoading = true
-        executor.execute {
+        databaseExecutor.execute {
             val matches = archiveDb.getArticlesByCategory(category, CATEGORY_PAGE_SIZE, offset)
             mainHandler.post {
                 categoryLoading = false
@@ -588,7 +624,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         mainHandler.removeCallbacks(autoRefreshRunnable)
         executor.shutdownNow()
-        semanticClassifier.close()
+        databaseExecutor.shutdownNow()
+        if (semanticClassifierDelegate.isInitialized()) semanticClassifier.close()
         super.onDestroy()
     }
 
@@ -603,6 +640,8 @@ class MainActivity : Activity() {
     companion object {
         private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
         private const val CATEGORY_PAGE_SIZE = 50
+        private const val CATEGORY_CACHE_PREFS = "atlas_startup_cache"
+        private const val CATEGORY_CACHE_KEY = "category_counts_v1"
         private const val MAX_SUMMARY_LENGTH = 400
         private const val VOA_RSS_URL =
             "https://www.voachinese.com/api/zm_yql-vomx-tpeybti"
