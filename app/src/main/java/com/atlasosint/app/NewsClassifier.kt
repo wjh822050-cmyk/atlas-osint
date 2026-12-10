@@ -176,6 +176,7 @@ internal object NewsClassifier {
             }
         establishedTopics.forEach { scores[it] = maxOf(scores[it] ?: 0, 5) }
 
+        if (scores["历史争议事件"] != null) scores.remove("历史")
         if (scores.isEmpty()) return listOf("其他公共议题")
 
         val maxScore = scores.values.maxOrNull() ?: return listOf("其他公共议题")
@@ -196,8 +197,8 @@ internal object NewsClassifier {
     private fun normalize(value: String): String =
         Normalizer.normalize(value, Normalizer.Form.NFKC)
             .lowercase(Locale.ROOT)
-            .replace(Regex("""[\\t\\r\\n]+"""), " ")
-            .replace(Regex("""\\s+"""), " ")
+            .replace(Regex("""[\t\r\n]+"""), " ")
+            .replace(Regex("""\s+"""), " ")
             .trim()
 
     private fun countOccurrences(text: String, phrase: String): Int {
