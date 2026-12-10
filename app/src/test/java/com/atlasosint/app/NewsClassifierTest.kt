@@ -77,20 +77,39 @@ class NewsClassifierTest {
         assertEquals(1, classify("一项鲜为人知的新公共议题").size)
     }
 
-    @Test fun namedNewTopicIsCreatedWhenNoFixedRuleMatches() {
-        val result = classify("北极航道管理协定正式签署")
-        assertTrue("北极航道管理协定" in result)
-        assertTrue("其他公共议题" !in result)
+    @Test fun incidentalBodyMentionDoesNotCreateExtraCategory() {
+        val result = classify(
+            "政府公布新的选举安排",
+            "选举机构介绍投票程序",
+            "报道背景顺带提到人工智能、半导体和网络安全。"
+        )
+        assertTrue("政治" in result)
+        assertTrue("科技与产业" !in result)
     }
 
-    @Test fun knownTopicIsReusedOnlyWhenItAppearsInHeadline() {
-        val categories = NewsClassifier.classifyArticle(
-            "当地选举结果公布",
-            "报道顺带提及某个长期专题名称",
-            listOf("某个长期专题"),
-            ""
+    @Test fun oneIncidentalSummaryKeywordDoesNotCreateExtraCategory() {
+        val result = classify(
+            "政府公布新的选举安排",
+            "报道提到人工智能发展情况"
         )
-        assertTrue("政治" in categories)
-        assertTrue("某个长期专题" !in categories)
+        assertTrue("政治" in result)
+        assertTrue("科技与产业" !in result)
+    }
+
+    @Test fun vagueHeadlineDoesNotInventANewCategory() {
+        val result = classify("北极航道管理协定正式签署")
+        assertTrue("其他公共议题" in result)
+        assertTrue("北极航道管理协定" !in result)
+    }
+
+    @Test fun broadWordPresidentAloneDoesNotTriggerPolitics() {
+        val result = classify("总统出席慈善音乐晚会")
+        assertTrue("政治" !in result)
+    }
+
+    @Test fun historyDisputeDoesNotAlsoBecomeGeneralHistory() {
+        val result = classify("六四事件相关历史资料再次受到关注")
+        assertTrue("历史争议事件" in result)
+        assertTrue("历史" !in result)
     }
 }
