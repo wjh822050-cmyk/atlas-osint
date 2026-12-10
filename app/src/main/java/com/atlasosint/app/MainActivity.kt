@@ -306,9 +306,13 @@ class MainActivity : Activity() {
                 loadMoreView?.let { contentContainer.removeView(it) }
                 loadMoreView = null
                 if (refreshedCounts != null) categoryCounts = refreshedCounts
-                if (offset == 0 && visibleMatches.isEmpty()) {
+                if (visibleMatches.isEmpty()) {
                     contentContainer.addView(TextView(this).apply {
-                        text = if (matches.isEmpty()) "目前没有归入此类别的报道。" else "无法打开的报道已自动移除。"
+                        text = when {
+                            matches.isEmpty() && offset == 0 -> "目前没有归入此类别的报道。"
+                            matches.isEmpty() -> "没有更多报道。"
+                            else -> "无法打开的报道已自动移除。"
+                        }
                         textSize = 15f
                         setPadding(0, 18, 0, 18)
                     })
