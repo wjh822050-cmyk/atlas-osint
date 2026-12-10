@@ -33,7 +33,6 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var contentContainer: LinearLayout
     private lateinit var archiveDb: NewsArchiveDbHelper
-    private lateinit var semanticClassifier: SemanticNewsClassifier
     @Volatile private var appIsForeground = false
     @Volatile private var foregroundGeneration = 0L
     @Volatile private var activeFeedConnection: HttpsURLConnection? = null
