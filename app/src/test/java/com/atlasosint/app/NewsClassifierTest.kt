@@ -74,7 +74,7 @@ class NewsClassifierTest {
     }
 
     @Test fun everyArticleGetsAtLeastOneCategory() {
-        assertEquals(1, classify("一项鲜为人知的新公共议题").size)
+        assertEquals(setOf("未分类"), classify("一项鲜为人知的新公共议题"))
     }
 
     @Test fun incidentalBodyMentionDoesNotCreateExtraCategory() {
@@ -107,7 +107,7 @@ class NewsClassifierTest {
 
     @Test fun vagueHeadlineDoesNotInventANewCategory() {
         val result = classify("北极航道管理协定正式签署")
-        assertTrue("其他公共议题" in result)
+        assertEquals(setOf("未分类"), result)
         assertTrue("北极航道管理协定" !in result)
     }
 
