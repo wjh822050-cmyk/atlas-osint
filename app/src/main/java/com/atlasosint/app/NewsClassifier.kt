@@ -150,7 +150,7 @@ internal object NewsClassifier {
         val genericPhrases = setOf(
             "总统", "总理", "首相", "政党", "政治", "战争", "战事", "战场",
             "军队", "经济", "金融", "科技", "技术", "环境", "污染", "健康",
-            "疾病", "教育", "文化", "体育", "能源", "宗教", "历史",
+            "疾病", "教育", "文化", "体育", "音乐", "晚会", "能源", "宗教", "历史",
             "政策", "政策文件", "政策文稿", "计划", "事件", "会议", "问题", "国际", "社会", "峰会", "外交"
         )
         data class MatchCounts(val title: Int, val summary: Int, val body: Int)
@@ -196,6 +196,7 @@ internal object NewsClassifier {
                 var candidate = normalizedTitle.substring(prefixStart, endAt)
                     .trim(' ', '，', ',', '：', ':', '。', '“', '”', '"', '《', '》')
                 actionWords.forEach { action -> candidate = candidate.replace(action, "") }
+                candidate = candidate.replace("新的", "").replace("新", "")
                 candidate = candidate.replace(
                     Regex("^(最新|有关|相关|新的|新|该|这项|这一|一项|一份)+"),
                     ""
