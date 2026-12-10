@@ -453,8 +453,7 @@ class MainActivity : Activity() {
     ): List<String> = fallbackClassifyArticle(title, summary, knownCategories)
 
     /**
-     * Local multi-label fallback used only while the semantic model is unavailable.
-     * It retains all independently matched categories rather than selecting one.
+     * Deterministic local multi-label rules. No model, network download, or inference is used.
      */
     private fun fallbackClassifyArticle(title: String, summary: String, knownCategories: Collection<String>): List<String> {
         val headline = title.lowercase(Locale.ROOT)
@@ -483,13 +482,13 @@ class MainActivity : Activity() {
         }
         // Previously created topic categories are durable rules: reuse them whenever
         // their exact topic phrase appears again in the headline or summary.
-        val headline = title.lowercase(Locale.ROOT)
-        val body = summary.lowercase(Locale.ROOT)
+        val topicHeadline = title.lowercase(Locale.ROOT)
+        val topicBody = summary.lowercase(Locale.ROOT)
         val knownTopicMatches = knownCategories
             .filterNot { it in categoryOrder }
             .filter { category ->
                 val phrase = category.lowercase(Locale.ROOT)
-                phrase.length >= 3 && (headline.contains(phrase) || body.contains(phrase))
+                phrase.length >= 3 && (topicHeadline.contains(phrase) || topicBody.contains(phrase))
             }
 
         // Every article receives one or more categories. If no fixed or saved topic
