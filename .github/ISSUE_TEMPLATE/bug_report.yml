@@ -1,0 +1,79 @@
+name: 错误报告
+description: 报告 ATLAS OSINT Android 应用中的错误或异常
+title: "[BUG] "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢你帮助改进 ATLAS OSINT。提交前请先搜索现有问题，避免重复报告。
+        请勿在报告中粘贴密码、访问令牌、个人隐私或其他敏感信息。
+  - type: checkboxes
+    id: duplicate-check
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索现有问题，确认这不是重复报告
+          required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: 问题描述
+      description: 简要说明发生了什么。
+      placeholder: 例如：保存证据记录时应用无响应。
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      description: 按顺序写出触发问题的操作。
+      placeholder: |
+        1. 打开应用……
+        2. 进入……
+        3. 点击……
+        4. 出现……
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果
+      description: 你原本希望应用如何表现？
+    validations:
+      required: false
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      description: 实际发生了什么？是否可以稳定复现？
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 手机型号
+      placeholder: 例如：OPPO A11x
+    validations:
+      required: false
+  - type: input
+    id: android
+    attributes:
+      label: Android 版本
+      placeholder: 例如：Android 11
+    validations:
+      required: false
+  - type: input
+    id: app-version
+    attributes:
+      label: ATLAS OSINT 应用版本
+      placeholder: 例如：版本号或 APK 文件名
+    validations:
+      required: false
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 截图、日志或补充信息
+      description: 可以附上截图或日志；请先遮盖个人信息和密钥。
+    validations:
+      required: false
