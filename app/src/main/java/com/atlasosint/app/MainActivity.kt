@@ -168,7 +168,8 @@ class MainActivity : Activity() {
                     summary = article.summary,
                     categories = article.categories,
                     classificationVersion = RULE_CLASSIFICATION_VERSION,
-                    content = article.content
+                    content = article.content,
+                    publisher = article.publisher
                 )
             })
             reclassifyArchive()
@@ -308,7 +309,7 @@ class MainActivity : Activity() {
                         setTextColor(Color.rgb(35, 91, 145))
                     })
                     row.addView(TextView(this).apply {
-                        text = NewsRssFeeds.sourceNameForArticleUrl(article.link)
+                        text = article.publisher.ifBlank { NewsRssFeeds.sourceNameForArticleUrl(article.link) }
                         textSize = 12f
                         setTextColor(Color.rgb(119, 128, 140))
                         setPadding(0, 5, 0, 0)
@@ -482,7 +483,7 @@ class MainActivity : Activity() {
                     val tag = parser.name.substringAfter(':').lowercase()
                     if (insideEntry && (tag == "item" || tag == "entry")) {
                         if (title.isNotBlank() && feed.acceptsArticleLink(link, sourceUrl)) {
-                            articles.add(NewsFeedArticle(title, link, publishedAt, summary, content = content))
+                            articles.add(NewsFeedArticle(title, link, publishedAt, summary, content = content, publisher = feed.sourceName))
                         }
                         insideEntry = false
                     }
@@ -543,7 +544,8 @@ class MainActivity : Activity() {
         val publishedAt: String,
         val summary: String = "",
         val categories: List<String> = emptyList(),
-        val content: String = ""
+        val content: String = "",
+        val publisher: String = ""
     )
 
     companion object {
