@@ -163,7 +163,7 @@ class NewsRefreshWorker(
 }
 
 /** Shared deterministic rules, extracted from the foreground classifier. */
-private object NewsClassifier {
+internal object NewsClassifier {
     private val categoryOrder = listOf(
         "政治", "军事与安全", "司法", "国际关系", "经济与金融",
         "科技与产业", "社会与民生", "历史", "历史争议事件",
