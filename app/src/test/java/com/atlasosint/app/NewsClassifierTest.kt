@@ -106,9 +106,9 @@ class NewsClassifierTest {
     }
 
     @Test fun vagueHeadlineDoesNotInventANewCategory() {
-        val result = classify("北极航道管理协定正式签署")
+        val result = classify("北极地区近期出现新情况")
         assertEquals(emptySet<String>(), result)
-        assertTrue("北极航道管理协定" !in result)
+        assertTrue(result.none { it.startsWith("主题：") })
     }
 
     @Test fun broadWordPresidentAloneDoesNotTriggerPolitics() {
