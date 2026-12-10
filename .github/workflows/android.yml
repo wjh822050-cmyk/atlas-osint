@@ -48,12 +48,12 @@ jobs:
           test -s "$APK"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.atlasosint.app' versionCode='15' versionName='0.15.0'"
+          echo "$BADGING" | grep -F "package: name='com.atlasosint.app' versionCode='16' versionName='0.16.0'"
           APK_SIZE="$(stat -c '%s' "$APK")"
           APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
           {
-            echo "versionName=0.15.0"
-            echo "versionCode=15"
+            echo "versionName=0.16.0"
+            echo "versionCode=16"
             echo "commit=$GITHUB_SHA"
             echo "run_id=$GITHUB_RUN_ID"
             echo "apk_size_bytes=$APK_SIZE"
@@ -63,7 +63,7 @@ jobs:
       - name: Upload verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: atlas-osint-0.15.0-${{ github.sha }}
+          name: atlas-osint-0.16.0-${{ github.sha }}
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/build-info.txt
