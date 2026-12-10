@@ -338,15 +338,34 @@ class MainActivity : Activity() {
     }
 
     private fun fetchVoAArticles(): List<VoAArticle> {
-        val connection = (URL(VOA_RSS_URL).openConnection() as HttpsURLConnection).apply {
+        val combined = mutableListOf<VoAArticle>()
+        var failedFeeds = 0
+        VoARssFeeds.urls.forEach { feedUrl ->
+            if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
+            try {
+                combined += fetchSingleVoAFeed(feedUrl)
+            } catch (interrupted: InterruptedException) {
+                throw interrupted
+            } catch (_: Exception) {
+                failedFeeds++
+            }
+        }
+        val uniqueArticles = combined.distinctBy { it.link }
+        if (uniqueArticles.isEmpty()) {
+            throw IOException("所有美国之音中文网 RSS 订阅均未能获取有效报道（失败 $failedFeeds/${VoARssFeeds.urls.size} 个）")
+        }
+        return uniqueArticles
+    }
+
+    private fun fetchSingleVoAFeed(feedUrl: String): List<VoAArticle> {
+        val connection = (URL(feedUrl).openConnection() as HttpsURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 15_000
-            readTimeout = 20_000
+            connectTimeout = 12_000
+            readTimeout = 15_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.12.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
         }
-
         activeFeedConnection = connection
         try {
             if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
@@ -360,7 +379,6 @@ class MainActivity : Activity() {
             connection.disconnect()
         }
     }
-
     private fun parseFeed(input: java.io.InputStream): List<VoAArticle> {
         val parser = Xml.newPullParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
@@ -481,7 +499,5 @@ class MainActivity : Activity() {
         private const val RULE_CLASSIFICATION_VERSION = 11
         private const val MAX_SUMMARY_LENGTH = 400
         private const val MAX_ARTICLE_CONTENT_LENGTH = 100_000
-        private const val VOA_RSS_URL =
-            "https://www.voachinese.com/api/zm_yql-vomx-tpeybti"
     }
 }
