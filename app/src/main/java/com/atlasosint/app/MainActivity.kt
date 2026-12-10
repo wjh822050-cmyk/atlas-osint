@@ -1,6 +1,7 @@
 package com.atlasosint.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.content.Intent
 import android.net.Uri
@@ -157,7 +158,8 @@ class MainActivity : Activity() {
                         publishedAt = article.publishedAt,
                         summary = article.summary,
                         categories = article.categories,
-                        classificationVersion = RULE_CLASSIFICATION_VERSION
+                        classificationVersion = RULE_CLASSIFICATION_VERSION,
+                        content = article.content
                     )
                 })
                 reclassifyArchive()
@@ -295,7 +297,25 @@ class MainActivity : Activity() {
                         setTextColor(Color.rgb(35, 91, 145))
                         isClickable = true
                         setOnClickListener {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link)))
+                            executor.execute {
+                                val savedBody = archiveDb.getArticleContent(article.link)
+                                mainHandler.post {
+                                    if (isFinishing || isDestroyed) return@post
+                                    val localText = if (!savedBody.isNullOrBlank()) {
+                                        "本地保存的报道内容：\n\n$savedBody"
+                                    } else {
+                                        "信息源没有提供可归档的完整正文。\n\n已保存摘要：\n${article.summary.ifBlank { "（无摘要）" }}"
+                                    }
+                                    AlertDialog.Builder(this@MainActivity)
+                                        .setTitle(article.title)
+                                        .setMessage(localText)
+                                        .setPositiveButton("打开原文") { _, _ ->
+                                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(article.link)))
+                                        }
+                                        .setNegativeButton("关闭", null)
+                                        .show()
+                                }
+                            }
                         }
                     })
                     if (article.publishedAt.isNotBlank()) {
@@ -392,6 +412,7 @@ class MainActivity : Activity() {
         var link = ""
         var publishedAt = ""
         var summary = ""
+        var content = ""
 
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             when (parser.eventType) {
@@ -403,6 +424,7 @@ class MainActivity : Activity() {
                         link = ""
                         publishedAt = ""
                         summary = ""
+                        content = ""
                     } else if (insideEntry) {
                         when (tag) {
                             "title" -> title = parser.nextText().trim()
@@ -412,10 +434,13 @@ class MainActivity : Activity() {
                             }
                             "pubdate", "published", "updated" ->
                                 publishedAt = parser.nextText().trim()
-                            "description", "summary", "content" -> {
+                            "description", "summary", "content", "encoded" -> {
                                 val value = parser.nextText().trim()
-                                if (value.isNotBlank() && value.length > summary.length) {
-                                    summary = cleanFeedText(value)
+                                if (value.isNotBlank()) {
+                                    val plainBody = cleanArticleBody(value)
+                                    if (plainBody.length > content.length) content = plainBody
+                                    val plainSummary = cleanFeedText(value)
+                                    if (plainSummary.length > summary.length) summary = plainSummary
                                 }
                             }
                         }
@@ -428,7 +453,7 @@ class MainActivity : Activity() {
                         val host = uri.host.orEmpty()
                         val isVoAUrl = host == "voachinese.com" || host.endsWith(".voachinese.com")
                         if (title.isNotBlank() && uri.scheme == "https" && isVoAUrl) {
-                            articles.add(VoAArticle(title, link, publishedAt, summary))
+                            articles.add(VoAArticle(title, link, publishedAt, summary, content = content))
                         }
                         insideEntry = false
                         if (articles.size >= 30) break
@@ -443,9 +468,11 @@ class MainActivity : Activity() {
         return articles
     }
 
-    private fun cleanFeedText(raw: String): String {
+    private fun cleanFeedText(raw: String): String = cleanArticleBody(raw).take(MAX_SUMMARY_LENGTH)
+
+    private fun cleanArticleBody(raw: String): String {
         val plainText = Html.fromHtml(raw, Html.FROM_HTML_MODE_COMPACT).toString()
-        return plainText.replace(Regex("\\s+"), " ").trim().take(MAX_SUMMARY_LENGTH)
+        return plainText.replace(Regex("\\s+"), " ").trim().take(MAX_ARTICLE_CONTENT_LENGTH)
     }
 
     private fun classifyArticle(
@@ -577,7 +604,8 @@ class MainActivity : Activity() {
         val link: String,
         val publishedAt: String,
         val summary: String = "",
-        val categories: List<String> = emptyList()
+        val categories: List<String> = emptyList(),
+        val content: String = ""
     )
 
     companion object {
@@ -585,6 +613,7 @@ class MainActivity : Activity() {
         private const val CATEGORY_PAGE_SIZE = 50
         private const val RULE_CLASSIFICATION_VERSION = 2
         private const val MAX_SUMMARY_LENGTH = 400
+        private const val MAX_ARTICLE_CONTENT_LENGTH = 100_000
         private const val VOA_RSS_URL =
             "https://www.voachinese.com/api/zm_yql-vomx-tpeybti"
     }
