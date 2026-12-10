@@ -317,54 +317,34 @@ class MainActivity : Activity() {
     private fun loadCategoryPage(category: String, offset: Int, loadingView: TextView?) {
         if (categoryLoading) return
         categoryLoading = true
+
+        // First render the locally archived page. Link checks run only after
+        // the titles are visible and can never hold the category screen blank.
         executor.execute {
             val matches = archiveDb.getArticlesByCategory(category, CATEGORY_PAGE_SIZE, offset)
-            val availability = matches.map { article ->
-                article.link to linkValidationExecutor.submit<Boolean> {
-                    isArticleLinkReachable(article.link)
-                }
-            }.mapNotNull { (link, future) ->
-                link to try { future.get() } catch (_: Exception) { false }
-            }.toMap()
-            val unavailableLinks = availability.filterValues { reachable -> !reachable }.keys
-            if (unavailableLinks.isNotEmpty()) {
-                archiveDb.deleteArticlesByLinks(unavailableLinks.toList())
-            }
-            val visibleMatches = matches.filter { availability[it.link] == true }
-            val refreshedCounts = if (unavailableLinks.isNotEmpty()) archiveDb.getCategoryCounts() else null
             mainHandler.post {
                 categoryLoading = false
                 if (isFinishing || isDestroyed || !appIsForeground || selectedCategory != category) return@post
                 loadingView?.let { contentContainer.removeView(it) }
                 loadMoreView?.let { contentContainer.removeView(it) }
                 loadMoreView = null
-                if (refreshedCounts != null) categoryCounts = refreshedCounts
-                if (visibleMatches.isEmpty()) {
+
+                if (matches.isEmpty()) {
                     contentContainer.addView(TextView(this).apply {
-                        text = when {
-                            matches.isEmpty() && offset == 0 -> "目前没有归入此类别的报道。"
-                            matches.isEmpty() -> "没有更多报道。"
-                            else -> "无法打开的报道已自动移除。"
-                        }
+                        text = if (offset == 0) "目前没有归入此类别的报道。" else "没有更多报道。"
                         textSize = 15f
                         setPadding(0, 18, 0, 18)
                     })
-                    if (matches.size == CATEGORY_PAGE_SIZE) {
-                        loadMoreView = TextView(this).apply {
-                            text = "继续查看后续报道"; textSize = 15f
-                            setPadding(0, 18, 0, 24); isClickable = true
-                            setOnClickListener { loadCategoryPage(category, offset + visibleMatches.size, null) }
-                        }
-                        loadMoreView?.let { contentContainer.addView(it) }
-                    }
                     return@post
                 }
-                visibleMatches.forEachIndexed { index, article ->
+
+                matches.forEachIndexed { index, article ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(0, 14, 0, 14)
                         isClickable = true
                         setOnClickListener { openArticleInBrowser(article.link) }
+                        tag = article.link
                     }
                     row.addView(TextView(this).apply {
                         text = "${offset + index + 1}. ${article.title}"
@@ -389,16 +369,34 @@ class MainActivity : Activity() {
                         text = "────────────────────────"; textSize = 10f
                     })
                 }
-                categoryOffset = offset + visibleMatches.size
+
+                categoryOffset = offset + matches.size
                 if (matches.size == CATEGORY_PAGE_SIZE) {
                     loadMoreView = TextView(this).apply {
                         text = "加载更多历史报道"; textSize = 15f
                         setPadding(0, 18, 0, 24); isClickable = true
-                        setOnClickListener {
-                            loadCategoryPage(category, categoryOffset, null)
-                        }
+                        setOnClickListener { loadCategoryPage(category, categoryOffset, null) }
                     }
                     loadMoreView?.let { contentContainer.addView(it) }
+                }
+            }
+
+            // Validate links in the background after the page has been rendered.
+            linkValidationExecutor.execute {
+                val unavailableLinks = matches
+                    .filterNot { isArticleLinkReachable(it.link) }
+                    .map { it.link }
+                if (unavailableLinks.isEmpty() || !appIsForeground) return@execute
+
+                executor.execute {
+                    archiveDb.deleteArticlesByLinks(unavailableLinks)
+                    val refreshedCounts = archiveDb.getCategoryCounts()
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed || !appIsForeground || selectedCategory != category) return@post
+                        categoryCounts = refreshedCounts
+                        // Reload the same page from the updated local archive.
+                        renderCategoryArticles(category)
+                    }
                 }
             }
         }
