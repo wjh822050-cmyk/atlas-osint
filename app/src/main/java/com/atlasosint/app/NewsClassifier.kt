@@ -4,10 +4,8 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * Lightweight deterministic multi-label news classifier.
- *
- * It uses title, RSS summary and (when supplied) the RSS-provided body.
- * No model or network call is used; topic categories require explicit headline patterns.
+ * Lightweight deterministic single-topic classifier.
+ * Each article receives at most one narrow topic category, never a stack of broad domains.
  */
 internal object NewsClassifier {
     private data class Rule(val category: String, val phrases: List<String>)
@@ -157,6 +155,7 @@ internal object NewsClassifier {
         )
         data class MatchCounts(val title: Int, val summary: Int, val body: Int)
         val matches = linkedMapOf<String, MatchCounts>()
+        val titleTopicPhrases = linkedSetOf<String>()
 
         rules.forEach { rule ->
             var titleHits = 0
@@ -165,103 +164,41 @@ internal object NewsClassifier {
             rule.phrases.distinct().forEach { phrase ->
                 val keyword = normalize(phrase)
                 if (keyword.isBlank() || keyword in genericPhrases) return@forEach
-                if (normalizedTitle.contains(keyword)) titleHits++
+                if (normalizedTitle.contains(keyword)) {
+                    titleHits++
+                    if (keyword.length >= 2 && keyword !in genericPhrases) titleTopicPhrases += phrase
+                }
                 if (normalizedSummary.contains(keyword)) summaryHits++
                 if (normalizedBody.contains(keyword)) bodyHits++
             }
             matches[rule.category] = MatchCounts(titleHits, summaryHits, bodyHits)
         }
 
-        val hasTitleEvidence = matches.values.any { it.title > 0 }
-        val hasHeadlineOrSummaryEvidence = hasTitleEvidence || matches.values.any {
-            it.summary >= 2
-        }
-        val evidence = linkedMapOf<String, Int>()
-        matches.forEach { (category, count) ->
-            val qualified = if (hasTitleEvidence) {
-                count.title > 0
-            } else {
-                count.summary >= 2 || (!hasHeadlineOrSummaryEvidence && count.body >= 2)
-            }
-            if (qualified) {
-                evidence[category] = count.title * TITLE_WEIGHT +
-                    count.summary * SUMMARY_WEIGHT + minOf(count.body, 2)
-            }
-        }
-
-        if (evidence["历史争议事件"] != null) evidence.remove("历史")
-
-        // Create a specific topic category only when the headline contains a
-        // recognizable named-topic ending. Generic fragments such as "新政策"
-        // and "某个事件" are deliberately rejected.
-        val topicEndings = listOf(
-            "协定", "协议", "条约", "法案", "计划", "行动", "调查", "危机",
-            "峰会", "改革", "制裁", "争端", "冲突", "倡议", "项目",
-            "运动", "宣言", "方案", "政策"
-        )
-        val actionWords = listOf(
-            "发布", "推出", "宣布", "提出", "签署", "通过", "批准", "启动",
-            "实施", "出台", "公布", "讨论", "呼吁", "警告", "重申", "举行", "召开", "进行"
-        )
-        val topicCandidates = linkedSetOf<String>()
-        topicEndings.forEach { ending ->
-            var from = 0
-            while (true) {
-                val at = normalizedTitle.indexOf(ending, from)
-                if (at < 0) break
-                val endAt = at + ending.length
-                var prefixStart = maxOf(0, at - 20)
-                actionWords.forEach { action ->
-                    val actionAt = normalizedTitle.lastIndexOf(action, at)
-                    if (actionAt >= prefixStart) prefixStart = actionAt + action.length
-                }
-                var candidate = normalizedTitle.substring(prefixStart, endAt)
-                    .trim(' ', '，', ',', '：', ':', '。', '“', '”', '"', '《', '》')
-                candidate = candidate.replace(
-                    Regex("^(最新|有关|相关|新的|新|该|这项|这一|一项|一份|美国|中国政府)+"),
-                    ""
-                )
-                val hanCount = candidate.count { it in '\u4E00'..'\u9FFF' }
-                val genericOnly = candidate in setOf(
-                    "政策", "改革", "计划", "行动", "调查", "危机", "峰会",
-                    "协议", "协定", "法案", "事件", "项目", "方案"
-                )
-                if (hanCount >= 4 && candidate.length >= 5 && !genericOnly &&
-                    !candidate.endsWith("政策文件") && !candidate.endsWith("政策文稿")) {
-                    topicCandidates += candidate
-                }
-                from = endAt
-            }
-        }
-
-        // Do not duplicate a well-known historical controversy as a second
-        // headline-derived topic.
-        if (evidence["历史争议事件"] != null) {
-            topicCandidates.removeAll { candidate ->
-                listOf("六四", "天安门镇压", "文化大革命", "南京大屠杀")
-                    .any { candidate.contains(it) }
-            }
-        }
-
+        // A named headline topic takes priority. Otherwise choose the single
+        // longest meaningful phrase explicitly present in the headline. Never
+        // return broad domain labels such as 政治 / 经济与金融 / 科技与产业.
         val existingTopics = knownCategories.filter { it.startsWith("主题：") }
-        topicCandidates.forEach { candidate ->
-            val matched = existingTopics.firstOrNull { existing ->
+        val namedTopic = topicCandidates
+            .sortedWith(compareByDescending<String> { it.length }.thenBy { it })
+            .firstOrNull()
+
+        val matchedNamedTopic = namedTopic?.let { candidate ->
+            existingTopics.firstOrNull { existing ->
                 topicFingerprintMatches(candidate, existing.removePrefix("主题："))
-            }
-            val category = matched ?: "主题：$candidate"
-            evidence[category] = (evidence[category] ?: 0) + TITLE_WEIGHT
+            } ?: "主题：$candidate"
         }
 
-        return evidence.entries
-            .sortedWith(
-                compareByDescending<Map.Entry<String, Int>> { it.value }
-                    .thenBy {
-                        val index = categoryOrder.indexOf(it.key)
-                        if (index < 0) Int.MAX_VALUE else index
-                    }
-                    .thenBy { it.key }
-            )
-            .map { it.key }
+        val preciseHeadlinePhrase = titleTopicPhrases
+            .filterNot { it in genericPhrases }
+            .sortedWith(compareByDescending<String> { normalize(it).length }.thenBy { it })
+            .firstOrNull()
+
+        val selectedTopic = matchedNamedTopic
+            ?: preciseHeadlinePhrase?.let { "主题：$it" }
+
+        // If the headline itself is too vague, do not guess from incidental
+        // summary/body mentions. An unclassified article is safer than a false topic.
+        return selectedTopic?.let { listOf(it) } ?: emptyList()
     }
 
     /**
