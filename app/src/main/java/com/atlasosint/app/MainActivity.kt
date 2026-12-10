@@ -309,18 +309,11 @@ class MainActivity : Activity() {
                         setTextColor(Color.rgb(35, 91, 145))
                     })
                     row.addView(TextView(this).apply {
-                        text = article.publisher.ifBlank { NewsRssFeeds.sourceNameForArticleUrl(article.link) }
+                        text = "发布时间：${NewsPublicationTime.display(article.publishedAt)}"
                         textSize = 12f
                         setTextColor(Color.rgb(119, 128, 140))
                         setPadding(0, 5, 0, 0)
                     })
-                    if (article.publishedAt.isNotBlank()) {
-                        row.addView(TextView(this).apply {
-                            text = article.publishedAt; textSize = 12f
-                            setTextColor(Color.rgb(119, 128, 140))
-                            setPadding(0, 3, 0, 0)
-                        })
-                    }
                     if (article.summary.isNotBlank()) {
                         row.addView(TextView(this).apply {
                             text = article.summary; textSize = 13f
@@ -493,7 +486,7 @@ class MainActivity : Activity() {
                     if (insideEntry && (tag == "item" || tag == "entry")) {
                         val canonicalLink = feed.canonicalizeArticleLink(link)
                         if (title.isNotBlank() && feed.acceptsArticleLink(canonicalLink, sourceUrl)) {
-                            articles.add(NewsFeedArticle(title, canonicalLink, publishedAt, summary, content = content, publisher = feed.sourceName))
+                            articles.add(NewsFeedArticle(title, canonicalLink, NewsPublicationTime.normalize(publishedAt), summary, content = content, publisher = feed.sourceName))
                         }
                         insideEntry = false
                     }
