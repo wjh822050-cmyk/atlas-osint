@@ -4,137 +4,60 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * Lightweight deterministic single-topic classifier.
- * Each article receives at most one narrow topic category, never a stack of broad domains.
+ * High-precision, deterministic topic classifier.
+ *
+ * Categories are canonical concepts, not phrases copied from an article.
+ * A topic can only be selected from the maintained concept catalogue and must
+ * have direct headline evidence. Summary/body text can corroborate a headline
+ * match, but incidental mentions can never create a category.
  */
 internal object NewsClassifier {
-    private data class Rule(val category: String, val phrases: List<String>)
+    private data class Topic(val canonical: String, val aliases: List<String>)
 
-    private val categoryOrder = listOf(
-        "政治", "军事与安全", "司法", "国际关系", "经济与金融",
-        "科技与产业", "社会与民生", "历史争议事件", "历史",
-        "环境与气候", "健康与医学", "教育、文化与体育",
-        "能源与资源", "灾害与事故", "宗教与社会"
+    private val topics = listOf(
+        Topic("人工智能技术", listOf("人工智能技术", "人工智能", "生成式人工智能", "大型语言模型", "机器学习", "深度学习", "ai technology", "artificial intelligence", "large language model", "machine learning")),
+        Topic("半导体产业", listOf("半导体产业", "半导体", "芯片制造", "芯片产业", "先进制程", "semiconductor industry", "semiconductor", "chip manufacturing")),
+        Topic("网络安全事件", listOf("网络安全事件", "网络攻击", "数据泄露", "勒索软件攻击", "软件漏洞", "cyberattack", "data breach", "ransomware attack")),
+        Topic("量子计算技术", listOf("量子计算技术", "量子计算", "quantum computing")),
+        Topic("航天与卫星技术", listOf("航天与卫星技术", "卫星发射", "卫星技术", "载人航天", "太空探索", "space launch", "satellite technology", "space exploration")),
+        Topic("美国总统选举", listOf("美国总统选举", "美国大选", "美国总统候选人", "美国选举结果", "us presidential election", "u.s. presidential election")),
+        Topic("选举与投票", listOf("议会选举", "国会选举", "地方选举", "选举结果", "投票结果", "选举投票", "parliamentary election", "election results", "voting results")),
+        Topic("政府组阁与改组", listOf("政府组阁", "政府改组", "内阁改组", "内阁重组", "组建新政府", "cabinet reshuffle", "form a government")),
+        Topic("北极航道管理协定", listOf("北极航道管理协定", "北极航道协定", "arctic shipping agreement")),
+        Topic("国际刑事司法", listOf("国际刑事法院", "国际刑事调查", "战争罪审判", "反人类罪审判", "国际逮捕令", "international criminal court", "war crimes trial")),
+        Topic("最高法院裁决", listOf("最高法院裁决", "最高法院判决", "宪法法院裁决", "最高法院 ruling", "supreme court ruling", "constitutional court ruling")),
+        Topic("央行利率政策", listOf("央行利率政策", "央行利率决定", "利率决定", "基准利率调整", "加息决定", "降息决定", "central bank rate decision", "interest rate decision")),
+        Topic("通货膨胀", listOf("通货膨胀", "消费者物价指数", "物价上涨", "通胀率", "inflation", "consumer price index")),
+        Topic("股市与证券市场", listOf("股市", "股票市场", "证券市场", "股指", "stock market", "securities market", "stock index")),
+        Topic("国际贸易与关税", listOf("国际贸易", "贸易关税", "进口关税", "出口关税", "贸易协定", "贸易争端", "international trade", "import tariffs", "trade agreement", "trade dispute")),
+        Topic("能源供应与安全", listOf("能源供应", "能源安全", "石油供应", "天然气供应", "能源危机", "energy supply", "energy security", "oil supply", "gas supply")),
+        Topic("气候变化", listOf("气候变化", "全球变暖", "温室气体排放", "海平面上升", "climate change", "global warming", "greenhouse gas emissions")),
+        Topic("环境污染", listOf("环境污染", "空气污染", "水污染", "塑料污染", "soil pollution", "air pollution", "water pollution", "plastic pollution")),
+        Topic("生物多样性保护", listOf("生物多样性", "濒危物种保护", "野生动物保护", "biodiversity", "endangered species", "wildlife conservation")),
+        Topic("传染病疫情", listOf("传染病疫情", "病毒传播", "疫情暴发", "流感疫情", "新冠疫情", "infectious disease outbreak", "virus transmission", "epidemic outbreak")),
+        Topic("疫苗研发与接种", listOf("疫苗研发", "疫苗接种", "疫苗临床试验", "vaccine development", "vaccination", "vaccine trial")),
+        Topic("医疗体系改革", listOf("医疗体系改革", "医疗改革", "医疗保险改革", "healthcare reform", "health system reform")),
+        Topic("地震灾害", listOf("地震灾害", "强烈地震", "地震", "earthquake")),
+        Topic("洪水灾害", listOf("洪水灾害", "严重洪灾", "洪水", "flood disaster", "flooding")),
+        Topic("航空事故", listOf("航空事故", "飞机失事", "客机坠毁", "plane crash", "aviation accident")),
+        Topic("森林火灾", listOf("森林火灾", "山林大火", "wildfire", "forest fire")),
+        Topic("移民与难民政策", listOf("移民政策", "难民安置", "难民政策", "移民法案", "immigration policy", "refugee policy")),
+        Topic("住房与生活成本", listOf("住房危机", "住房成本", "生活成本", "房租上涨", "housing crisis", "cost of living", "rising rents")),
+        Topic("劳工权益与罢工", listOf("劳工权益", "工人罢工", "全国性罢工", "工会谈判", "labor rights", "workers' strike", "trade union")),
+        Topic("教育改革", listOf("教育改革", "教育制度改革", "学校课程改革", "education reform", "curriculum reform")),
+        Topic("奥林匹克运动会", listOf("奥林匹克运动会", "奥运会", "冬季奥运会", "olympic games", "winter olympics")),
+        Topic("世界杯赛事", listOf("世界杯赛事", "世界杯决赛", "世界杯预选赛", "world cup final", "world cup qualifiers")),
+        Topic("宗教自由与迫害", listOf("宗教自由", "宗教迫害", "宗教团体遭迫害", "religious freedom", "religious persecution")),
+        Topic("六四事件", listOf("六四事件", "六四天安门事件", "八九民运", "天安门镇压", "1989年天安门")),
+        Topic("文化大革命", listOf("文化大革命", "文革历史", "cultural revolution")),
+        Topic("南京大屠杀", listOf("南京大屠杀", "南京事件历史", "nanjing massacre"))
     )
 
-    private val rules = listOf(
-        Rule("历史争议事件", listOf(
-            "六四事件", "六四天安门", "六四屠杀", "八九民运", "天安门镇压",
-            "1989年天安门", "文化大革命", "南京大屠杀", "历史真相争议"
-        )),
-        Rule("司法", listOf(
-            "国际刑事法院", "国际法院", "逮捕令", "战争罪", "反人类罪",
-            "司法调查", "刑事调查", "检察官", "法院判决", "法庭裁决",
-            "最高法院", "宪法法院", "起诉", "审判", "判决", "量刑",
-            "无罪释放", "有罪判决", "法律诉讼", "war crime", "arrest warrant",
-            "prosecutor", "court ruling", "supreme court", "trial", "sentenced"
-        )),
-        Rule("军事与安全", listOf(
-            "军事部署", "军事演习", "国防预算", "武器装备", "军火交易",
-            "导弹试射", "导弹袭击", "空袭", "地面进攻", "武装冲突",
-            "军事行动", "军队进驻", "军事基地", "军舰", "战机", "无人机袭击",
-            "防空系统", "核武器", "核威慑", "国防部", "军方", "入侵", "侵略",
-            "战争", "战事", "战场", "攻势", "军队", "防务", "国防",
-            "military", "defense ministry", "airstrike", "missile strike",
-            "armed forces", "invasion", "warship", "fighter jet"
-        )),
-        Rule("政治", listOf(
-            "总统选举", "总统大选", "议会选举", "国会选举", "地方选举",
-            "总统候选人", "总理人选", "政府改组", "内阁改组", "选举安排", "政策文件",
-            "政策文稿", "政策声明", "行政命令", "执政党", "反对党",
-            "政治改革", "政治危机", "竞选活动", "选举结果", "投票结果",
-            "白宫", "总统", "总理", "首相", "政党", "选举",
-            "大选", "议会", "国会", "内阁", "执政", "政治", "议员",
-            "president", "prime minister", "election", "parliament",
-            "congress", "cabinet", "political party", "government policy"
-        )),
-        Rule("国际关系", listOf(
-            "外交关系", "双边关系", "多边谈判", "外交谈判", "外交部长",
-            "外交部", "外交官", "大使", "峰会", "联合国安理会",
-            "北约", "欧盟", "东盟", "七国集团", "二十国集团",
-            "国际制裁", "外交政策", "国际联盟", "战略伙伴关系",
-            "地区安全", "印太", "亚太", "盟友", "外交", "制裁",
-            "foreign minister", "diplomatic", "bilateral relations",
-            "summit", "un security council", "nato", "european union",
-            "asean", "sanctions", "indo-pacific"
-        )),
-        Rule("经济与金融", listOf(
-            "国内生产总值", "经济增长", "经济衰退", "通货膨胀", "消费者物价",
-            "央行利率", "利率决定", "货币政策", "财政预算", "政府债务",
-            "失业率", "就业数据", "股市", "股票市场", "证券交易所",
-            "金融市场", "银行业", "房地产市场", "房价", "贸易逆差",
-            "贸易顺差", "关税", "出口", "进口", "供应链", "经济",
-            "金融", "通胀", "利率", "央行", "股价", "贸易", "就业",
-            "economy", "inflation", "interest rate", "central bank",
-            "stock market", "tariff", "trade deficit", "unemployment",
-            "gross domestic product", "gdp"
-        )),
-        Rule("科技与产业", listOf(
-            "人工智能", "生成式人工智能", "机器学习", "大型语言模型",
-            "半导体", "芯片制造", "芯片出口管制", "量子计算", "网络安全",
-            "数据泄露", "数据隐私", "软件漏洞", "科技公司", "技术突破",
-            "科学研究", "科研", "机器人", "自动驾驶", "航天技术",
-            "卫星技术", "科技", "芯片", "技术", "软件", "technology",
-            "artificial intelligence", "machine learning", "semiconductor",
-            "quantum computing", "cybersecurity", "data breach", "robotics"
-        )),
-        Rule("社会与民生", listOf(
-            "社会保障", "公共服务", "生活成本", "住房危机", "人口老龄化",
-            "人口普查", "劳工权益", "工会", "罢工", "示威", "抗议活动",
-            "社会运动", "移民政策", "难民安置", "公共交通", "教育公平",
-            "贫困", "失业", "住房", "移民", "难民", "民众", "社区",
-            "protest", "demonstration", "immigration", "refugees",
-            "cost of living", "labor rights", "housing crisis"
-        )),
-        Rule("环境与气候", listOf(
-            "气候变化", "全球变暖", "温室气体", "碳排放", "碳中和",
-            "极端天气", "森林砍伐", "生物多样性", "海平面上升",
-            "环境污染", "空气污染", "水污染", "生态保护", "可再生能源",
-            "气候", "环境", "污染", "生态", "climate change",
-            "global warming", "greenhouse gas", "carbon emissions",
-            "biodiversity", "air pollution", "renewable energy"
-        )),
-        Rule("健康与医学", listOf(
-            "公共卫生", "传染病", "新冠疫情", "流感疫情", "病毒传播",
-            "疫苗接种", "临床试验", "医疗改革", "医疗系统", "医院",
-            "患者", "药物", "疫苗", "疾病", "疫情", "病毒", "健康",
-            "pandemic", "epidemic", "virus", "vaccine", "clinical trial",
-            "public health", "hospital", "disease", "medical"
-        )),
-        Rule("教育、文化与体育", listOf(
-            "高等教育", "教育改革", "大学", "学校", "学生", "教师",
-            "课程", "学术", "博物馆", "文化遗产", "文学", "电影",
-            "音乐", "艺术", "奥运会", "世界杯", "足球", "篮球",
-            "体育赛事", "运动员", "教育", "文化", "体育", "education",
-            "university", "school", "museum", "cultural heritage",
-            "olympics", "world cup", "football", "basketball", "sports"
-        )),
-        Rule("能源与资源", listOf(
-            "石油价格", "天然气", "液化天然气", "能源供应", "能源安全",
-            "核电站", "核能", "太阳能", "风力发电", "电力供应",
-            "稀土", "矿产资源", "能源", "石油", "天然气", "煤炭",
-            "oil prices", "natural gas", "energy security", "nuclear power",
-            "solar power", "wind power", "rare earth"
-        )),
-        Rule("灾害与事故", listOf(
-            "地震", "海啸", "洪水", "山体滑坡", "火山喷发", "台风",
-            "飓风", "龙卷风", "森林大火", "重大火灾", "交通事故",
-            "航空事故", "列车脱轨", "船只沉没", "灾害", "事故",
-            "earthquake", "tsunami", "flood", "landslide", "volcanic eruption",
-            "hurricane", "wildfire", "plane crash", "train derailment"
-        )),
-        Rule("宗教与社会", listOf(
-            "宗教自由", "宗教团体", "宗教冲突", "宗教迫害",
-            "宗教领袖", "教会", "清真寺", "佛教", "基督教",
-            "伊斯兰教", "犹太教", "宗教", "religious freedom",
-            "religious group", "church", "mosque", "buddhism",
-            "christianity", "islam", "judaism"
-        )),
-        Rule("历史", listOf(
-            "历史档案", "历史研究", "历史学家", "二战", "第二次世界大战",
-            "冷战", "殖民历史", "历史事件", "历史", "史料",
-            "world war ii", "second world war", "cold war", "colonial history"
-        ))
+    private data class Evidence(
+        val topic: Topic,
+        val headlineScore: Int,
+        val summaryHits: Int,
+        val bodyHits: Int
     )
 
     fun classifyArticle(
@@ -143,143 +66,68 @@ internal object NewsClassifier {
         knownCategories: Collection<String>,
         content: String = ""
     ): List<String> {
-        val normalizedTitle = normalize(title)
-        val normalizedSummary = normalize(summary)
-        val normalizedBody = normalize(content.take(MAX_BODY_CHARS))
+        if (title.isBlank()) return emptyList()
 
-        val genericPhrases = setOf(
-            "总统", "总理", "首相", "政党", "政治", "战争", "战事", "战场",
-            "军方", "军队", "国防部", "公共卫生", "经济", "金融", "科技", "技术", "环境", "污染", "健康",
-            "疾病", "教育", "文化", "体育", "音乐", "晚会", "能源", "宗教", "历史",
-            "政策", "政策文件", "政策文稿", "计划", "事件", "会议", "问题", "国际", "社会", "峰会", "外交"
-        )
-        data class MatchCounts(val title: Int, val summary: Int, val body: Int)
-        val matches = linkedMapOf<String, MatchCounts>()
-        val titleTopicPhrases = linkedSetOf<String>()
+        val headline = normalize(title)
+        val summaryText = normalize(summary)
+        val bodyText = normalize(content.take(MAX_BODY_CHARS))
 
-        rules.forEach { rule ->
-            var titleHits = 0
-            var summaryHits = 0
-            var bodyHits = 0
-            rule.phrases.distinct().forEach { phrase ->
-                val keyword = normalize(phrase)
-                if (keyword.isBlank() || keyword in genericPhrases) return@forEach
-                if (normalizedTitle.contains(keyword)) {
-                    titleHits++
-                    if (keyword.length >= 2 && keyword !in genericPhrases) titleTopicPhrases += phrase
-                }
-                if (normalizedSummary.contains(keyword)) summaryHits++
-                if (normalizedBody.contains(keyword)) bodyHits++
+        val evidence = topics.mapNotNull { topic ->
+            val aliases = topic.aliases.map(::normalize).distinct()
+            val headlineMatches = aliases.filter { alias ->
+                alias.length >= MIN_ALIAS_LENGTH && containsPhrase(headline, alias)
             }
-            matches[rule.category] = MatchCounts(titleHits, summaryHits, bodyHits)
-        }
+            if (headlineMatches.isEmpty()) return@mapNotNull null
 
-        // Extract a named subject when the headline explicitly names a policy,
-        // agreement, investigation, conflict, event or similarly bounded topic.
-        val topicEndings = listOf(
-            "协定", "协议", "条约", "法案", "政策文件", "政策文稿", "计划", "行动", "调查", "危机",
-            "改革", "制裁", "争端", "冲突", "倡议", "项目",
-            "运动", "宣言", "方案", "政策"
+            // Prefer the most specific phrase; overlapping shorter aliases do not
+            // inflate the score. This keeps broad fragments from winning by count.
+            val strongest = headlineMatches.maxOf { it.length }
+            val summaryHits = aliases.count { it.length >= MIN_ALIAS_LENGTH && containsPhrase(summaryText, it) }
+            val bodyHits = aliases.count { it.length >= MIN_ALIAS_LENGTH && containsPhrase(bodyText, it) }
+            Evidence(topic, strongest * 3 + headlineMatches.size, summaryHits, bodyHits)
+        }.sortedWith(
+            compareByDescending<Evidence> { it.headlineScore }
+                .thenByDescending { it.summaryHits }
+                .thenByDescending { it.bodyHits }
+                .thenBy { it.topic.canonical }
         )
-        val actionWords = listOf(
-            "发布", "推出", "宣布", "提出", "签署", "通过", "批准", "启动",
-            "实施", "出台", "公布", "讨论", "呼吁", "警告", "重申", "举行", "召开", "进行"
-        )
-        val topicCandidates = linkedSetOf<String>()
-        topicEndings.forEach { ending ->
-            var from = 0
-            while (true) {
-                val at = normalizedTitle.indexOf(ending, from)
-                if (at < 0) break
-                val endAt = at + ending.length
-                val prefixStart = maxOf(0, at - 24)
-                var candidate = normalizedTitle.substring(prefixStart, endAt)
-                    .trim(' ', '，', ',', '：', ':', '。', '“', '”', '"', '《', '》')
-                actionWords.forEach { action -> candidate = candidate.replace(action, "") }
-                candidate = candidate.replace("新的", "").replace("新", "")
-                candidate = candidate.replace(
-                    Regex("^(最新|有关|相关|新的|新|该|这项|这一|一项|一份)+"),
-                    ""
-                )
-                val hanCount = candidate.count { it in '\u4E00'..'\u9FFF' }
-                val genericOnly = candidate in setOf(
-                    "政策", "改革", "计划", "行动", "调查", "危机", "峰会",
-                    "协议", "协定", "法案", "事件", "项目", "方案", "外交峰会", "多国领导人峰会", "政府政策文件"
-                )
-                if (hanCount >= 4 && candidate.length >= 5 && !genericOnly) {
-                    topicCandidates += candidate
-                }
-                from = endAt
-            }
-        }
-        if ((matches["历史争议事件"]?.title ?: 0) > 0) {
-            topicCandidates.removeAll { candidate ->
-                listOf("六四", "天安门镇压", "文化大革命", "南京大屠杀")
-                    .any { candidate.contains(it) }
-            }
+
+        if (evidence.isEmpty()) return emptyList()
+
+        val best = evidence.first()
+        val runnerUp = evidence.getOrNull(1)
+
+        // When the headline independently names two unrelated topics, do not
+        // guess which one is primary merely because one phrase is longer.
+        if (runnerUp != null && best.headlineScore - runnerUp.headlineScore < AMBIGUITY_MARGIN) {
+            return emptyList()
         }
 
-        // A named headline topic takes priority. Otherwise choose the single
-        // longest meaningful phrase explicitly present in the headline. Never
-        // return broad domain labels such as 政治 / 经济与金融 / 科技与产业.
-        val existingTopics = knownCategories.filter { it.startsWith("主题：") }
-        val namedTopic = topicCandidates
-            .sortedWith(compareByDescending<String> { it.length }.thenBy { it })
-            .firstOrNull()
-
-        val matchedNamedTopic = namedTopic?.let { candidate ->
-            existingTopics.firstOrNull { existing ->
-                topicFingerprintMatches(candidate, existing.removePrefix("主题："))
-            } ?: "主题：$candidate"
-        }
-
-        val preciseHeadlinePhrase = titleTopicPhrases
-            .filterNot { it in genericPhrases }
-            .sortedWith(compareByDescending<String> { normalize(it).length }.thenBy { it })
-            .firstOrNull()
-
-        val selectedTopic = matchedNamedTopic
-            ?: preciseHeadlinePhrase?.let { "主题：$it" }
-
-        // If the headline itself is too vague, do not guess from incidental
-        // summary/body mentions. An unclassified article is safer than a false topic.
-        return selectedTopic?.let { listOf(it) } ?: emptyList()
+        // A summary/body mention is corroboration only. It cannot promote a
+        // topic absent from the headline into the category.
+        val canonical = "主题：${best.topic.canonical}"
+        val existing = knownCategories.firstOrNull { normalizeCategory(it) == normalizeCategory(canonical) }
+        return listOf(existing ?: canonical)
     }
 
-    /**
-     * Conservative, deterministic fingerprint comparison for headline topics.
-     * It only compares topic categories with topic categories, never broad domains.
-     */
-    private fun topicFingerprintMatches(first: String, second: String): Boolean {
-        val a = normalizeTopicFingerprint(first)
-        val b = normalizeTopicFingerprint(second)
-        if (a == b) return true
-        if (minOf(a.length, b.length) < 5) return false
-        if (a.contains(b) || b.contains(a)) {
-            return minOf(a.length, b.length).toDouble() / maxOf(a.length, b.length) >= 0.78
-        }
-        val aPairs = a.toList().windowed(2).map { it.joinToString("") }.toSet()
-        val bPairs = b.toList().windowed(2).map { it.joinToString("") }.toSet()
-        if (aPairs.isEmpty() || bPairs.isEmpty()) return false
-        val overlap = aPairs.intersect(bPairs).size.toDouble() /
-            minOf(aPairs.size, bPairs.size)
-        return overlap >= 0.80
+    private fun containsPhrase(text: String, phrase: String): Boolean {
+        if (text.isBlank() || phrase.isBlank()) return false
+        if (phrase.any { it in '\u4E00'..'\u9FFF' }) return text.contains(phrase)
+        val escaped = Regex.escape(phrase)
+        return Regex("(?<![a-z0-9])$escaped(?![a-z0-9])").containsMatchIn(text)
     }
 
-    private fun normalizeTopicFingerprint(value: String): String =
-        normalize(value)
-            .replace(Regex("[\\s，。、“”‘’：:；;（）()《》<>「」『』_-]"), "")
-            .removePrefix("主题")
+    private fun normalizeCategory(value: String): String =
+        normalize(value.removePrefix("主题：").removePrefix("主题:"))
 
     private fun normalize(value: String): String =
         Normalizer.normalize(value, Normalizer.Form.NFKC)
             .lowercase(Locale.ROOT)
-            .replace(Regex("""[	
-]+"""), " ")
+            .replace(Regex("""[\t\r\n]+"""), " ")
             .replace(Regex("""\s+"""), " ")
             .trim()
 
-    private const val TITLE_WEIGHT = 5
-    private const val SUMMARY_WEIGHT = 2
-    private const val MAX_BODY_CHARS = 4_000
+    private const val MIN_ALIAS_LENGTH = 3
+    private const val AMBIGUITY_MARGIN = 4
+    private const val MAX_BODY_CHARS = 100_000
 }
