@@ -57,6 +57,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         File(filesDir, "semantic-model").deleteRecursively()
         archiveDb = NewsArchiveDbHelper(this)
+        NewsRefreshScheduler.schedule(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -72,7 +73,7 @@ class MainActivity : Activity() {
         root.addView(heading)
 
         val source = TextView(this).apply {
-            text = "来源：VOA 官方 RSS · 每 15 分钟检查一次（应用打开时）"
+            text = "来源：VOA 官方 RSS · 前台定时检查 + 后台联网自动更新"
             textSize = 13f
             setTextColor(Color.rgb(91, 112, 132))
             setPadding(0, 0, 0, 8)
