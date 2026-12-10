@@ -151,7 +151,7 @@ internal object NewsClassifier {
             "总统", "总理", "首相", "政党", "政治", "战争", "战事", "战场",
             "军队", "经济", "金融", "科技", "技术", "环境", "污染", "健康",
             "疾病", "教育", "文化", "体育", "能源", "宗教", "历史",
-            "政策", "计划", "事件", "会议", "问题", "国际", "社会"
+            "政策", "政策文件", "政策文稿", "计划", "事件", "会议", "问题", "国际", "社会", "峰会", "外交"
         )
         data class MatchCounts(val title: Int, val summary: Int, val body: Int)
         val matches = linkedMapOf<String, MatchCounts>()
@@ -177,8 +177,8 @@ internal object NewsClassifier {
         // Extract a named subject when the headline explicitly names a policy,
         // agreement, investigation, conflict, event or similarly bounded topic.
         val topicEndings = listOf(
-            "协定", "协议", "条约", "法案", "计划", "行动", "调查", "危机",
-            "峰会", "改革", "制裁", "争端", "冲突", "倡议", "项目",
+            "协定", "协议", "条约", "法案", "政策文件", "政策文稿", "计划", "行动", "调查", "危机",
+            "改革", "制裁", "争端", "冲突", "倡议", "项目",
             "运动", "宣言", "方案", "政策"
         )
         val actionWords = listOf(
@@ -192,21 +192,18 @@ internal object NewsClassifier {
                 val at = normalizedTitle.indexOf(ending, from)
                 if (at < 0) break
                 val endAt = at + ending.length
-                var prefixStart = maxOf(0, at - 20)
-                actionWords.forEach { action ->
-                    val actionAt = normalizedTitle.lastIndexOf(action, at)
-                    if (actionAt >= prefixStart) prefixStart = actionAt + action.length
-                }
+                val prefixStart = maxOf(0, at - 24)
                 var candidate = normalizedTitle.substring(prefixStart, endAt)
                     .trim(' ', '，', ',', '：', ':', '。', '“', '”', '"', '《', '》')
+                actionWords.forEach { action -> candidate = candidate.replace(action, "") }
                 candidate = candidate.replace(
-                    Regex("^(最新|有关|相关|新的|新|该|这项|这一|一项|一份|美国|中国政府)+"),
+                    Regex("^(最新|有关|相关|新的|新|该|这项|这一|一项|一份)+"),
                     ""
                 )
                 val hanCount = candidate.count { it in '\u4E00'..'\u9FFF' }
                 val genericOnly = candidate in setOf(
                     "政策", "改革", "计划", "行动", "调查", "危机", "峰会",
-                    "协议", "协定", "法案", "事件", "项目", "方案"
+                    "协议", "协定", "法案", "事件", "项目", "方案", "外交峰会", "多国领导人峰会"
                 )
                 if (hanCount >= 4 && candidate.length >= 5 && !genericOnly &&
                     !candidate.endsWith("政策文件") && !candidate.endsWith("政策文稿")) {
