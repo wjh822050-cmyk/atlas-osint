@@ -37,6 +37,8 @@ internal data class NewsRssFeed(
         return when (sourceName) {
             "BBC中文网" -> path.startsWith("/zhongwen/")
             "德国之声中文网" -> path.startsWith("/zh/")
+            "中央社" -> path.startsWith("/news/")
+            "中央社（Focus Taiwan 英文）" -> path.isNotBlank() && path != "/"
             else -> true
         }
     }
@@ -78,10 +80,35 @@ internal object NewsRssFeeds {
         articleDomain = "apnews.com"
     )
 
+    // All 11 Chinese-language feeds listed by CNA on its official RSS page.
+    private val cnaChinese = listOf(
+        "https://feeds.feedburner.com/rsscna/politics",
+        "https://feeds.feedburner.com/rsscna/intworld",
+        "https://feeds.feedburner.com/rsscna/mainland",
+        "https://feeds.feedburner.com/rsscna/finance",
+        "https://feeds.feedburner.com/rsscna/technology",
+        "https://feeds.feedburner.com/rsscna/lifehealth",
+        "https://feeds.feedburner.com/rsscna/social",
+        "https://feeds.feedburner.com/rsscna/local",
+        "https://feeds.feedburner.com/rsscna/culture",
+        "https://feeds.feedburner.com/rsscna/sport",
+        "https://feeds.feedburner.com/rsscna/stars"
+    ).map { url ->
+        NewsRssFeed(url, "中央社", "cna.com.tw")
+    }
+
+    // CNA's English-language Focus Taiwan service also has a live RSS feed.
+    private val focusTaiwanEnglish = NewsRssFeed(
+        url = "https://feeds.feedburner.com/rsscna/engnews",
+        sourceName = "中央社（Focus Taiwan 英文）",
+        articleDomain = "focustaiwan.tw"
+    )
+
     val all: List<NewsRssFeed> =
         VoARssFeeds.urls.map { url ->
             NewsRssFeed(url, "美国之音中文网", "voachinese.com")
-        } + bbcChinese + dwChinese + reutersFallback + apFallback
+        } + bbcChinese + dwChinese + reutersFallback + apFallback +
+            cnaChinese + focusTaiwanEnglish
 
     fun sourceNameForArticleUrl(link: String): String {
         val uri = try { URI(link) } catch (_: Exception) { return "未知来源" }
@@ -95,6 +122,10 @@ internal object NewsRssFeeds {
                 "美国之音中文网"
             (host == "dw.com" || host.endsWith(".dw.com")) && path.startsWith("/zh/") ->
                 "德国之声中文网"
+            (host == "cna.com.tw" || host.endsWith(".cna.com.tw")) && path.startsWith("/news/") ->
+                "中央社"
+            (host == "focustaiwan.tw" || host.endsWith(".focustaiwan.tw")) && path.isNotBlank() && path != "/" ->
+                "中央社（Focus Taiwan 英文）"
             host == "news.google.com" && path.startsWith("/rss/articles/") ->
                 "Google News RSS（来源以条目署名为准）"
             else -> "未知来源"
