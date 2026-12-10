@@ -353,6 +353,104 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun fetchVoAArticles(): List<VoAArticle> {
+        val connection = (URL(VOA_RSS_URL).openConnection() as HttpsURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.9.0")
+            setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
+        }
+
+        activeFeedConnection = connection
+        try {
+            if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
+            val responseCode = connection.responseCode
+            if (responseCode !in 200..299) {
+                throw IOException("VOA RSS 返回 HTTP $responseCode")
+            }
+            return connection.inputStream.use { parseFeed(it) }
+        } finally {
+            activeFeedConnection = null
+            connection.disconnect()
+        }
+    }
+
+    private fun parseFeed(input: java.io.InputStream): List<VoAArticle> {
+        val parser = Xml.newPullParser().apply {
+            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+            setInput(input, null)
+        }
+        val articles = mutableListOf<VoAArticle>()
+        var insideEntry = false
+        var title = ""
+        var link = ""
+        var publishedAt = ""
+        var summary = ""
+        var content = ""
+
+        while (parser.next() != XmlPullParser.END_DOCUMENT) {
+            when (parser.eventType) {
+                XmlPullParser.START_TAG -> {
+                    val tag = parser.name.substringAfter(':').lowercase()
+                    if (tag == "item" || tag == "entry") {
+                        insideEntry = true
+                        title = ""
+                        link = ""
+                        publishedAt = ""
+                        summary = ""
+                        content = ""
+                    } else if (insideEntry) {
+                        when (tag) {
+                            "title" -> title = parser.nextText().trim()
+                            "link" -> {
+                                link = parser.getAttributeValue(null, "href")
+                                    ?: parser.nextText().trim()
+                            }
+                            "pubdate", "published", "updated" ->
+                                publishedAt = parser.nextText().trim()
+                            "description", "summary", "content", "encoded" -> {
+                                val value = parser.nextText().trim()
+                                if (value.isNotBlank()) {
+                                    val plainBody = cleanArticleBody(value)
+                                    if (plainBody.length > content.length) content = plainBody
+                                    val plainSummary = cleanFeedText(value)
+                                    if (plainSummary.length > summary.length) summary = plainSummary
+                                }
+                            }
+                        }
+                    }
+                }
+                XmlPullParser.END_TAG -> {
+                    val tag = parser.name.substringAfter(':').lowercase()
+                    if (insideEntry && (tag == "item" || tag == "entry")) {
+                        val uri = Uri.parse(link)
+                        val host = uri.host.orEmpty()
+                        val isVoAUrl = host == "voachinese.com" || host.endsWith(".voachinese.com")
+                        if (title.isNotBlank() && uri.scheme == "https" && isVoAUrl) {
+                            articles.add(VoAArticle(title, link, publishedAt, summary, content = content))
+                        }
+                        insideEntry = false
+                        if (articles.size >= 30) break
+                    }
+                }
+            }
+        }
+
+        if (articles.isEmpty()) {
+            throw IOException("RSS 中没有解析到有效的 VOA 新闻条目")
+        }
+        return articles
+    }
+
+    private fun cleanFeedText(raw: String): String = cleanArticleBody(raw).take(MAX_SUMMARY_LENGTH)
+
+    private fun cleanArticleBody(raw: String): String {
+        val plainText = Html.fromHtml(raw, Html.FROM_HTML_MODE_COMPACT).toString()
+        return plainText.replace(Regex("\\s+"), " ").trim().take(MAX_ARTICLE_CONTENT_LENGTH)
+    }
+
     private fun classifyArticle(
         title: String,
         summary: String,
