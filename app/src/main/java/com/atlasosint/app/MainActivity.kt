@@ -138,53 +138,54 @@ class MainActivity : Activity() {
                     refreshInProgress.set(false)
                     return@execute
                 }
-                executor.execute {
-                    try {
-                        if (!appIsForeground) return@execute
-                        val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
-                        val newArticles = articles.filterNot { it.link in knownLinks }
-                        val knownCategories = archiveDb.getCategoryCounts().keys
-                        val classifiedArticles = newArticles.map { article ->
-                            if (!appIsForeground) return@execute
-                            article.copy(
-                                categories = classifyArticle(
-                                    article.title, article.summary, knownCategories, article.content
-                                )
-                            )
-                        }
-                        if (!appIsForeground) return@execute
-                        archiveDb.saveArticles(classifiedArticles.map { article ->
-                            ArchivedArticle(
-                                title = article.title,
-                                link = article.link,
-                                publishedAt = article.publishedAt,
-                                summary = article.summary,
-                                categories = article.categories,
-                                classificationVersion = RULE_CLASSIFICATION_VERSION,
-                                content = article.content
-                            )
-                        })
-                        reclassifyArchive()
-                        val counts = archiveDb.getCategoryCounts()
-                        val totalArchived = archiveDb.getTotalArticleCount()
-                        mainHandler.post {
-                            if (isFinishing || isDestroyed || !appIsForeground) return@post
-                            val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                            categoryCounts = counts
-                            statusView.text =
-                                "更新成功：并行检查 ${articles.size} 条，新归档 ${newArticles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。本地规则分类已启用。"
-                            renderCurrentScreen()
-                        }
-                    } catch (error: Exception) {
-                        showRefreshFailure(error)
-                    } finally {
-                        refreshInProgress.set(false)
-                    }
-                }
+                executor.execute { processFetchedArticles(articles) }
             } catch (error: Exception) {
                 refreshInProgress.set(false)
                 showRefreshFailure(error)
             }
+        }
+    }
+
+    private fun processFetchedArticles(articles: List<NewsFeedArticle>) {
+        try {
+            if (!appIsForeground) return
+            val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
+            val newArticles = articles.filterNot { it.link in knownLinks }
+            val knownCategories = archiveDb.getCategoryCounts().keys
+            val classifiedArticles = newArticles.map { article ->
+                article.copy(
+                    categories = classifyArticle(
+                        article.title, article.summary, knownCategories, article.content
+                    )
+                )
+            }
+            if (!appIsForeground) return
+            archiveDb.saveArticles(classifiedArticles.map { article ->
+                ArchivedArticle(
+                    title = article.title,
+                    link = article.link,
+                    publishedAt = article.publishedAt,
+                    summary = article.summary,
+                    categories = article.categories,
+                    classificationVersion = RULE_CLASSIFICATION_VERSION,
+                    content = article.content
+                )
+            })
+            reclassifyArchive()
+            val counts = archiveDb.getCategoryCounts()
+            val totalArchived = archiveDb.getTotalArticleCount()
+            mainHandler.post {
+                if (isFinishing || isDestroyed || !appIsForeground) return@post
+                val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+                categoryCounts = counts
+                statusView.text =
+                    "更新成功：并行检查 ${articles.size} 条，新归档 ${newArticles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。本地规则分类已启用。"
+                renderCurrentScreen()
+            }
+        } catch (error: Exception) {
+            showRefreshFailure(error)
+        } finally {
+            refreshInProgress.set(false)
         }
     }
 
