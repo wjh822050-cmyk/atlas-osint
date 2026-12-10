@@ -433,7 +433,6 @@ class MainActivity : Activity() {
                             articles.add(VoAArticle(title, link, publishedAt, summary, content = content))
                         }
                         insideEntry = false
-                        if (articles.size >= 30) break
                     }
                 }
             }
