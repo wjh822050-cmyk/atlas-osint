@@ -4,9 +4,10 @@ import java.net.URI
 import java.util.Locale
 
 /**
- * Public RSS subscriptions that can be consumed without BBC syndication credentials.
- * BBC's legacy section feeds are intentionally excluded: live checks returned archived
- * 2014 material. The current BBC Chinese homepage RSS is the maintained public feed.
+ * Public BBC Chinese RSS currently maintained without syndication credentials.
+ * The old section-specific RSS URLs are no longer live; the current homepage feed
+ * covers the BBC Chinese site's news stream. The former simplified URL redirects
+ * to the canonical Traditional Chinese feed, so it is not registered separately.
  */
 internal data class NewsRssFeed(
     val url: String,
@@ -24,7 +25,7 @@ internal data class NewsRssFeed(
 
 internal object NewsRssFeeds {
     private val bbcChinese = NewsRssFeed(
-        url = "https://feeds.bbci.co.uk/zhongwen/simp/rss.xml",
+        url = "https://feeds.bbci.co.uk/zhongwen/trad/rss.xml",
         sourceName = "BBC中文网",
         articleDomain = "bbc.com"
     )
@@ -37,12 +38,14 @@ internal object NewsRssFeeds {
     fun sourceNameForArticleUrl(link: String): String {
         val uri = try { URI(link) } catch (_: Exception) { return "未知来源" }
         val host = uri.host.orEmpty().lowercase(Locale.ROOT)
-        return if ((host == "bbc.com" || host.endsWith(".bbc.com") ||
-                    host == "bbc.co.uk" || host.endsWith(".bbc.co.uk")) &&
-            uri.path.orEmpty().startsWith("/zhongwen/")) {
-            "BBC中文网"
-        } else {
-            "美国之音中文网"
+        val path = uri.path.orEmpty()
+        return when {
+            (host == "bbc.com" || host.endsWith(".bbc.com") ||
+                host == "bbc.co.uk" || host.endsWith(".bbc.co.uk")) &&
+                path.startsWith("/zhongwen/") -> "BBC中文网"
+            host == "voachinese.com" || host.endsWith(".voachinese.com") ->
+                "美国之音中文网"
+            else -> "未知来源"
         }
     }
 }
