@@ -203,16 +203,15 @@ internal object NewsClassifier {
                 val hanCount = candidate.count { it in '\u4E00'..'\u9FFF' }
                 val genericOnly = candidate in setOf(
                     "政策", "改革", "计划", "行动", "调查", "危机", "峰会",
-                    "协议", "协定", "法案", "事件", "项目", "方案", "外交峰会", "多国领导人峰会"
+                    "协议", "协定", "法案", "事件", "项目", "方案", "外交峰会", "多国领导人峰会", "政府政策文件"
                 )
-                if (hanCount >= 4 && candidate.length >= 5 && !genericOnly &&
-                    !candidate.endsWith("政策文件") && !candidate.endsWith("政策文稿")) {
+                if (hanCount >= 4 && candidate.length >= 5 && !genericOnly) {
                     topicCandidates += candidate
                 }
                 from = endAt
             }
         }
-        if (matches["历史争议事件"]?.title ?: 0 > 0) {
+        if ((matches["历史争议事件"]?.title ?: 0) > 0) {
             topicCandidates.removeAll { candidate ->
                 listOf("六四", "天安门镇压", "文化大革命", "南京大屠杀")
                     .any { candidate.contains(it) }
