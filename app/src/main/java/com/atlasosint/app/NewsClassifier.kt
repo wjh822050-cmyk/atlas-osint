@@ -198,14 +198,14 @@ internal object NewsClassifier {
      */
     private fun extractNewTopic(title: String): String? {
         val suffixes = listOf(
-            "事件", "危机", "争端", "冲突", "协议", "条约", "法案", "政策",
+            "事件", "危机", "争端", "冲突", "协议", "协定", "条约", "法案", "政策",
             "计划", "倡议", "项目", "技术", "疾病", "病毒", "灾害", "行动",
             "调查", "丑闻", "事故", "运动", "抗议", "谈判", "选举", "会议",
             "改革", "禁令", "制裁", "袭击", "峰会", "争议", "纠纷", "公投",
             "条例", "法规"
         )
         val suffixPattern = suffixes.joinToString("|") { Regex.escape(it) }
-        val match = Regex("""([\p{IsHan}A-Za-z0-9·]{2,14}(?:$suffixPattern))""")
+        val match = Regex("""([p{IsHan}A-Za-z0-9·]{2,14}(?:$suffixPattern))""")
             .find(title) ?: return null
         var topic = match.groupValues[1]
             .replace(Regex("""^(宣布|推出|通过|发生|出现|针对|有关|关于|将|对|签署|批准)"""), "")
@@ -224,8 +224,9 @@ internal object NewsClassifier {
     private fun normalize(value: String): String =
         Normalizer.normalize(value, Normalizer.Form.NFKC)
             .lowercase(Locale.ROOT)
-            .replace(Regex("""[\t\r\n]+"""), " ")
-            .replace(Regex("""\s+"""), " ")
+            .replace(Regex("""[	
+]+"""), " ")
+            .replace(Regex("""s+"""), " ")
             .trim()
 
     private fun countOccurrences(text: String, phrase: String): Int {
