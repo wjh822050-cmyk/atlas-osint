@@ -131,28 +131,28 @@ class MainActivity : Activity() {
 
         // Network waits run independently from database/UI work. A bounded pool
         // fetches subscriptions concurrently without creating one thread per feed.
-        refreshCoordinator.execute refreshTask@{
+        refreshCoordinator.execute {
             try {
                 val articles = fetchAllNewsArticles()
                 if (!appIsForeground) {
                     refreshInProgress.set(false)
-                    return@refreshTask
+                    return@execute
                 }
-                executor.execute databaseTask@{
+                executor.execute {
                     try {
-                        if (!appIsForeground) return@databaseTask
+                        if (!appIsForeground) return@execute
                         val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
                         val newArticles = articles.filterNot { it.link in knownLinks }
                         val knownCategories = archiveDb.getCategoryCounts().keys
                         val classifiedArticles = newArticles.map { article ->
-                            if (!appIsForeground) return@databaseTask
+                            if (!appIsForeground) return@execute
                             article.copy(
                                 categories = classifyArticle(
                                     article.title, article.summary, knownCategories, article.content
                                 )
                             )
                         }
-                        if (!appIsForeground) return@databaseTask
+                        if (!appIsForeground) return@execute
                         archiveDb.saveArticles(classifiedArticles.map { article ->
                             ArchivedArticle(
                                 title = article.title,
