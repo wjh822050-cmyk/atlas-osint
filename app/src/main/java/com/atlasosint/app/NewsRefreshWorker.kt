@@ -93,7 +93,7 @@ class NewsRefreshWorker(
             connectTimeout = 12_000
             readTimeout = 15_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.14.0")
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.15.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
         }
         try {
