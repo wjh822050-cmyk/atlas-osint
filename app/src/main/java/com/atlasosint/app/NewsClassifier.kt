@@ -174,6 +174,54 @@ internal object NewsClassifier {
             matches[rule.category] = MatchCounts(titleHits, summaryHits, bodyHits)
         }
 
+        // Extract a named subject when the headline explicitly names a policy,
+        // agreement, investigation, conflict, event or similarly bounded topic.
+        val topicEndings = listOf(
+            "协定", "协议", "条约", "法案", "计划", "行动", "调查", "危机",
+            "峰会", "改革", "制裁", "争端", "冲突", "倡议", "项目",
+            "运动", "宣言", "方案", "政策"
+        )
+        val actionWords = listOf(
+            "发布", "推出", "宣布", "提出", "签署", "通过", "批准", "启动",
+            "实施", "出台", "公布", "讨论", "呼吁", "警告", "重申", "举行", "召开", "进行"
+        )
+        val topicCandidates = linkedSetOf<String>()
+        topicEndings.forEach { ending ->
+            var from = 0
+            while (true) {
+                val at = normalizedTitle.indexOf(ending, from)
+                if (at < 0) break
+                val endAt = at + ending.length
+                var prefixStart = maxOf(0, at - 20)
+                actionWords.forEach { action ->
+                    val actionAt = normalizedTitle.lastIndexOf(action, at)
+                    if (actionAt >= prefixStart) prefixStart = actionAt + action.length
+                }
+                var candidate = normalizedTitle.substring(prefixStart, endAt)
+                    .trim(' ', '，', ',', '：', ':', '。', '“', '”', '"', '《', '》')
+                candidate = candidate.replace(
+                    Regex("^(最新|有关|相关|新的|新|该|这项|这一|一项|一份|美国|中国政府)+"),
+                    ""
+                )
+                val hanCount = candidate.count { it in '\u4E00'..'\u9FFF' }
+                val genericOnly = candidate in setOf(
+                    "政策", "改革", "计划", "行动", "调查", "危机", "峰会",
+                    "协议", "协定", "法案", "事件", "项目", "方案"
+                )
+                if (hanCount >= 4 && candidate.length >= 5 && !genericOnly &&
+                    !candidate.endsWith("政策文件") && !candidate.endsWith("政策文稿")) {
+                    topicCandidates += candidate
+                }
+                from = endAt
+            }
+        }
+        if (matches["历史争议事件"]?.title ?: 0 > 0) {
+            topicCandidates.removeAll { candidate ->
+                listOf("六四", "天安门镇压", "文化大革命", "南京大屠杀")
+                    .any { candidate.contains(it) }
+            }
+        }
+
         // A named headline topic takes priority. Otherwise choose the single
         // longest meaningful phrase explicitly present in the headline. Never
         // return broad domain labels such as 政治 / 经济与金融 / 科技与产业.
