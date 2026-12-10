@@ -53,7 +53,7 @@ class NewsRefreshWorker(
                 db.saveArticles(batch.map { article ->
                     article.copy(
                         categories = NewsClassifier.classifyArticle(
-                            article.title, article.summary, categories
+                            article.title, article.summary, categories, article.content
                         ),
                         classificationVersion = CLASSIFICATION_VERSION
                     )
