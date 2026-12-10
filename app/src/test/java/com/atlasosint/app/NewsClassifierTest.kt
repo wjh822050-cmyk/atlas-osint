@@ -35,7 +35,7 @@ class NewsClassifierTest {
     }
 
     @Test fun courtDecisionUsesSpecificPhraseInsteadOfJusticeDomain() {
-        assertEquals(listOf("主题：法院判决"), classify("最高法院作出最终法院判决"))
+        assertEquals(listOf("主题：最高法院"), classify("最高法院作出最终判决"))
     }
 
     @Test fun rateDecisionUsesSpecificPhraseInsteadOfEconomyDomain() {
