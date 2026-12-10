@@ -119,6 +119,14 @@ internal object NewsRssFeeds {
         articleDomain = "focustaiwan.tw"
     )
 
+    // RSSHub generates this feed from CCTV News' current news category page.
+    // It is a third-party-generated feed; article links remain on news.cctv.com.
+    private val cctvNews = NewsRssFeed(
+        url = "https://rsshub.app/cctv/news",
+        sourceName = "央视新闻（RSSHub）",
+        articleDomain = "news.cctv.com"
+    )
+
     // The legacy official Xinhua RSS directory is stale. This live RSSHub route
     // reads Xinhua's current news listing and preserves original news.cn article links.
     // It is a third-party generated feed, not an official Xinhua RSS endpoint.
@@ -132,7 +140,7 @@ internal object NewsRssFeeds {
         VoARssFeeds.urls.map { url ->
             NewsRssFeed(url, "美国之音中文网", "voachinese.com")
         } + bbcChinese + dwChinese + reutersFallback + apFallback +
-            cnaChinese + focusTaiwanEnglish + xinhuaNews
+            cnaChinese + focusTaiwanEnglish + xinhuaNews + cctvNews
 
     fun sourceNameForArticleUrl(link: String): String {
         val uri = try { URI(link) } catch (_: Exception) { return "未知来源" }
@@ -154,6 +162,7 @@ internal object NewsRssFeeds {
                 "Google News RSS（来源以条目署名为准）"
             (host == "news.cn" || host.endsWith(".news.cn")) &&
                 Regex("^/\\d{8}/[A-Za-z0-9_-]+/c\\.html$").matches(path) -> "新华社"
+            (host == "news.cctv.com" || host.endsWith(".news.cctv.com")) -> "央视新闻"
             else -> "未知来源"
         }
     }
