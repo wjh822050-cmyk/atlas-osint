@@ -27,7 +27,6 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var contentContainer: LinearLayout
     private lateinit var archiveDb: NewsArchiveDbHelper
-    private lateinit var semanticClassifier: SemanticNewsClassifier
     @Volatile private var appIsForeground = false
     @Volatile private var activeFeedConnection: HttpsURLConnection? = null
     private var categoryCounts: Map<String, Int> = emptyMap()
@@ -55,7 +54,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         archiveDb = NewsArchiveDbHelper(this)
-        semanticClassifier = SemanticNewsClassifier(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -86,7 +84,7 @@ class MainActivity : Activity() {
         })
 
         statusView = TextView(this).apply {
-            text = "正在准备多语言语义分类模型…"
+            text = "正在准备本地规则分类…"
             textSize = 15f
             setTextColor(Color.rgb(0, 121, 107))
             setPadding(0, 0, 0, 16)
@@ -112,30 +110,15 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         appIsForeground = true
-        semanticClassifier.resumeDownloads()
-        // Refresh the small RSS feed first so the first launch is not blocked by
-        // the one-time model download. New items are reclassified after the model loads.
         loadVoAFeed()
         executor.execute {
-            val modelReady = try {
-                semanticClassifier.initialize(archiveDb.getCategoryCounts().keys)
-                true
-            } catch (_: Exception) {
-                false
-            }
             reclassifyArchive()
             val counts = archiveDb.getCategoryCounts()
             mainHandler.post {
                 if (isFinishing || isDestroyed || !appIsForeground) return@post
                 categoryCounts = counts
-                if (!modelReady) {
-                    statusView.text =
-                        "多语言模型暂不可用，当前使用本地基础分类规则；联网后会自动重试。"
-                    renderCurrentScreen()
-                } else {
-                    statusView.text = "多语言语义分类模型已就绪。"
-                    renderCurrentScreen()
-                }
+                statusView.text = "本地规则分类已启用：无需下载或运行 AI 模型。"
+                renderCurrentScreen()
             }
         }
         mainHandler.removeCallbacks(autoRefreshRunnable)
@@ -146,7 +129,6 @@ class MainActivity : Activity() {
         appIsForeground = false
         mainHandler.removeCallbacks(autoRefreshRunnable)
         activeFeedConnection?.disconnect()
-        semanticClassifier.cancelActiveDownload()
         super.onStop()
     }
 
@@ -160,9 +142,10 @@ class MainActivity : Activity() {
                 if (!appIsForeground) return@execute
                 val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
                 val newArticles = articles.filterNot { it.link in knownLinks }
+                val knownCategories = archiveDb.getCategoryCounts().keys
                 val classifiedArticles = newArticles.map { article ->
                     if (!appIsForeground) return@execute
-                    article.copy(categories = classifyArticle(article.title, article.summary))
+                    article.copy(categories = classifyArticle(article.title, article.summary, knownCategories))
                 }
                 if (!appIsForeground) return@execute
                 archiveDb.saveArticles(classifiedArticles.map { article ->
@@ -172,11 +155,7 @@ class MainActivity : Activity() {
                         publishedAt = article.publishedAt,
                         summary = article.summary,
                         categories = article.categories,
-                        classificationVersion = if (semanticClassifier.isReady) {
-                            semanticClassifier.classificationVersion
-                        } else {
-                            0
-                        }
+                        classificationVersion = RULE_CLASSIFICATION_VERSION
                     )
                 })
                 reclassifyArchive()
@@ -186,14 +165,8 @@ class MainActivity : Activity() {
                     if (isFinishing || isDestroyed || !appIsForeground) return@post
                     val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
                     categoryCounts = counts
-                    statusView.text = when {
-                        semanticClassifier.isReady ->
-                            "更新成功：检查 ${articles.size} 条，新归档 ${newArticles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。"
-                        semanticClassifier.hasCachedModelFiles ->
-                            "新闻已更新；正在加载本地多语言语义模型（${updatedAt}）。"
-                        else ->
-                            "新闻已更新；首次准备多语言语义模型约需下载 135 MB（${updatedAt}）。"
-                    }
+                    statusView.text =
+                        "更新成功：检查 ${articles.size} 条，新归档 ${newArticles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。本地规则分类已启用。"
                     renderCurrentScreen()
                 }
             } catch (error: Exception) {
@@ -211,16 +184,17 @@ class MainActivity : Activity() {
     }
 
     private fun reclassifyArchive() {
-        if (!appIsForeground || !semanticClassifier.isReady) return
-        val version = semanticClassifier.classificationVersion
+        if (!appIsForeground) return
+        val version = RULE_CLASSIFICATION_VERSION
         while (appIsForeground) {
             val batch = archiveDb.getArticlesForReclassification(50, version)
             if (batch.isEmpty()) break
+            val knownCategories = archiveDb.getCategoryCounts().keys
             val updated = mutableListOf<ArchivedArticle>()
             for (article in batch) {
                 if (!appIsForeground) break
                 updated += article.copy(
-                    categories = classifyArticle(article.title, article.summary),
+                    categories = classifyArticle(article.title, article.summary, knownCategories),
                     classificationVersion = version
                 )
             }
@@ -472,22 +446,17 @@ class MainActivity : Activity() {
         return plainText.replace(Regex("\\s+"), " ").trim().take(MAX_SUMMARY_LENGTH)
     }
 
-    private fun classifyArticle(title: String, summary: String): List<String> {
-        if (semanticClassifier.isReady) {
-            return try {
-                semanticClassifier.classify(title, summary)
-            } catch (_: Exception) {
-                fallbackClassifyArticle(title, summary)
-            }
-        }
-        return fallbackClassifyArticle(title, summary)
-    }
+    private fun classifyArticle(
+        title: String,
+        summary: String,
+        knownCategories: Collection<String>
+    ): List<String> = fallbackClassifyArticle(title, summary, knownCategories)
 
     /**
      * Local multi-label fallback used only while the semantic model is unavailable.
      * It retains all independently matched categories rather than selecting one.
      */
-    private fun fallbackClassifyArticle(title: String, summary: String): List<String> {
+    private fun fallbackClassifyArticle(title: String, summary: String, knownCategories: Collection<String>): List<String> {
         val headline = title.lowercase(Locale.ROOT)
         val body = summary.lowercase(Locale.ROOT)
         val rules = linkedMapOf(
@@ -512,11 +481,22 @@ class MainActivity : Activity() {
             }
             if (score >= 2) category else null
         }
-        // Keep every supported category. If none match, retain a topic-specific category;
-        // never return an empty list or an "other"/"unclassified" bucket.
-        return matchedCategories.ifEmpty {
+        // Previously created topic categories are durable rules: reuse them whenever
+        // their exact topic phrase appears again in the headline or summary.
+        val headline = title.lowercase(Locale.ROOT)
+        val body = summary.lowercase(Locale.ROOT)
+        val knownTopicMatches = knownCategories
+            .filterNot { it in categoryOrder }
+            .filter { category ->
+                val phrase = category.lowercase(Locale.ROOT)
+                phrase.length >= 3 && (headline.contains(phrase) || body.contains(phrase))
+            }
+
+        // Every article receives one or more categories. If no fixed or saved topic
+        // rule applies, create a stable topic category from the article text.
+        return (matchedCategories + knownTopicMatches).distinct().ifEmpty {
             listOf(extractTopicCategory(title) ?: deriveDynamicCategory(title, summary))
-        }.distinct()
+        }
     }
 
     private fun deriveDynamicCategory(title: String, summary: String): String {
@@ -588,7 +568,6 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         mainHandler.removeCallbacks(autoRefreshRunnable)
         executor.shutdownNow()
-        semanticClassifier.close()
         super.onDestroy()
     }
 
@@ -603,6 +582,7 @@ class MainActivity : Activity() {
     companion object {
         private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
         private const val CATEGORY_PAGE_SIZE = 50
+        private const val RULE_CLASSIFICATION_VERSION = 2
         private const val MAX_SUMMARY_LENGTH = 400
         private const val VOA_RSS_URL =
             "https://www.voachinese.com/api/zm_yql-vomx-tpeybti"
