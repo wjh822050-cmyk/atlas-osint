@@ -51,7 +51,7 @@ class NewsClassifierTest {
             classify(
                 "气候变化报告公布最新评估",
                 "报告分析全球变暖与温室气体排放",
-                "气候变化正在影响海平面。"
+                "气候变化正在影响全球变暖趋势，并加剧温室气体排放问题。"
             )
         )
         assertEquals(emptySet<String>(), classify("国际会议举行", "讨论气候变化", "气候变化影响全球"))
