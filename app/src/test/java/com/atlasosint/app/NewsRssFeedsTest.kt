@@ -47,4 +47,47 @@ class NewsRssFeedsTest {
             NewsRssFeeds.sourceNameForArticleUrl("https://example.com/article/1")
         )
     }
+    @Test
+    fun acceptsOnlyOfficialDwChineseArticleUrls() {
+        val feed = NewsRssFeed(
+            url = "https://rss.dw.com/rdf/rss-chi-all",
+            sourceName = "德国之声中文网",
+            articleDomain = "dw.com"
+        )
+
+        assertTrue(feed.acceptsArticleLink("https://www.dw.com/zh/example/a-123456"))
+        assertFalse(feed.acceptsArticleLink("https://www.dw.com/en/example/a-123456"))
+        assertFalse(feed.acceptsArticleLink("https://www.dw.com.evil.example/zh/example/a-123456"))
+        assertFalse(feed.acceptsArticleLink("http://www.dw.com/zh/example/a-123456"))
+    }
+
+    @Test
+    fun registersAllVerifiedOfficialDwChineseFeeds() {
+        val dwFeeds = NewsRssFeeds.all.filter { it.sourceName == "德国之声中文网" }
+
+        assertEquals(
+            setOf(
+                "https://rss.dw.com/rdf/rss-chi-all",
+                "https://rss.dw.com/rdf/rss-chi-press",
+                "https://rss.dw.com/rdf/rss-chi-cul",
+                "https://rss.dw.com/rdf/rss-chi-eco",
+                "https://rss.dw.com/rdf/rss-chi-sci"
+            ),
+            dwFeeds.map { it.url }.toSet()
+        )
+        assertEquals(5, dwFeeds.size)
+    }
+
+    @Test
+    fun identifiesDwChinesePublisherFromArticleUrl() {
+        assertEquals(
+            "德国之声中文网",
+            NewsRssFeeds.sourceNameForArticleUrl("https://www.dw.com/zh/example/a-123456")
+        )
+        assertEquals(
+            "未知来源",
+            NewsRssFeeds.sourceNameForArticleUrl("https://www.dw.com/en/example/a-123456")
+        )
+    }
+
 }
