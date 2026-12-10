@@ -363,8 +363,10 @@ class MainActivity : Activity() {
             uri.path.orEmpty().let { it.isNotBlank() && it != "/" }
         val isXinhuaHost = (host == "news.cn" || host.endsWith(".news.cn")) &&
             Regex("^/\\d{8}/[A-Za-z0-9_-]+/c\\.html$").matches(uri.path.orEmpty())
+        val isCctvHost = (host == "news.cctv.com" || host.endsWith(".news.cctv.com")) &&
+            uri.path.orEmpty().startsWith("/")
         if (uri.scheme != "https" ||
-            (!isVoAHost && !isBbcHost && !isDwChineseHost && !isCnaHost && !isFocusTaiwanHost && !isXinhuaHost)) {
+            (!isVoAHost && !isBbcHost && !isDwChineseHost && !isCnaHost && !isFocusTaiwanHost && !isXinhuaHost && !isCctvHost)) {
             Toast.makeText(this, "报道链接无效，已阻止打开。", Toast.LENGTH_SHORT).show()
             return
         }
