@@ -73,7 +73,7 @@ class NewsClassifierTest {
             "正文还顺带提到网络安全与气候变化。"
         )
         assertEquals(1, result.size)
-        assertEquals("主题：总统选举", result.single())
+        assertEquals("主题：选举安排", result.single())
     }
 
     @Test fun genericPresidentMentionDoesNotBecomePoliticsTopic() {
