@@ -54,6 +54,9 @@ internal data class NewsRssFeed(
             "中央社" -> path.startsWith("/news/")
             "中央社（Focus Taiwan 英文）" -> path.isNotBlank() && path != "/"
             "新华社" -> Regex("^/\\d{8}/[A-Za-z0-9_-]+/c\\.html$").matches(path)
+            "朝鲜日报中文网（FeedX 综合 RSS）" ->
+                path == "/client/news/viw.asp" &&
+                    Regex("(?:^|&)nNewsNumb=\\d+(?:&|$)").containsMatchIn(uri.rawQuery.orEmpty())
             else -> true
         }
     }
@@ -119,6 +122,14 @@ internal object NewsRssFeeds {
         articleDomain = "focustaiwan.tw"
     )
 
+    // Existing third-party aggregate RSS for the Chosun Ilbo Chinese site.
+    // Keep it alongside generated section feeds so no currently available items are lost.
+    private val chosunChineseFeedX = NewsRssFeed(
+        url = "https://feedx.net/rss/chosun.xml",
+        sourceName = "朝鲜日报中文网（FeedX 综合 RSS）",
+        articleDomain = "cnnews.chosun.com"
+    )
+
     // RSSHub generates this feed from CCTV News' current news category page.
     // It is a third-party-generated feed; article links remain on news.cctv.com.
     private val cctvNews = NewsRssFeed(
@@ -140,7 +151,7 @@ internal object NewsRssFeeds {
         VoARssFeeds.urls.map { url ->
             NewsRssFeed(url, "美国之音中文网", "voachinese.com")
         } + bbcChinese + dwChinese + reutersFallback + apFallback +
-            cnaChinese + focusTaiwanEnglish + xinhuaNews + cctvNews
+            cnaChinese + focusTaiwanEnglish + xinhuaNews + cctvNews + chosunChineseFeedX
 
     fun sourceNameForArticleUrl(link: String): String {
         val uri = try { URI(link) } catch (_: Exception) { return "未知来源" }
