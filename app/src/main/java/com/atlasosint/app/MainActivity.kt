@@ -161,12 +161,28 @@ class MainActivity : Activity() {
         // fetches subscriptions concurrently without creating one thread per feed.
         refreshCoordinator.execute {
             try {
-                val articles = fetchAllNewsArticles()
-                if (!appIsForeground) {
-                    refreshInProgress.set(false)
-                    return@execute
+                var received = 0
+                fetchAllNewsArticles { batch, completed, sourceTotal, failed ->
+                    if (!appIsForeground) return@fetchAllNewsArticles
+                    received += batch.size
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed || !appIsForeground) return@post
+                        statusView.text = "后台实时更新：已完成 $completed/$sourceTotal 个新闻源，获取 $received 条报道，失败 $failed 个；新报道正在陆续入库…"
+                    }
+                    if (batch.isNotEmpty()) {
+                        articleProcessingExecutor.execute { processFetchedArticles(batch, finishRefresh = false) }
+                    }
                 }
-                articleProcessingExecutor.execute { processFetchedArticles(articles) }
+                articleProcessingExecutor.execute {
+                    if (appIsForeground) {
+                        mainHandler.post {
+                            if (isFinishing || isDestroyed || !appIsForeground) return@post
+                            val now = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+                            statusView.text = "本轮更新完成：共获取 $received 条报道（$now）。"
+                        }
+                    }
+                    refreshInProgress.set(false)
+                }
             } catch (error: Exception) {
                 refreshInProgress.set(false)
                 showRefreshFailure(error)
@@ -174,7 +190,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun processFetchedArticles(articles: List<NewsFeedArticle>) {
+    private fun processFetchedArticles(articles: List<NewsFeedArticle>, finishRefresh: Boolean = true) {
         try {
             if (!appIsForeground) return
             val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
@@ -212,23 +228,11 @@ class MainActivity : Activity() {
                     "更新成功：检查 ${articles.size} 条，新归档 ${newArticles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。"
                 renderCurrentScreen()
             }
-            // Reclassify old records after publishing the newly available index.
-            reclassificationExecutor.execute {
-                reclassifyArchive()
-                val refreshedCounts = archiveDb.getCategoryCounts()
-                cacheCategoryCounts(refreshedCounts)
-                mainHandler.post {
-                    if (isFinishing || isDestroyed || !appIsForeground) return@post
-                    if (refreshedCounts != categoryCounts) {
-                        categoryCounts = refreshedCounts
-                        renderCurrentScreen()
-                    }
-                }
-            }
+
         } catch (error: Exception) {
             showRefreshFailure(error)
         } finally {
-            refreshInProgress.set(false)
+            if (finishRefresh) refreshInProgress.set(false)
         }
     }
 
@@ -473,40 +477,42 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun fetchAllNewsArticles(): List<NewsFeedArticle> {
+    private fun fetchAllNewsArticles(
+        onFeedCompleted: (List<NewsFeedArticle>, Int, Int, Int) -> Unit
+    ) {
         val feeds = NewsRssFeeds.all
-        val futures = feeds.map { feed ->
-            feedExecutor.submit<List<NewsFeedArticle>> { fetchSingleNewsFeed(feed) }
-        }
-        val combined = mutableListOf<NewsFeedArticle>()
-        var failedFeeds = 0
-
-        try {
-            futures.forEach { future ->
-                if (!appIsForeground) {
-                    futures.forEach { it.cancel(true) }
-                    throw InterruptedException("应用已离开前台，停止新闻更新")
-                }
-                try {
-                    combined += future.get()
-                } catch (interrupted: InterruptedException) {
-                    futures.forEach { it.cancel(true) }
-                    Thread.currentThread().interrupt()
-                    throw interrupted
-                } catch (_: Exception) {
-                    failedFeeds++
-                }
+        val completion = java.util.concurrent.ExecutorCompletionService<Pair<NewsRssFeed, List<NewsFeedArticle>>>(feedExecutor)
+        feeds.forEach { feed ->
+            completion.submit<Pair<NewsRssFeed, List<NewsFeedArticle>>> {
+                feed to fetchSingleNewsFeed(feed)
             }
-        } catch (error: Exception) {
-            futures.forEach { it.cancel(true) }
-            throw error
         }
 
-        val uniqueArticles = combined.distinctBy { it.link }
-        if (uniqueArticles.isEmpty()) {
-            throw IOException("所有新闻 RSS 订阅均未能获取有效报道（失败 $failedFeeds/${feeds.size} 个）")
+        var completed = 0
+        var failed = 0
+        var received = 0
+        val seenLinks = HashSet<String>()
+        repeat(feeds.size) {
+            if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
+            try {
+                val (_, articles) = completion.take().get()
+                val fresh = articles.filter { seenLinks.add(it.link) }
+                received += fresh.size
+                completed++
+                onFeedCompleted(fresh, completed, feeds.size, failed)
+            } catch (interrupted: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw interrupted
+            } catch (_: Exception) {
+                completed++
+                failed++
+                onFeedCompleted(emptyList(), completed, feeds.size, failed)
+            }
         }
-        return uniqueArticles
+
+        if (received == 0) {
+            throw IOException("所有新闻 RSS 订阅均未能获取有效报道（失败 $failed/${feeds.size} 个）")
+        }
     }
 
     private fun fetchSingleNewsFeed(feed: NewsRssFeed): List<NewsFeedArticle> {
