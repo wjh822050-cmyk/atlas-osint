@@ -196,6 +196,7 @@ class MainActivity : Activity() {
             val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
             val candidates = articles.filterNot { it.link in knownLinks }
             // Persist feed-validated articles immediately; reachability checks run after titles are visible.
+            val newArticles = candidates
             val knownCategories = archiveDb.getCategoryCounts().keys
             val classifiedArticles = newArticles.map { article ->
                 article.copy(
