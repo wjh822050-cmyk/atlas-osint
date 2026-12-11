@@ -195,7 +195,7 @@ class MainActivity : Activity() {
             if (!appIsForeground) return
             val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
             val candidates = articles.filterNot { it.link in knownLinks }
-            val newArticles = candidates.filter { isArticleLinkReachable(it.link) }
+            // Persist feed-validated articles immediately; reachability checks run after titles are visible.
             val knownCategories = archiveDb.getCategoryCounts().keys
             val classifiedArticles = newArticles.map { article ->
                 article.copy(
@@ -225,7 +225,7 @@ class MainActivity : Activity() {
                 val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
                 categoryCounts = counts
                 statusView.text =
-                    "更新成功：检查 ${articles.size} 条，新归档 ${newArticles.size} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。"
+                    "已入库 ${newArticles.size} 条新报道；本机累计保存 ${totalArchived} 条（${updatedAt}），其余新闻源继续加载…"
                 renderCurrentScreen()
             }
 
