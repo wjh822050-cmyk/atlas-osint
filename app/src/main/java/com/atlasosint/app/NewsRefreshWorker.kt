@@ -92,7 +92,10 @@ class NewsRefreshWorker(
         }
         val uniqueArticles = combined.distinctBy { it.link }
         if (uniqueArticles.isEmpty()) {
-            throw IOException("All configured news RSS subscriptions failed: $failedFeeds/${NewsRssFeeds.all.size}")
+            throw IOException(
+                "All configured news sources failed: $failedFeeds/" +
+                    (NewsRssFeeds.all.size + ChosunChineseSectionFeeds.all.size)
+            )
         }
         return uniqueArticles
     }
@@ -139,7 +142,7 @@ class NewsRefreshWorker(
             connectTimeout = 12_000
             readTimeout = 15_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.17.0")
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.18.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
         }
         try {
