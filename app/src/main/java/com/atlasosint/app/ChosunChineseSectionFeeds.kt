@@ -37,13 +37,13 @@ internal object ChosunChineseSectionFeeds {
     )
 
     fun parse(html: String, pageUrl: String, sectionName: String): List<ChosunSectionArticle> {
-        return parse(Jsoup.parse(html, pageUrl), pageUrl, sectionName)
+        return parse(Jsoup.parse(html, pageUrl), sectionName)
     }
 
     fun parse(input: InputStream, pageUrl: String, sectionName: String): List<ChosunSectionArticle> =
-        parse(Jsoup.parse(input, null, pageUrl), pageUrl, sectionName)
+        parse(Jsoup.parse(input, null, pageUrl), sectionName)
 
-    private fun parse(document: Document, pageUrl: String, sectionName: String): List<ChosunSectionArticle> {
+    private fun parse(document: Document, sectionName: String): List<ChosunSectionArticle> {
         return document.select("a[href*=/client/news/viw.asp]")
             .mapNotNull { anchor ->
                 val link = anchor.absUrl("href")
