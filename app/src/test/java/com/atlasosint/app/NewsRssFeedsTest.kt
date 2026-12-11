@@ -251,7 +251,7 @@ class NewsRssFeedsTest {
     @Test
     fun registersChosunChineseFullCoverageFeed() {
         val feeds = NewsRssFeeds.all.filter {
-            it.sourceName == "朝鲜日报中文网（FeedX 全栏目 RSS）"
+            it.sourceName == "朝鲜日报中文网（FeedX 综合 RSS）"
         }
         assertEquals(1, feeds.size)
         assertEquals("https://feedx.net/rss/chosun.xml", feeds.single().url)
@@ -260,7 +260,7 @@ class NewsRssFeedsTest {
     @Test
     fun acceptsOnlyChosunChineseOriginalArticleLinks() {
         val feed = NewsRssFeeds.all.single {
-            it.sourceName == "朝鲜日报中文网（FeedX 全栏目 RSS）"
+            it.sourceName == "朝鲜日报中文网（FeedX 综合 RSS）"
         }
         assertTrue(feed.acceptsArticleLink(
             "https://cnnews.chosun.com/client/news/viw.asp?nNewsNumb=20261265827&cate=C01&mcate=M1001"
