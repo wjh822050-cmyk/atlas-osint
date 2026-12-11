@@ -80,11 +80,57 @@ class NewsRefreshWorker(
                 failedFeeds++
             }
         }
+        // Generate per-section RSS-equivalent entries from the Chinese site's live listing pages.
+        ChosunChineseSectionFeeds.all.forEach { source ->
+            try {
+                combined += fetchChosunSection(source)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                failedFeeds++
+            }
+        }
         val uniqueArticles = combined.distinctBy { it.link }
         if (uniqueArticles.isEmpty()) {
             throw IOException("All configured news RSS subscriptions failed: $failedFeeds/${NewsRssFeeds.all.size}")
         }
         return uniqueArticles
+    }
+
+
+    private fun fetchChosunSection(source: ChosunSectionSource): List<FeedArticle> {
+        val connection = (URL(source.listingUrl).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8_000
+            readTimeout = 12_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.18.0")
+            setRequestProperty("Accept", "text/html,application/xhtml+xml")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                throw IOException("朝鲜日报中文网 ${source.sectionName} 页面 HTTP $code")
+            }
+            val articles = connection.inputStream.use { input ->
+                ChosunChineseSectionFeeds.parse(input, source.listingUrl, source.sectionName)
+            }.map { article ->
+                FeedArticle(
+                    title = article.title,
+                    link = article.link,
+                    publishedAt = article.publishedAt,
+                    summary = article.summary,
+                    content = article.summary,
+                    publisher = article.publisher
+                )
+            }
+            if (articles.isEmpty()) {
+                throw IOException("朝鲜日报中文网 ${source.sectionName} 栏目没有有效文章")
+            }
+            return articles
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun fetchSingleFeed(feed: NewsRssFeed): List<FeedArticle> {
