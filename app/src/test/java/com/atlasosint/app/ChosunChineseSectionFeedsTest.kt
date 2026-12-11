@@ -103,4 +103,15 @@ class ChosunChineseSectionFeedsTest {
         )
     }
 
+    @Test
+    fun registersTheExistingThirdPartyChosunChineseAggregateRss() {
+        val feed = NewsRssFeeds.all.single { it.sourceName == "朝鲜日报中文网（FeedX 综合 RSS）" }
+        assertEquals("https://feedx.net/rss/chosun.xml", feed.url)
+        assertTrue(feed.acceptsArticleLink(
+            "https://cnnews.chosun.com/client/news/viw.asp?nNewsNumb=20261265821"
+        ))
+        assertFalse(feed.acceptsArticleLink("https://www.chosun.com/politics/example/"))
+        assertFalse(feed.acceptsArticleLink("http://cnnews.chosun.com/client/news/viw.asp?nNewsNumb=123"))
+    }
+
 }
