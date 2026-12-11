@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main, native-android, fix/integrate-latest-news-pipeline, rebuild/0.16.0-verified]
+    branches: [main, native-android, fix/integrate-latest-news-pipeline, rebuild/0.16.0-verified, feat/cctv-xinhua-generated-section-rss]
   pull_request:
     branches: [main]
   workflow_dispatch:
