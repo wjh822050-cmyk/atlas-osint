@@ -152,7 +152,7 @@ internal object GeneratedNewsSectionFeeds {
         val path = uri.path.orEmpty()
         return when (site) {
             GeneratedNewsSite.CCTV ->
-                (host == "cctv.cn" || host.endsWith(".cctv.cn")) &&
+                (host == "cctv.cn" || host.endsWith(".cctv.cn") || host == "cctv.com" || host.endsWith(".cctv.com")) &&
                     Regex("^/20\\d{2}/\\d{2}/\\d{2}/ART[A-Za-z0-9]+\\.shtml$").matches(path)
             GeneratedNewsSite.XINHUA ->
                 (host == "news.cn" || host.endsWith(".news.cn")) &&
