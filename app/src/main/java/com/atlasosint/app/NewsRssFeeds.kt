@@ -54,6 +54,9 @@ internal data class NewsRssFeed(
             "中央社" -> path.startsWith("/news/")
             "中央社（Focus Taiwan 英文）" -> path.isNotBlank() && path != "/"
             "新华社" -> Regex("^/\\d{8}/[A-Za-z0-9_-]+/c\\.html$").matches(path)
+            "朝鲜日报中文网（FeedX 全栏目 RSS）" ->
+                path == "/client/news/viw.asp" &&
+                    Regex("(?:^|&)nNewsNumb=\\d+(?:&|$)").containsMatchIn(uri.rawQuery.orEmpty())
             else -> true
         }
     }
@@ -119,6 +122,14 @@ internal object NewsRssFeeds {
         articleDomain = "focustaiwan.tw"
     )
 
+    // FeedX provides a verified aggregate feed for the Chinese Chosun site.
+    // The Chinese site does not publish separately documented official RSS feeds per section.
+    private val chosunChineseFull = NewsRssFeed(
+        url = "https://feedx.net/rss/chosun.xml",
+        sourceName = "朝鲜日报中文网（FeedX 全栏目 RSS）",
+        articleDomain = "cnnews.chosun.com"
+    )
+
     // RSSHub generates this feed from CCTV News' current news category page.
     // It is a third-party-generated feed; article links remain on news.cctv.com.
     private val cctvNews = NewsRssFeed(
@@ -140,7 +151,7 @@ internal object NewsRssFeeds {
         VoARssFeeds.urls.map { url ->
             NewsRssFeed(url, "美国之音中文网", "voachinese.com")
         } + bbcChinese + dwChinese + reutersFallback + apFallback +
-            cnaChinese + focusTaiwanEnglish + xinhuaNews + cctvNews
+            cnaChinese + focusTaiwanEnglish + xinhuaNews + cctvNews + chosunChineseFull
 
     fun sourceNameForArticleUrl(link: String): String {
         val uri = try { URI(link) } catch (_: Exception) { return "未知来源" }
@@ -160,6 +171,8 @@ internal object NewsRssFeeds {
                 "中央社（Focus Taiwan 英文）"
             host == "news.google.com" && path.startsWith("/rss/articles/") ->
                 "Google News RSS（来源以条目署名为准）"
+            (host == "cnnews.chosun.com" || host.endsWith(".cnnews.chosun.com")) &&
+                path == "/client/news/viw.asp" -> "朝鲜日报中文网"
             (host == "news.cn" || host.endsWith(".news.cn")) &&
                 Regex("^/\\d{8}/[A-Za-z0-9_-]+/c\\.html$").matches(path) -> "新华社"
             (host == "news.cctv.com" || host.endsWith(".news.cctv.com")) -> "央视新闻"
