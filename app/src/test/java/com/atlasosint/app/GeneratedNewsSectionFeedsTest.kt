@@ -87,6 +87,16 @@ class GeneratedNewsSectionFeedsTest {
     }
 
     @Test
+    fun existingXinhuaAggregateFeedAcceptsNestedSectionArticleUrls() {
+        val feed = NewsRssFeeds.all.single { it.sourceName == "新华社" }
+        assertTrue(
+            feed.acceptsArticleLink(
+                "https://www.news.cn/world/20261211/0123456789abcdef0123456789abcdef/c.html"
+            )
+        )
+    }
+
+    @Test
     fun attributesNestedXinhuaAndCctvArticlesToTheirOriginalPublishers() {
         assertEquals(
             "新华社",
