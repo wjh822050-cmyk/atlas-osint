@@ -1,6 +1,6 @@
 # ATLAS OSINT
 
-ATLAS OSINT 是一个轻量级 Android 新闻采集与分类应用。目前接入美国之音中文网、BBC 中文网、德国之声中文网官方 RSS、台湾中央社的 11 个官方中文 RSS 分类源和 Focus Taiwan 英文 RSS，以及通过 RSSHub 生成的新华社新闻聚合 RSS 和央视新闻 RSS（文章链接保留为各自官网原文）。Reuters 与美联社在无官方 API 授权时使用 Google News RSS 降级源，分别校验条目来源为 reuters.com 与 apnews.com。AP 官方 Media API 需按合同授权；AP 官方 RSS 当前请求返回凭据错误，因此未将其作为可用公共源。
+ATLAS OSINT 是一个轻量级 Android 新闻采集与分类应用。目前接入美国之音中文网、BBC 中文网、德国之声中文网官方 RSS、台湾中央社的 11 个官方中文 RSS 分类源和 Focus Taiwan 英文 RSS，朝鲜日报中文网 FeedX 全栏目综合 RSS，以及通过 RSSHub 生成的新华社新闻聚合 RSS 和央视新闻 RSS（文章链接保留为各自官网原文）。Reuters 与美联社在无官方 API 授权时使用 Google News RSS 降级源，分别校验条目来源为 reuters.com 与 apnews.com。AP 官方 Media API 需按合同授权；AP 官方 RSS 当前请求返回凭据错误，因此未将其作为可用公共源。
 
 ## 当前功能
 
@@ -16,7 +16,7 @@ ATLAS OSINT 是一个轻量级 Android 新闻采集与分类应用。目前接�
 
 ## 当前限制
 
-- Reuters 与美联社降级源通过 Google News RSS 分别检索 `site:reuters.com` 和 `site:apnews.com`；两者都不是通讯社官方 API，条目必须带有对应官网来源署名，文章链接为 Google News 跳转链接。
+- 朝鲜日报中文网使用第三方 FeedX 综合 RSS（`https://feedx.net/rss/chosun.xml`），接入其中文站文章流并保留 `cnnews.chosun.com` 原文链接；官网目前未公开各栏目独立 RSS，因此不虚构栏目订阅地址。该综合源由第三方维护，非朝鲜日报官方 RSS，若其服务中断需另行切换采集方式。\n- Reuters 与美联社降级源通过 Google News RSS 分别检索 `site:reuters.com` 和 `site:apnews.com`；两者都不是通讯社官方 API，条目必须带有对应官网来源署名，文章链接为 Google News 跳转链接。
 - 中央社中文来源使用中央社官方 RSS 目录列出的 11 个分类 feed；Focus Taiwan 英文来源使用 CNA 英文新闻 RSS。中央社 RSS 仅提供标题、前言、文章链接等摘要信息，应用保留媒体署名和原文链接，不抓取或重制全文。
 - 央视新闻使用 RSSHub 的 `https://rsshub.app/cctv/news` 聚合订阅；实测返回 2026-12-10 的最新新闻条目，原文链接指向 `news.cctv.com`。该 RSS 由 RSSHub 第三方生成，并非央视官方 RSS；旧官方 RSS 地址已确认过时，因此不使用。\n- 新华社官方旧 RSS 目录列出的中文和英文频道地址已逐一实测；中文源最新条目主要停留在 2013—2023 年，英文源主要停留在 2017—2020 年，另有失效地址，因此没有接入这些陈旧地址。当前改用 RSSHub 的 `https://rsshub.app/news/whxw` 聚合订阅；该路由实时读取新华网当前新闻列表，保留 `news.cn` 原文链接。RSSHub 是第三方生成服务，并非新华社官方 RSS；应用将其标注为新华社，并将源站 HTTP 文章链接规范化为 HTTPS。
 - AP 官方 Media API 可程序化访问已授权内容，范围受合同权益约束；AP 官方 RSS 地址当前请求返回凭据错误，故当前使用 Google News RSS 降级。Google News RSS 标注仅供个人非商业 feed reader 使用。
@@ -42,6 +42,6 @@ APK 输出位置：`app/build/outputs/apk/debug/app-debug.apk`。
 ## 应用信息
 
 - 应用 ID：`com.atlasosint.app`
-- 当前版本：`0.17.0`（versionCode 17）
+- 当前版本：`0.18.0`（versionCode 18）
 - 数据库：Android 内置 SQLite
 - 第三方运行时依赖：无
