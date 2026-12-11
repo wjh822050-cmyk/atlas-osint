@@ -163,6 +163,8 @@ internal object NewsRssFeeds {
             (host == "news.cn" || host.endsWith(".news.cn")) &&
                 Regex("^/\\d{8}/[A-Za-z0-9_-]+/c\\.html$").matches(path) -> "新华社"
             (host == "news.cctv.com" || host.endsWith(".news.cctv.com")) -> "央视新闻"
+            host == "cnnews.chosun.com" && path == "/client/news/viw.asp" ->
+                "朝鲜日报中文网"
             else -> "未知来源"
         }
     }
