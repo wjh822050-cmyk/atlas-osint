@@ -59,6 +59,22 @@ class GeneratedNewsSectionFeedsTest {
     }
 
     @Test
+    fun acceptsBothOfficialCctvArticleHostFamilies() {
+        assertTrue(
+            GeneratedNewsSectionFeeds.isOriginalArticleUrl(
+                "https://news.cctv.cn/2026/12/11/ARTInPsPgfEoU5Tufs3iDlGr261211.shtml",
+                GeneratedNewsSite.CCTV
+            )
+        )
+        assertTrue(
+            GeneratedNewsSectionFeeds.isOriginalArticleUrl(
+                "https://news.cctv.com/2026/12/11/ARTInPsPgfEoU5Tufs3iDlGr261211.shtml",
+                GeneratedNewsSite.CCTV
+            )
+        )
+    }
+
+    @Test
     fun rejectsForeignDomainsNonHttpsAndNonArticlePages() {
         assertFalse(
             GeneratedNewsSectionFeeds.isOriginalArticleUrl(
