@@ -48,7 +48,7 @@ class ChosunChineseSectionFeedsTest {
         assertEquals(1, articles.size)
         assertEquals("测试新闻标题", articles.single().title)
         assertEquals("测试摘要内容", articles.single().summary)
-        assertEquals("2026-12-10", articles.single().publishedAt)
+        assertEquals("2026-12-10T00:00:00.000Z", articles.single().publishedAt)
         assertEquals(
             "https://cnnews.chosun.com/client/news/viw.asp?nNewsNumb=20261265821&cate=C01&mcate=M1001",
             articles.single().link
