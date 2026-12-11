@@ -53,7 +53,7 @@ internal data class NewsRssFeed(
             "德国之声中文网" -> path.startsWith("/zh/")
             "中央社" -> path.startsWith("/news/")
             "中央社（Focus Taiwan 英文）" -> path.isNotBlank() && path != "/"
-            "新华社" -> Regex("^/\\d{8}/[A-Za-z0-9_-]+/c\\.html$").matches(path)
+            "新华社" -> Regex("^/(?:[A-Za-z0-9_-]+/)*20\\d{6}/[A-Fa-f0-9]{32}/c\\.html$").matches(path)
             "朝鲜日报中文网（FeedX 综合 RSS）" ->
                 path == "/client/news/viw.asp" &&
                     Regex("(?:^|&)nNewsNumb=\\d+(?:&|$)").containsMatchIn(uri.rawQuery.orEmpty())
@@ -172,8 +172,9 @@ internal object NewsRssFeeds {
             host == "news.google.com" && path.startsWith("/rss/articles/") ->
                 "Google News RSS（来源以条目署名为准）"
             (host == "news.cn" || host.endsWith(".news.cn")) &&
-                Regex("^/\\d{8}/[A-Za-z0-9_-]+/c\\.html$").matches(path) -> "新华社"
-            (host == "news.cctv.com" || host.endsWith(".news.cctv.com")) -> "央视新闻"
+                Regex("^/(?:[A-Za-z0-9_-]+/)*20\\d{6}/[A-Fa-f0-9]{32}/c\\.html$").matches(path) -> "新华社"
+            (host == "cctv.cn" || host.endsWith(".cctv.cn") || host == "cctv.com" || host.endsWith(".cctv.com")) &&
+                Regex("^/20\\d{2}/\\d{2}/\\d{2}/ART[A-Za-z0-9]+\\.shtml$").matches(path) -> "央视新闻"
             host == "cnnews.chosun.com" && path == "/client/news/viw.asp" ->
                 "朝鲜日报中文网"
             else -> "未知来源"

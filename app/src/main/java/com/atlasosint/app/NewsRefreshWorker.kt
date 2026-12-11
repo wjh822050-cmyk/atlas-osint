@@ -8,6 +8,11 @@ import androidx.work.WorkerParameters
 import java.io.IOException
 import java.net.URL
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
@@ -68,7 +73,7 @@ class NewsRefreshWorker(
         }
     }
 
-    private fun fetchFeed(): List<FeedArticle> {
+    private suspend fun fetchFeed(): List<FeedArticle> {
         val combined = mutableListOf<FeedArticle>()
         var failedFeeds = 0
         NewsRssFeeds.all.forEach { feed ->
@@ -90,11 +95,32 @@ class NewsRefreshWorker(
                 failedFeeds++
             }
         }
+
+        // Fetch the uncovered CCTV and Xinhua section pages concurrently, with a
+        // small bound so a full refresh does not create dozens of simultaneous requests.
+        val sectionResults = coroutineScope {
+            val semaphore = Semaphore(6)
+            GeneratedNewsSectionFeeds.all.map { source ->
+                async(Dispatchers.IO) {
+                    semaphore.withPermit {
+                        try {
+                            fetchGeneratedSection(source) to false
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            emptyList<FeedArticle>() to true
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        failedFeeds += sectionResults.count { it.second }
+        sectionResults.forEach { (articles, _) -> combined += articles }
         val uniqueArticles = combined.distinctBy { it.link }
         if (uniqueArticles.isEmpty()) {
             throw IOException(
                 "All configured news sources failed: $failedFeeds/" +
-                    (NewsRssFeeds.all.size + ChosunChineseSectionFeeds.all.size)
+                    (NewsRssFeeds.all.size + ChosunChineseSectionFeeds.all.size + GeneratedNewsSectionFeeds.all.size)
             )
         }
         return uniqueArticles
@@ -107,7 +133,7 @@ class NewsRefreshWorker(
             connectTimeout = 8_000
             readTimeout = 12_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.18.0")
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.19.0")
             setRequestProperty("Accept", "text/html,application/xhtml+xml")
         }
         try {
@@ -136,13 +162,44 @@ class NewsRefreshWorker(
         }
     }
 
+    private fun fetchGeneratedSection(source: GeneratedNewsSectionSource): List<FeedArticle> {
+        val connection = (URL(source.listingUrl).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8_000
+            readTimeout = 12_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.19.0")
+            setRequestProperty("Accept", "text/html,application/xhtml+xml")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) throw IOException("${source.publisher} 栏目页面 HTTP $code")
+            val articles = connection.inputStream.use { input ->
+                GeneratedNewsSectionFeeds.parse(input, source.listingUrl, source)
+            }.map { article ->
+                FeedArticle(
+                    title = article.title,
+                    link = article.link,
+                    publishedAt = article.publishedAt,
+                    summary = article.summary,
+                    content = article.summary,
+                    publisher = article.publisher
+                )
+            }
+            if (articles.isEmpty()) throw IOException("${source.publisher} 页面没有解析到有效文章")
+            return articles
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     private fun fetchSingleFeed(feed: NewsRssFeed): List<FeedArticle> {
         val connection = (URL(feed.url).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12_000
             readTimeout = 15_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.18.0")
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.19.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
         }
         try {
