@@ -87,4 +87,20 @@ class ChosunChineseSectionFeedsTest {
         assertTrue(articles.single().link.contains("nNewsNumb=123"))
         assertFalse(articles.single().publisher.contains("未知"))
     }
+    @Test
+    fun attributesChosunChineseOriginalArticleUrlsToTheChineseSite() {
+        assertEquals(
+            "朝鲜日报中文网",
+            NewsRssFeeds.sourceNameForArticleUrl(
+                "https://cnnews.chosun.com/client/news/viw.asp?nNewsNumb=20261265821"
+            )
+        )
+        assertEquals(
+            "未知来源",
+            NewsRssFeeds.sourceNameForArticleUrl(
+                "https://cnnews.chosun.com/client/news/lst.asp?cate=C01"
+            )
+        )
+    }
+
 }
