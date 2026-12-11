@@ -44,7 +44,7 @@ internal object ChosunChineseSectionFeeds {
         parse(Jsoup.parse(input, null, pageUrl), sectionName)
 
     private fun parse(document: Document, sectionName: String): List<ChosunSectionArticle> {
-        return document.select("a[href*=/client/news/viw.asp]")
+        return document.select("a[href*=\"/client/news/viw.asp\"]")
             .mapNotNull { anchor ->
                 val link = anchor.absUrl("href")
                 if (!isOriginalArticleUrl(link)) return@mapNotNull null
