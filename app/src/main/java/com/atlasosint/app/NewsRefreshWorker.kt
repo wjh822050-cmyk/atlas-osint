@@ -120,7 +120,7 @@ class NewsRefreshWorker(
         if (uniqueArticles.isEmpty()) {
             throw IOException(
                 "All configured news sources failed: $failedFeeds/" +
-                    (NewsRssFeeds.all.size + ChosunChineseSectionFeeds.all.size)
+                    (NewsRssFeeds.all.size + ChosunChineseSectionFeeds.all.size + GeneratedNewsSectionFeeds.all.size)
             )
         }
         return uniqueArticles
