@@ -42,6 +42,11 @@ APK 输出位置：`app/build/outputs/apk/debug/app-debug.apk`。
 ## 应用信息
 
 - 应用 ID：`com.atlasosint.app`
-- 当前版本：`0.17.0`（versionCode 17）
+- 当前版本：`0.18.0`（versionCode 18）
 - 数据库：Android 内置 SQLite
 - 第三方运行时依赖：无
+
+
+### 朝鲜日报中文网栏目采集
+
+- 朝鲜日报中文网：官网未提供栏目独立 RSS 的栏目，应用直接读取韩半岛、两岸三地、国际、经济、评论、韩流广场和全部文章七个中文栏目列表页，并在本地转换为 RSS 等价文章流；仅收录 `cnnews.chosun.com` 的 HTTPS 原文文章链接。
