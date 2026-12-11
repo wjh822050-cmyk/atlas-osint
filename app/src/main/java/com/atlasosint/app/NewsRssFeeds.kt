@@ -53,7 +53,7 @@ internal data class NewsRssFeed(
             "德国之声中文网" -> path.startsWith("/zh/")
             "中央社" -> path.startsWith("/news/")
             "中央社（Focus Taiwan 英文）" -> path.isNotBlank() && path != "/"
-            "新华社" -> Regex("^/\\d{8}/[A-Za-z0-9_-]+/c\\.html$").matches(path)
+            "新华社" -> Regex("^/(?:[A-Za-z0-9_-]+/)*20\\d{6}/[A-Fa-f0-9]{32}/c\\.html$").matches(path)
             "朝鲜日报中文网（FeedX 综合 RSS）" ->
                 path == "/client/news/viw.asp" &&
                     Regex("(?:^|&)nNewsNumb=\\d+(?:&|$)").containsMatchIn(uri.rawQuery.orEmpty())
