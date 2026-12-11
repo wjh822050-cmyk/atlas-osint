@@ -1,6 +1,8 @@
 package com.atlasosint.app
 
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import java.io.InputStream
 import java.net.URI
 
 /**
@@ -35,7 +37,13 @@ internal object ChosunChineseSectionFeeds {
     )
 
     fun parse(html: String, pageUrl: String, sectionName: String): List<ChosunSectionArticle> {
-        val document = Jsoup.parse(html, pageUrl)
+        return parse(Jsoup.parse(html, pageUrl), pageUrl, sectionName)
+    }
+
+    fun parse(input: InputStream, pageUrl: String, sectionName: String): List<ChosunSectionArticle> =
+        parse(Jsoup.parse(input, null, pageUrl), pageUrl, sectionName)
+
+    private fun parse(document: Document, pageUrl: String, sectionName: String): List<ChosunSectionArticle> {
         return document.select("a[href*=/client/news/viw.asp]")
             .mapNotNull { anchor ->
                 val link = anchor.absUrl("href")
