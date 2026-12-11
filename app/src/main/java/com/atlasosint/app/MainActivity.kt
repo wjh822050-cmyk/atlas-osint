@@ -484,7 +484,7 @@ class MainActivity : Activity() {
         val feeds = NewsRssFeeds.all
         val completion = java.util.concurrent.ExecutorCompletionService<Pair<NewsRssFeed, List<NewsFeedArticle>>>(feedExecutor)
         feeds.forEach { feed ->
-            completion.submit<Pair<NewsRssFeed, List<NewsFeedArticle>>> {
+            completion.submit {
                 feed to fetchSingleNewsFeed(feed)
             }
         }
