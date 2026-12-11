@@ -171,6 +171,6 @@ internal object GeneratedNewsSectionFeeds {
         return NewsPublicationTime.normalize(normalized)
     }
 
-    private val DATE_IN_URL = Regex("20\\d{6,8}")
+    private val DATE_IN_URL = Regex("20\\d{2}/\\d{2}/\\d{2}|20\\d{6,8}")
     private val DATE_IN_TEXT = Regex("20\\d{2}[-/]\\d{2}[-/]\\d{2}")
 }
