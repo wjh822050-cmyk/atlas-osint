@@ -141,7 +141,7 @@ internal data class NewsEventRating(
             "government implements the policy"
         )
         private val INTERNATIONAL_AGREEMENT_EVENTS = listOf(
-            "两国签署停火协议", "双方签署停火协议", "签署和平协议",
+            "两国签署停火协议", "两国政府签署停火协议", "双方签署停火协议", "签署和平协议",
             "两国签署条约", "多国达成协议", "ceasefire agreement signed",
             "peace agreement signed", "treaty signed by"
         )
