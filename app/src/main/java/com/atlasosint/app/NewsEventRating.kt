@@ -24,10 +24,10 @@ internal data class NewsEventRating(
             val deaths = if (incident) extractMaximumCount(evidence, DEATH_PATTERNS) else 0
             val injured = if (incident) extractMaximumCount(evidence, INJURY_PATTERNS) else 0
 
-            // A proposed, threatened, or merely forecast event is not treated as
-            // an accomplished high-impact event.
-            val hypothetical = FUTURE_OR_HYPOTHETICAL_TERMS.any(evidence::contains)
-            if (hypothetical) return rating(2)
+            // Only downgrade when the headline explicitly frames the event itself
+            // as a proposal, threat, or future possibility. A future-looking
+            // sentence elsewhere in the article must not erase a completed event.
+            if (FUTURE_EVENT_PATTERNS.any { it.containsMatchIn(headline) }) return rating(2)
 
             if (deaths >= 1_000 || injured >= 1_000 ||
                 CATASTROPHIC_EVENTS.any(evidence::contains)
@@ -104,10 +104,11 @@ internal data class NewsEventRating(
             "explosion", "shooting", "attack", "crash", "earthquake", "flood",
             "fire", "massacre", "casualties"
         )
-        private val FUTURE_OR_HYPOTHETICAL_TERMS = listOf(
-            "可能", "或将", "计划", "拟", "考虑", "准备", "预计", "预期",
-            "威胁", "警告称", "如果", "或许", "proposes", "plans to", "may ",
-            "might ", "could ", "threatens", "warns that", "expected to"
+        private val FUTURE_EVENT_PATTERNS = listOf(
+            Regex("""(?:可能|或将|计划|拟|考虑|准备|威胁|扬言|警告称).{0,18}(?:发动|实施|发起|袭击|入侵|攻击|开战|全面战争|军事行动)"""),
+            Regex("""(?:发动|实施|发起|袭击|入侵|攻击|开战).{0,10}(?:计划|拟|可能|或将)"""),
+            Regex("""(?:plans? to|threatens? to|may launch|might launch|could launch|proposes? to).{0,45}(?:attack|invade|strike|war|military operation)"""),
+            Regex("""(?:attack|invasion|strike|war).{0,30}(?:planned|proposed|threatened|may happen)""")
         )
         private val CATASTROPHIC_EVENTS = listOf(
             "核战争爆发", "核打击发生", "核爆炸", "世界大战爆发",
