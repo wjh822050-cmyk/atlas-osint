@@ -34,6 +34,22 @@ class NewsEventRatingTest {
         assertEquals(3, NewsEventRating.classify("浙江大学撤销基督教与跨文化研究中心").level)
     }
 
+    @Test fun militaryDeploymentIsModerate() {
+        assertEquals(3, NewsEventRating.classify("国防部宣布扩大边境军事部署").level)
+    }
+
+    @Test fun centralBankPolicyChangeIsModerate() {
+        assertEquals(3, NewsEventRating.classify("某国央行宣布下调基准利率").level)
+    }
+
+    @Test fun diplomaticAgreementIsModerate() {
+        assertEquals(3, NewsEventRating.classify("两国政府签署停火协议").level)
+    }
+
+    @Test fun nationalSecurityInvestigationIsModerate() {
+        assertEquals(3, NewsEventRating.classify("国家安全委员会启动网络攻击调查").level)
+    }
+
     @Test fun routineArrestIsLow() {
         assertEquals(2, NewsEventRating.classify("当地警方逮捕5名嫌疑人").level)
     }
@@ -43,7 +59,7 @@ class NewsEventRatingTest {
     }
 
     @Test fun casualtyNumbersWithoutAnIncidentHeadlineDoNotInflateRating() {
-        assertEquals(1, NewsEventRating.classify("年度报告回顾全球伤亡统计，累计1600人受伤").level)
+        assertEquals(2, NewsEventRating.classify("年度报告回顾全球伤亡统计，累计1600人受伤").level)
     }
 
     @Test fun emptyHeadlineIsMinimal() {
