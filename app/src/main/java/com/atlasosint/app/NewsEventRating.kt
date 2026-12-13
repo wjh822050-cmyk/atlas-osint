@@ -57,7 +57,8 @@ internal data class NewsEventRating(
             // Scope and operational consequences add weight only when supported
             // by concrete wording in the report.
             if (NATIONAL_SCOPE_TERMS.any(evidence::contains)) impact += 1
-            if (CROSS_BORDER_SCOPE_TERMS.any(evidence::contains)) impact += 2
+            if (CROSS_BORDER_SCOPE_TERMS.any(evidence::contains)) impact += 1
+            if (CROSS_BORDER_ATTACK_EVENTS.any(evidence::contains)) impact += 2
             if (WIDESPREAD_DISRUPTION_TERMS.any(evidence::contains)) impact += 3
             if (CRITICAL_SYSTEM_IMPACT_TERMS.any(evidence::contains)) impact += 2
 
@@ -217,6 +218,10 @@ internal data class NewsEventRating(
         private val CROSS_BORDER_SCOPE_TERMS = listOf(
             "跨境", "两国", "多国", "多个国家", "国际范围", "地区性冲突",
             "cross-border", "multinational", "internationally"
+        )
+        private val CROSS_BORDER_ATTACK_EVENTS = listOf(
+            "跨境导弹袭击", "跨境袭击", "跨境军事打击",
+            "cross-border attack", "cross-border missile strike"
         )
         private val WIDESPREAD_DISRUPTION_TERMS = listOf(
             "全国停电", "大范围停电", "大面积断电", "全国网络中断",
