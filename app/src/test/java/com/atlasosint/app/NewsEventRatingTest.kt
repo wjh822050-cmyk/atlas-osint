@@ -83,6 +83,14 @@ class NewsEventRatingTest {
         assertEquals(1, NewsEventRating.classify("某公司发布新款智能手机").level)
     }
 
+    @Test fun fullArticleContentIsUsedWhenFeedSummaryIsBrief() {
+        assertEquals(4, NewsEventRating.classify(
+            "工厂发生严重事故",
+            "事故原因正在调查。",
+            "官方确认爆炸造成120人死亡，周边多个城镇疏散。"
+        ).level)
+    }
+
     @Test fun unknownHeadlineDefaultsToLowNotMinimal() {
         assertEquals(2, NewsEventRating.classify("一项地方公共服务调整").level)
     }
