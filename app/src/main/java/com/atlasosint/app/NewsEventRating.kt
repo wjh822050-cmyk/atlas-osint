@@ -50,6 +50,7 @@ internal data class NewsEventRating(
             if (NATIONAL_OUTCOME_EVENTS.any(evidence::contains)) impact += 3
             if (NATIONAL_INSTITUTION_EVENTS.any(evidence::contains)) impact += 3
             if (MAJOR_POLICY_EVENTS.any(evidence::contains)) impact += 3
+            if (SANCTIONS_DECISION_EVENTS.any(evidence::contains)) impact += 3
             if (INTERNATIONAL_AGREEMENT_EVENTS.any(evidence::contains)) impact += 3
             if (SIGNIFICANT_CURRENT_AFFAIRS_EVENTS.any(evidence::contains)) impact += 1
 
@@ -156,7 +157,11 @@ internal data class NewsEventRating(
             "中央银行上调基准利率", "国会通过法案", "议会通过法案",
             "政府正式实施", "政策正式生效", "central bank cuts its benchmark rate",
             "central bank raises its benchmark rate", "parliament passes the bill",
-            "government implements the policy"
+            "government implements the policy", "国家财政预算案", "全国财政预算", "国家预算案"
+        )
+        private val SANCTIONS_DECISION_EVENTS = listOf(
+            "宣布对", "实施新制裁", "实施制裁", "解除制裁",
+            "sanctions imposed", "sanctions lifted"
         )
         private val INTERNATIONAL_AGREEMENT_EVENTS = listOf(
             "两国签署停火协议", "两国政府签署停火协议", "双方签署停火协议", "签署和平协议",
