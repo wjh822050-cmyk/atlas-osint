@@ -4,10 +4,11 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * Estimates the significance of a reported event from its headline and feed summary.
+ * Rates the real-world impact described in a news headline and feed summary.
  *
- * This is a transparent local heuristic, not a formal intelligence-community assessment.
- * Missing a narrow keyword must not automatically make a real-world news event "极低".
+ * This is a conservative local heuristic. It does not infer that a threatened,
+ * proposed, or planned action has already happened, and it does not measure
+ * intelligence value. The available evidence is limited to title + summary.
  */
 internal data class NewsEventRating(
     val level: Int,
@@ -16,55 +17,54 @@ internal data class NewsEventRating(
     companion object {
         fun classify(title: String, summary: String = ""): NewsEventRating {
             val headline = normalize(title)
-            val context = normalize("$title $summary")
+            val evidence = normalize("$title $summary")
             if (headline.isBlank()) return rating(1)
 
-            val incident = INCIDENT_TERMS.any(headline::contains)
-            val deaths = if (incident) extractMaximumCount(context, DEATH_PATTERNS) else 0
-            val injured = if (incident) extractMaximumCount(context, INJURY_PATTERNS) else 0
+            val incident = INCIDENT_TERMS.any(evidence::contains)
+            val deaths = if (incident) extractMaximumCount(evidence, DEATH_PATTERNS) else 0
+            val injured = if (incident) extractMaximumCount(evidence, INJURY_PATTERNS) else 0
 
-            if (deaths >= 10 || injured >= 1_000 || CRITICAL_TERMS.any(context::contains)) {
-                return rating(5)
-            }
-            if (deaths >= 1 || injured >= 100 || HIGH_TERMS.any(context::contains)) {
-                return rating(4)
-            }
+            // A proposed, threatened, or merely forecast event is not treated as
+            // an accomplished high-impact event.
+            val hypothetical = FUTURE_OR_HYPOTHETICAL_TERMS.any(evidence::contains)
+            if (hypothetical) return rating(2)
 
-            val strategicDomain = STRATEGIC_DOMAIN_TERMS.any(context::contains)
-            val consequentialAction = CONSEQUENCE_TERMS.any(context::contains)
-            val stateActor = STATE_ACTOR_TERMS.any(context::contains)
+            if (deaths >= 1_000 || injured >= 1_000 ||
+                CATASTROPHIC_EVENTS.any(evidence::contains)
+            ) return rating(5)
 
-            // Strategic subject + consequential action is meaningful even when the
-            // headline uses unfamiliar wording and does not match a narrow phrase.
-            if (strategicDomain && consequentialAction && (stateActor || headline.length > 12)) {
-                return rating(3)
-            }
-            if (isMajorInstitutionalOrNationalEvent(context)) return rating(3)
+            if (deaths >= 100 || injured >= 100 ||
+                NATIONAL_CRISIS_EVENTS.any(evidence::contains) ||
+                MAJOR_CONFLICT_EVENTS.any(evidence::contains) ||
+                SEVERE_ECONOMIC_EVENTS.any(evidence::contains)
+            ) return rating(4)
 
-            // Reserve 极低 for clearly non-current-affairs material. An unmatched,
-            // non-empty news headline defaults to 低 rather than being discarded.
-            if (NON_INTELLIGENCE_TERMS.any(headline::contains) &&
-                !strategicDomain && !stateActor) return rating(1)
+            if (deaths >= 10 || injured >= 100 ||
+                NATIONAL_OUTCOME_EVENTS.any(evidence::contains) ||
+                MAJOR_POLICY_EVENTS.any(evidence::contains) ||
+                INTERNATIONAL_AGREEMENT_EVENTS.any(evidence::contains)
+            ) return rating(3)
 
-            if (LOW_TERMS.any(context::contains)) return rating(2)
+            // Small/local incidents, arrests, demonstrations, limited deployments
+            // and institution-specific changes remain low-impact events.
+            if (LOCAL_EVENT_TERMS.any(evidence::contains) ||
+                LIMITED_ACTION_TERMS.any(evidence::contains)
+            ) return rating(2)
+
+            if (NON_CURRENT_AFFAIRS_TERMS.any(headline::contains)) return rating(1)
+
+            // Unknown headlines are not silently labelled "minimal"; absent
+            // evidence of broad consequences, use the conservative low level.
             return rating(2)
-        }
-
-        private fun isMajorInstitutionalOrNationalEvent(text: String): Boolean {
-            val election = ELECTION_TERMS.any(text::contains)
-            val courtAction = COURT_TERMS.any(text::contains) &&
-                (GOVERNMENT_TERMS.any(text::contains) || LEADERSHIP_TERMS.any(text::contains))
-            val institutionalChange = INSTITUTION_TERMS.any(text::contains) &&
-                CHANGE_TERMS.any(text::contains)
-            val nationalPolicy = POLICY_TERMS.any(text::contains) &&
-                (GOVERNMENT_TERMS.any(text::contains) || STATE_ACTOR_TERMS.any(text::contains))
-            return election || courtAction || institutionalChange || nationalPolicy
         }
 
         private fun extractMaximumCount(text: String, patterns: List<Regex>): Int =
             patterns.maxOfOrNull { pattern ->
                 pattern.findAll(text).mapNotNull { match ->
-                    match.groupValues.getOrNull(1)?.replace(",", "")?.replace("，", "")?.toIntOrNull()
+                    match.groupValues.getOrNull(1)
+                        ?.replace(",", "")
+                        ?.replace("，", "")
+                        ?.toIntOrNull()
                 }.maxOrNull() ?: 0
             } ?: 0
 
@@ -95,92 +95,71 @@ internal data class NewsEventRating(
             Regex("""(?:受伤人数|伤者)(?:增至|达到|为|超过|逾)?\s*(\d[\d,，]*)""")
         )
         private val INCIDENT_TERMS = listOf(
-            "爆炸", "爆燃", "枪击", "袭击", "恐怖袭击", "事故", "火灾", "地震",
-            "洪水", "坠机", "空难", "车祸", "列车脱轨", "踩踏", "冲突",
+            "爆炸", "爆燃", "枪击", "袭击", "事故", "火灾", "地震", "洪水",
+            "坠机", "空难", "车祸", "列车脱轨", "踩踏", "冲突",
             "explosion", "shooting", "attack", "crash", "earthquake", "flood",
             "fire", "massacre", "casualties"
         )
-        private val CRITICAL_TERMS = listOf(
-            "核攻击", "核打击", "核爆炸", "核战争", "全国紧急状态",
-            "战争爆发", "全面入侵", "大规模伤亡", "mass casualty",
-            "nuclear attack", "nuclear strike", "nuclear war", "war breaks out",
-            "full-scale invasion"
+        private val FUTURE_OR_HYPOTHETICAL_TERMS = listOf(
+            "可能", "或将", "计划", "拟", "考虑", "准备", "预计", "预期",
+            "威胁", "警告称", "如果", "或许", "proposes", "plans to", "may ",
+            "might ", "could ", "threatens", "warns that", "expected to"
         )
-        private val HIGH_TERMS = listOf(
-            "大规模枪击", "恐怖袭击", "刺杀", "暗杀", "政变", "总统病危",
-            "总统病情严重", "国家元首病危", "首相病危", "总理病危",
-            "军事基地遭袭", "军队交火", "军事动员", "全面制裁",
-            "assassination", "terrorist attack", "mass shooting", "armed coup",
-            "military mobilization", "military base attacked",
-            "president critically ill", "head of state critically ill"
+        private val CATASTROPHIC_EVENTS = listOf(
+            "核战争爆发", "核打击发生", "核爆炸", "世界大战爆发",
+            "国家崩溃", "国家解体", "全球金融体系崩溃",
+            "nuclear war begins", "nuclear detonation", "world war breaks out",
+            "state collapse", "global financial system collapse"
         )
-        private val STRATEGIC_DOMAIN_TERMS = listOf(
-            "军事", "军队", "国防", "武装部队", "边境", "领土", "安全局势",
-            "外交", "国际关系", "地缘政治", "制裁", "关税", "贸易战",
-            "政府", "总统", "总理", "首相", "内阁", "国会", "议会",
-            "央行", "中央银行", "利率", "主权债务", "能源供应", "石油",
-            "天然气", "核能", "关键矿产", "半导体", "人工智能监管",
-            "情报机构", "网络攻击", "关键基础设施", "公共卫生",
-            "military", "armed forces", "defense", "border", "territory",
-            "security", "diplomacy", "geopolitical", "sanctions", "tariffs",
-            "trade war", "government", "president", "prime minister",
-            "cabinet", "parliament", "central bank", "interest rate",
-            "sovereign debt", "energy supply", "oil", "gas", "nuclear",
-            "critical minerals", "semiconductor", "intelligence agency",
-            "cyberattack", "critical infrastructure", "public health"
+        private val NATIONAL_CRISIS_EVENTS = listOf(
+            "政变成功", "军方夺取政权", "政府垮台", "国家元首被推翻",
+            "全国进入紧急状态", "全国性金融危机", "主权债务违约",
+            "成功政变", "government collapses", "successful coup",
+            "national emergency declared", "sovereign default",
+            "nationwide financial crisis"
         )
-        private val CONSEQUENCE_TERMS = listOf(
-            "宣布", "通过", "批准", "否决", "签署", "生效", "实施", "撤销",
-            "部署", "调动", "撤军", "升级", "扩大", "暂停", "中止", "退出",
-            "制裁", "谈判", "协议", "条约", "改革", "重组", "解散", "辞职",
-            "下台", "罢免", "接管", "国有化", "违约", "降息", "加息", "下调", "上调",
-            "封锁", "关闭", "启动调查", "调查", "发动", "占领", "承认",
-            "announces", "approves", "passes", "signs", "implements",
-            "deploys", "mobilizes", "withdraws", "escalates", "suspends",
-            "sanctions", "negotiates", "agreement", "treaty", "reforms",
-            "dissolves", "resigns", "dismisses", "takes control",
-            "nationalizes", "defaults", "cuts rates", "raises rates",
-            "blockade", "launches investigation", "invades", "recognizes"
+        private val MAJOR_CONFLICT_EVENTS = listOf(
+            "全面战争爆发", "大规模武装冲突爆发", "全面入侵", "发动全面战争",
+            "跨境军事入侵", "full-scale war begins", "large-scale armed conflict",
+            "full-scale invasion", "launches a full-scale war"
         )
-        private val STATE_ACTOR_TERMS = listOf(
-            "政府", "总统", "总理", "首相", "国会", "议会", "军方", "军队",
-            "央行", "外交部", "国防部", "法院", "最高法院", "国家安全委员会",
-            "government", "president", "prime minister", "parliament",
-            "military", "central bank", "foreign ministry", "defense ministry",
-            "supreme court", "national security council"
+        private val SEVERE_ECONOMIC_EVENTS = listOf(
+            "金融体系崩溃", "货币崩溃", "恶性通货膨胀", "全国经济崩溃",
+            "financial system collapses", "currency collapse", "hyperinflation",
+            "economic collapse"
         )
-        private val ELECTION_TERMS = listOf(
-            "选举结果", "决选结果", "决选", "大选结果", "国会选举", "议会选举",
-            "election results", "runoff election"
+        private val NATIONAL_OUTCOME_EVENTS = listOf(
+            "全国大选结果", "总统选举结果", "议会选举结果", "国会选举结果",
+            "全国选举结果", "national election results", "parliamentary election results"
         )
-        private val COURT_TERMS = listOf(
-            "法院阻止", "法官阻止", "法院裁定", "法院判决", "法庭裁决",
-            "judge blocks", "court blocks", "court ruling"
+        private val MAJOR_POLICY_EVENTS = listOf(
+            "正式实施全国性政策", "全国性政策生效", "央行宣布下调基准利率",
+            "央行宣布上调基准利率", "中央银行下调基准利率",
+            "中央银行上调基准利率", "国会通过法案", "议会通过法案",
+            "政府正式实施", "政策正式生效", "central bank cuts its benchmark rate",
+            "central bank raises its benchmark rate", "parliament passes the bill",
+            "government implements the policy"
         )
-        private val GOVERNMENT_TERMS = listOf(
-            "总统", "政府", "联邦", "国会", "议会", "行政部门", "国家政策",
-            "president", "government", "federal", "congress", "parliament"
+        private val INTERNATIONAL_AGREEMENT_EVENTS = listOf(
+            "两国签署停火协议", "双方签署停火协议", "签署和平协议",
+            "两国签署条约", "多国达成协议", "ceasefire agreement signed",
+            "peace agreement signed", "treaty signed by"
         )
-        private val LEADERSHIP_TERMS = listOf("总统", "总理", "首相", "国家元首", "prime minister", "head of state")
-        private val INSTITUTION_TERMS = listOf(
-            "大学", "高校", "研究中心", "研究机构", "国家研究院",
-            "university", "research center", "research institute"
+        private val LOCAL_EVENT_TERMS = listOf(
+            "警方逮捕", "当地警方", "多人被捕", "被捕", "拘留", "示威", "抗议",
+            "小型事故", "局部停电", "研究中心关闭", "撤销研究中心",
+            "大学关闭研究中心", "police arrest", "detained", "local protest",
+            "small accident", "localized power outage"
         )
-        private val CHANGE_TERMS = listOf(
-            "撤销", "撤并", "关闭", "解散", "取缔", "取消", "重组",
-            "abolishes", "closes", "dissolves", "shuts down", "reorganizes"
+        private val LIMITED_ACTION_TERMS = listOf(
+            "扩大边境军事部署", "边境军事部署", "军事部署", "部队调动",
+            "启动调查", "展开调查", "法院阻止", "法官阻止",
+            "military deployment", "troop movement", "launches investigation",
+            "court blocks", "judge blocks"
         )
-        private val POLICY_TERMS = listOf(
-            "政策", "行政命令", "制裁", "外交协议", "国防战略",
-            "policy", "executive order", "sanctions", "defense strategy"
-        )
-        private val LOW_TERMS = listOf(
-            "警方逮捕", "多人被捕", "被捕", "拘留", "示威", "抗议",
-            "小型事故", "局部停电", "police arrest", "detained", "protest"
-        )
-        private val NON_INTELLIGENCE_TERMS = listOf(
-            "新款手机", "新款智能手机", "新品发布", "电影上映", "电视剧开播", "明星恋情",
-            "演唱会", "球赛结果", "冠军诞生", "时尚周", "食谱",
+        private val NON_CURRENT_AFFAIRS_TERMS = listOf(
+            "新款手机", "新款智能手机", "新品发布", "电影上映", "电视剧开播",
+            "明星恋情", "演唱会", "球赛结果", "冠军诞生", "时尚周", "食谱",
             "new smartphone", "product launch", "movie release", "celebrity",
             "concert", "match result", "fashion week", "recipe"
         )
