@@ -47,6 +47,10 @@ internal data class NewsEventRating(
 
             // Small/local incidents, arrests, demonstrations, limited deployments
             // and institution-specific changes remain low-impact events.
+            // National and cross-border developments should not fall to the
+            // low default merely because their headlines use unfamiliar wording.
+            if (SIGNIFICANT_CURRENT_AFFAIRS_EVENTS.any(evidence::contains)) return rating(3)
+
             if (LOCAL_EVENT_TERMS.any(evidence::contains) ||
                 LIMITED_ACTION_TERMS.any(evidence::contains)
             ) return rating(2)
@@ -144,6 +148,43 @@ internal data class NewsEventRating(
             "两国签署停火协议", "两国政府签署停火协议", "双方签署停火协议", "签署和平协议",
             "两国签署条约", "多国达成协议", "ceasefire agreement signed",
             "peace agreement signed", "treaty signed by"
+        )
+        private val SIGNIFICANT_CURRENT_AFFAIRS_EVENTS = listOf(
+            // Government, elections, diplomacy and international institutions
+            "总统辞职", "总理辞职", "总统就职", "总理就职", "内阁改组", "政府改组",
+            "组建新政府", "解散议会", "提前大选", "提前举行大选", "宪法法院裁决",
+            "最高法院裁决", "议会通过", "国会通过", "外交关系", "断绝外交关系",
+            "召回大使", "驱逐外交官", "外交峰会", "领导人会晤", "国事访问",
+            "国际制裁", "实施制裁", "解除制裁", "制裁措施", "联合国安理会",
+            "欧盟委员会", "北约峰会", "国际条约", "签署协议", "达成协议",
+            "和平谈判", "停火谈判", "停火协议", "和平协议",
+            // Security, military and strategic developments
+            "军事行动", "发动空袭", "实施空袭", "导弹袭击", "无人机袭击",
+            "跨境袭击", "边境冲突", "军事演习", "武器援助", "军事援助",
+            "国防预算", "国防部宣布", "军方宣布", "部队部署", "撤军",
+            // National economy, finance, trade and energy
+            "央行宣布", "中央银行宣布", "基准利率", "利率决议", "通货膨胀",
+            "经济增长", "经济衰退", "财政预算", "预算案", "财政政策",
+            "贸易协定", "贸易谈判", "提高关税", "降低关税", "加征关税",
+            "能源供应", "石油供应", "天然气供应", "能源危机", "银行倒闭",
+            "大型银行", "金融市场", "股市暴跌", "货币贬值", "主权债务",
+            // Critical infrastructure, technology and public safety
+            "网络攻击", "大规模网络攻击", "数据泄露", "关键基础设施",
+            "电网瘫痪", "全国停电", "核电站", "核设施", "大型企业破产",
+            "供应链中断", "港口关闭", "机场关闭", "主要铁路", "航运中断",
+            "公共卫生紧急状态", "疫情暴发", "重大自然灾害", "大规模撤离",
+            "全国罢工", "全国性抗议", "大规模示威",
+            // Common English equivalents
+            "president resigns", "prime minister resigns", "cabinet reshuffle",
+            "snap election", "parliament dissolved", "supreme court ruling",
+            "sanctions imposed", "sanctions lifted", "ambassador recalled",
+            "diplomatic relations", "leaders summit", "ceasefire talks",
+            "peace negotiations", "military operation", "airstrike", "missile strike",
+            "cross-border attack", "troop deployment", "central bank announces",
+            "interest rate decision", "inflation rate", "recession", "national budget",
+            "trade agreement", "tariffs imposed", "energy crisis", "bank collapse",
+            "cyberattack", "critical infrastructure", "nationwide blackout",
+            "public health emergency", "national strike", "mass evacuation"
         )
         private val LOCAL_EVENT_TERMS = listOf(
             "警方逮捕", "当地警方", "多人被捕", "被捕", "拘留", "示威", "抗议",
