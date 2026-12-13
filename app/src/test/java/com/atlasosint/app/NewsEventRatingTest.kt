@@ -91,6 +91,22 @@ class NewsEventRatingTest {
         ).level)
     }
 
+    @Test fun nationalCabinetReshuffleIsModerate() {
+        assertEquals(3, NewsEventRating.classify("总统宣布内阁改组").level)
+    }
+
+    @Test fun internationalSanctionsDecisionIsModerate() {
+        assertEquals(3, NewsEventRating.classify("欧盟宣布对某国实施新制裁").level)
+    }
+
+    @Test fun crossBorderMissileStrikeIsNotClassifiedAsRoutineLocalNews() {
+        assertEquals(3, NewsEventRating.classify("某国发动跨境导弹袭击").level)
+    }
+
+    @Test fun nationalEconomicPolicyIsModerate() {
+        assertEquals(3, NewsEventRating.classify("政府公布新一年度国家财政预算案").level)
+    }
+
     @Test fun unknownHeadlineDefaultsToLowNotMinimal() {
         assertEquals(2, NewsEventRating.classify("一项地方公共服务调整").level)
     }
