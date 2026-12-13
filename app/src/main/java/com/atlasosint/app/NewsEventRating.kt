@@ -206,7 +206,7 @@ internal data class NewsEventRating(
         )
 
         private val WIDESPREAD_CRITICAL_DISRUPTION = listOf(
-            "全国大范围停电", "多个主要城市电网瘫痪", "全国通信中断",
+            "全国大范围停电", "多个主要城市电网瘫痪", "全国通信网络瘫痪", "全国通信中断",
             "全国互联网中断", "全国金融系统瘫痪", "多个国家电网瘫痪",
             "nationwide blackout", "multiple national grids fail",
             "nationwide communications outage"
