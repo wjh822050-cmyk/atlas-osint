@@ -129,8 +129,8 @@ internal data class NewsEventRating(
         )
         private val LOW_TERMS = listOf(
             "警方逮捕", "多人被捕", "被捕", "拘留", "示威", "抗议",
-            "小型事故", "局部停电", "公司发布", "新品发布", "业绩公布",
-            "police arrest", "detained", "protest", "product launch"
+            "小型事故", "局部停电",
+            "police arrest", "detained", "protest"
         )
     }
 }
