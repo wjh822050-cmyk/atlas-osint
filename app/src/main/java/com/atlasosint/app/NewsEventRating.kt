@@ -33,7 +33,7 @@ internal data class NewsEventRating(
             var impact = 0
 
             impact += when {
-                deaths >= 1_000 || injured >= 10_000 -> 10
+                deaths >= 1_000 || injured >= 1_000 -> 10
                 deaths >= 100 || injured >= 1_000 -> 7
                 deaths >= 10 || injured >= 100 -> 5
                 deaths >= 1 || injured >= 10 -> 2
@@ -48,6 +48,7 @@ internal data class NewsEventRating(
             // Material national decisions and international outcomes matter, but
             // a generic mention of an institution or topic is not enough by itself.
             if (NATIONAL_OUTCOME_EVENTS.any(evidence::contains)) impact += 3
+            if (NATIONAL_INSTITUTION_EVENTS.any(evidence::contains)) impact += 3
             if (MAJOR_POLICY_EVENTS.any(evidence::contains)) impact += 3
             if (INTERNATIONAL_AGREEMENT_EVENTS.any(evidence::contains)) impact += 3
             if (SIGNIFICANT_CURRENT_AFFAIRS_EVENTS.any(evidence::contains)) impact += 1
@@ -63,7 +64,7 @@ internal data class NewsEventRating(
             // substantial casualties, national consequences, or wider disruption.
             if (impact >= 10) return rating(5)
             if (impact >= 7) return rating(4)
-            if (impact >= 4) return rating(3)
+            if (impact >= 3) return rating(3)
 
             if (LOCAL_EVENT_TERMS.any(evidence::contains) ||
                 LIMITED_ACTION_TERMS.any(evidence::contains)
@@ -74,7 +75,7 @@ internal data class NewsEventRating(
             return rating(2)
         }
 
-        private fun extractMaximumCount        private fun extractMaximumCount(text: String, patterns: List<Regex>): Int =
+        private fun extractMaximumCount(text: String, patterns: List<Regex>): Int =
             patterns.maxOfOrNull { pattern ->
                 pattern.findAll(text).mapNotNull { match ->
                     match.groupValues.getOrNull(1)
@@ -199,12 +200,17 @@ internal data class NewsEventRating(
             "mass cyberattack", "critical infrastructure", "nationwide blackout",
             "public health emergency", "national strike", "mass evacuation"
         )
+        private val NATIONAL_INSTITUTION_EVENTS = listOf(
+            "总统辞职", "总理辞职", "总统就职", "总理就职", "内阁改组",
+            "政府改组", "组建新政府", "解散议会", "government resigns",
+            "cabinet reshuffle", "government formed", "parliament dissolved"
+        )
         private val NATIONAL_SCOPE_TERMS = listOf(
-            "全国范围", "全国性", "全国各地", "全国实施", "全国生效",
+            "全国", "全国范围", "全国性", "全国各地", "全国实施", "全国生效", "国家级",
             "全国经济", "全国政治", "全国安全", "nationally", "nationwide"
         )
         private val CROSS_BORDER_SCOPE_TERMS = listOf(
-            "跨境", "多国", "多个国家", "国际范围", "地区性冲突",
+            "跨境", "两国", "多国", "多个国家", "国际范围", "地区性冲突",
             "cross-border", "multinational", "internationally"
         )
         private val WIDESPREAD_DISRUPTION_TERMS = listOf(
