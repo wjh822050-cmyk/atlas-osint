@@ -152,7 +152,7 @@ internal data class NewsEventRating(
             "devastating flood", "major industrial explosion"
         )
         private val MAJOR_INFRASTRUCTURE_EVENTS = listOf(
-            "全国电网瘫痪", "全国通信网络瘫痪", "全国互联网中断",
+            "全国电网瘫痪", "多个主要城市电网瘫痪", "全国通信网络瘫痪", "全国通信中断", "全国互联网中断",
             "关键基础设施瘫痪", "金融系统瘫痪", "全国交通系统瘫痪",
             "national grid collapse", "nationwide internet outage",
             "critical infrastructure failure", "financial system disruption"
