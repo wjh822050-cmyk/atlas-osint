@@ -24,32 +24,46 @@ internal data class NewsEventRating(
             val deaths = if (incident) extractMaximumCount(evidence, DEATH_PATTERNS) else 0
             val injured = if (incident) extractMaximumCount(evidence, INJURY_PATTERNS) else 0
 
-            // Only downgrade when the headline explicitly frames the event itself
-            // as a proposal, threat, or future possibility. A future-looking
-            // sentence elsewhere in the article must not erase a completed event.
+            // A headline-level future framing is not evidence that the event occurred.
             if (FUTURE_EVENT_PATTERNS.any { it.containsMatchIn(headline) }) return rating(2)
 
-            if (deaths >= 1_000 || injured >= 1_000 ||
-                CATASTROPHIC_EVENTS.any(evidence::contains)
-            ) return rating(5)
+            // Score independent consequences rather than assigning a level because
+            // one broad topic word appears. The same topic can therefore land at
+            // different levels when its scale and real-world consequences differ.
+            var impact = 0
 
-            if (deaths >= 100 || injured >= 100 ||
-                NATIONAL_CRISIS_EVENTS.any(evidence::contains) ||
-                MAJOR_CONFLICT_EVENTS.any(evidence::contains) ||
-                SEVERE_ECONOMIC_EVENTS.any(evidence::contains)
-            ) return rating(4)
+            impact += when {
+                deaths >= 1_000 || injured >= 10_000 -> 10
+                deaths >= 100 || injured >= 1_000 -> 7
+                deaths >= 10 || injured >= 100 -> 5
+                deaths >= 1 || injured >= 10 -> 2
+                else -> 0
+            }
 
-            if (deaths >= 10 || injured >= 100 ||
-                NATIONAL_OUTCOME_EVENTS.any(evidence::contains) ||
-                MAJOR_POLICY_EVENTS.any(evidence::contains) ||
-                INTERNATIONAL_AGREEMENT_EVENTS.any(evidence::contains)
-            ) return rating(3)
+            if (CATASTROPHIC_EVENTS.any(evidence::contains)) impact += 10
+            if (NATIONAL_CRISIS_EVENTS.any(evidence::contains)) impact += 7
+            if (MAJOR_CONFLICT_EVENTS.any(evidence::contains)) impact += 6
+            if (SEVERE_ECONOMIC_EVENTS.any(evidence::contains)) impact += 6
 
-            // Small/local incidents, arrests, demonstrations, limited deployments
-            // and institution-specific changes remain low-impact events.
-            // National and cross-border developments should not fall to the
-            // low default merely because their headlines use unfamiliar wording.
-            if (SIGNIFICANT_CURRENT_AFFAIRS_EVENTS.any(evidence::contains)) return rating(3)
+            // Material national decisions and international outcomes matter, but
+            // a generic mention of an institution or topic is not enough by itself.
+            if (NATIONAL_OUTCOME_EVENTS.any(evidence::contains)) impact += 3
+            if (MAJOR_POLICY_EVENTS.any(evidence::contains)) impact += 3
+            if (INTERNATIONAL_AGREEMENT_EVENTS.any(evidence::contains)) impact += 3
+            if (SIGNIFICANT_CURRENT_AFFAIRS_EVENTS.any(evidence::contains)) impact += 1
+
+            // Scope and operational consequences add weight only when supported
+            // by concrete wording in the report.
+            if (NATIONAL_SCOPE_TERMS.any(evidence::contains)) impact += 1
+            if (CROSS_BORDER_SCOPE_TERMS.any(evidence::contains)) impact += 2
+            if (WIDESPREAD_DISRUPTION_TERMS.any(evidence::contains)) impact += 3
+            if (CRITICAL_SYSTEM_IMPACT_TERMS.any(evidence::contains)) impact += 2
+
+            // Local routine actions remain low unless separate evidence establishes
+            // substantial casualties, national consequences, or wider disruption.
+            if (impact >= 10) return rating(5)
+            if (impact >= 7) return rating(4)
+            if (impact >= 4) return rating(3)
 
             if (LOCAL_EVENT_TERMS.any(evidence::contains) ||
                 LIMITED_ACTION_TERMS.any(evidence::contains)
@@ -57,12 +71,10 @@ internal data class NewsEventRating(
 
             if (NON_CURRENT_AFFAIRS_TERMS.any(headline::contains)) return rating(1)
 
-            // Unknown headlines are not silently labelled "minimal"; absent
-            // evidence of broad consequences, use the conservative low level.
             return rating(2)
         }
 
-        private fun extractMaximumCount(text: String, patterns: List<Regex>): Int =
+        private fun extractMaximumCount        private fun extractMaximumCount(text: String, patterns: List<Regex>): Int =
             patterns.maxOfOrNull { pattern ->
                 pattern.findAll(text).mapNotNull { match ->
                     match.groupValues.getOrNull(1)
@@ -186,6 +198,26 @@ internal data class NewsEventRating(
             "trade agreement", "tariffs imposed", "energy crisis", "bank collapse",
             "mass cyberattack", "critical infrastructure", "nationwide blackout",
             "public health emergency", "national strike", "mass evacuation"
+        )
+        private val NATIONAL_SCOPE_TERMS = listOf(
+            "全国范围", "全国性", "全国各地", "全国实施", "全国生效",
+            "全国经济", "全国政治", "全国安全", "nationally", "nationwide"
+        )
+        private val CROSS_BORDER_SCOPE_TERMS = listOf(
+            "跨境", "多国", "多个国家", "国际范围", "地区性冲突",
+            "cross-border", "multinational", "internationally"
+        )
+        private val WIDESPREAD_DISRUPTION_TERMS = listOf(
+            "全国停电", "大范围停电", "大面积断电", "全国网络中断",
+            "全国交通中断", "大规模撤离", "大范围疏散", "供应链中断",
+            "nationwide blackout", "widespread outage", "mass evacuation",
+            "supply chain disruption"
+        )
+        private val CRITICAL_SYSTEM_IMPACT_TERMS = listOf(
+            "关键基础设施瘫痪", "电网瘫痪", "核电站事故", "核设施受损",
+            "主要港口关闭", "全国通信中断", "金融系统瘫痪",
+            "critical infrastructure failure", "power grid failure",
+            "nuclear plant accident", "major port closure", "financial system disruption"
         )
         private val LOCAL_EVENT_TERMS = listOf(
             "警方逮捕", "当地警方", "多人被捕", "被捕", "拘留", "示威", "抗议",
