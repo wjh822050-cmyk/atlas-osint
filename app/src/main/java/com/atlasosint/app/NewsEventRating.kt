@@ -64,7 +64,7 @@ internal data class NewsEventRating(
             // Local routine actions remain low unless separate evidence establishes
             // substantial casualties, national consequences, or wider disruption.
             if (impact >= 10) return rating(5)
-            if (impact >= 7) return rating(4)
+            if (impact >= 6) return rating(4)
             if (impact >= 3) return rating(3)
 
             if (LOCAL_EVENT_TERMS.any(evidence::contains) ||
@@ -160,7 +160,7 @@ internal data class NewsEventRating(
             "government implements the policy", "国家财政预算案", "全国财政预算", "国家预算案"
         )
         private val SANCTIONS_DECISION_EVENTS = listOf(
-            "宣布对", "实施新制裁", "实施制裁", "解除制裁",
+            "实施新制裁", "实施制裁", "解除制裁",
             "sanctions imposed", "sanctions lifted"
         )
         private val INTERNATIONAL_AGREEMENT_EVENTS = listOf(
@@ -211,7 +211,7 @@ internal data class NewsEventRating(
             "cabinet reshuffle", "government formed", "parliament dissolved"
         )
         private val NATIONAL_SCOPE_TERMS = listOf(
-            "全国", "全国范围", "全国性", "全国各地", "全国实施", "全国生效", "国家级",
+            "全国", "全国范围", "全国性", "全国各地", "全国实施", "全国生效", "国家级", "多省", "多个主要城市", "大范围",
             "全国经济", "全国政治", "全国安全", "nationally", "nationwide"
         )
         private val CROSS_BORDER_SCOPE_TERMS = listOf(
