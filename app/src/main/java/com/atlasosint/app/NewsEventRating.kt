@@ -156,13 +156,13 @@ internal data class NewsEventRating(
             "组建新政府", "解散议会", "提前大选", "提前举行大选", "宪法法院裁决",
             "最高法院裁决", "议会通过", "国会通过", "外交关系", "断绝外交关系",
             "召回大使", "驱逐外交官", "外交峰会", "领导人会晤", "国事访问",
-            "国际制裁", "实施制裁", "解除制裁", "制裁措施", "联合国安理会",
+            "国际制裁", "实施制裁", "实施新制裁", "宣布新制裁", "解除制裁", "制裁措施", "联合国安理会",
             "欧盟委员会", "北约峰会", "国际条约", "签署协议", "达成协议",
             "和平谈判", "停火谈判", "停火协议", "和平协议",
             // Security, military and strategic developments
             "军事行动", "发动空袭", "实施空袭", "导弹袭击", "无人机袭击",
             "跨境袭击", "边境冲突", "军事演习", "武器援助", "军事援助",
-            "国防预算", "国防部宣布", "军方宣布", "部队部署", "撤军",
+            "国防预算", "部队部署", "撤军",
             // National economy, finance, trade and energy
             "央行宣布", "中央银行宣布", "基准利率", "利率决议", "通货膨胀",
             "经济增长", "经济衰退", "财政预算", "预算案", "财政政策",
@@ -170,7 +170,7 @@ internal data class NewsEventRating(
             "能源供应", "石油供应", "天然气供应", "能源危机", "银行倒闭",
             "大型银行", "金融市场", "股市暴跌", "货币贬值", "主权债务",
             // Critical infrastructure, technology and public safety
-            "网络攻击", "大规模网络攻击", "数据泄露", "关键基础设施",
+            "大规模网络攻击", "大规模数据泄露", "关键基础设施",
             "电网瘫痪", "全国停电", "核电站", "核设施", "大型企业破产",
             "供应链中断", "港口关闭", "机场关闭", "主要铁路", "航运中断",
             "公共卫生紧急状态", "疫情暴发", "重大自然灾害", "大规模撤离",
@@ -184,7 +184,7 @@ internal data class NewsEventRating(
             "cross-border attack", "troop deployment", "central bank announces",
             "interest rate decision", "inflation rate", "recession", "national budget",
             "trade agreement", "tariffs imposed", "energy crisis", "bank collapse",
-            "cyberattack", "critical infrastructure", "nationwide blackout",
+            "mass cyberattack", "critical infrastructure", "nationwide blackout",
             "public health emergency", "national strike", "mass evacuation"
         )
         private val LOCAL_EVENT_TERMS = listOf(
