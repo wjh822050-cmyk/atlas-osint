@@ -134,7 +134,7 @@ internal data class NewsEventRating(
             "部署", "调动", "撤军", "升级", "扩大", "暂停", "中止", "退出",
             "制裁", "谈判", "协议", "条约", "改革", "重组", "解散", "辞职",
             "下台", "罢免", "接管", "国有化", "违约", "降息", "加息", "下调", "上调",
-            "封锁", "关闭", "启动调查", "发动", "占领", "承认",
+            "封锁", "关闭", "启动调查", "调查", "发动", "占领", "承认",
             "announces", "approves", "passes", "signs", "implements",
             "deploys", "mobilizes", "withdraws", "escalates", "suspends",
             "sanctions", "negotiates", "agreement", "treaty", "reforms",
@@ -179,7 +179,7 @@ internal data class NewsEventRating(
             "小型事故", "局部停电", "police arrest", "detained", "protest"
         )
         private val NON_INTELLIGENCE_TERMS = listOf(
-            "新款手机", "新品发布", "电影上映", "电视剧开播", "明星恋情",
+            "新款手机", "新款智能手机", "新品发布", "电影上映", "电视剧开播", "明星恋情",
             "演唱会", "球赛结果", "冠军诞生", "时尚周", "食谱",
             "new smartphone", "product launch", "movie release", "celebrity",
             "concert", "match result", "fashion week", "recipe"
