@@ -8,16 +8,16 @@ import java.util.Locale
  *
  * This is a conservative local heuristic. It does not infer that a threatened,
  * proposed, or planned action has already happened, and it does not measure
- * intelligence value. The available evidence is limited to title + summary.
+ * intelligence value. Uses the full article text when the feed provides it; title and summary remain the fallback. Every non-empty report receives a level, while the level remains an estimate when source details are incomplete.
  */
 internal data class NewsEventRating(
     val level: Int,
     val label: String
 ) {
     companion object {
-        fun classify(title: String, summary: String = ""): NewsEventRating {
+        fun classify(title: String, summary: String = "", content: String = ""): NewsEventRating {
             val headline = normalize(title)
-            val evidence = normalize("$title $summary")
+            val evidence = normalize("$title $summary $content")
             if (headline.isBlank()) return rating(1)
 
             val incident = INCIDENT_TERMS.any(evidence::contains)
