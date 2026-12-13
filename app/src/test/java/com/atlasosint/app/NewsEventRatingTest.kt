@@ -132,4 +132,20 @@ class NewsEventRatingTest {
         assertEquals(2, NewsEventRating.classify("某国计划发动全面战争").level)
     }
 
+    @Test fun localPowerOutageRemainsLowButNationwideBlackoutIsHigh() {
+        assertEquals(2, NewsEventRating.classify("某市局部停电，供电部门正在抢修").level)
+        assertEquals(4, NewsEventRating.classify("全国大范围停电，多个主要城市电网瘫痪").level)
+    }
+
+    @Test fun sameMilitaryTopicGetsDifferentLevelsByActualScale() {
+        assertEquals(2, NewsEventRating.classify("边境地区举行小规模军事演习").level)
+        assertEquals(3, NewsEventRating.classify("某国发动跨境导弹袭击").level)
+        assertEquals(4, NewsEventRating.classify("全面战争爆发").level)
+    }
+
+    @Test fun nationalBudgetAndSanctionsAreMaterialDecisions() {
+        assertEquals(3, NewsEventRating.classify("政府公布新一年度国家财政预算案").level)
+        assertEquals(3, NewsEventRating.classify("欧盟宣布对某国实施新制裁").level)
+    }
+
 }
