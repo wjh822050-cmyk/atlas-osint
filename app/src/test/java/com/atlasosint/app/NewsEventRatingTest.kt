@@ -114,4 +114,22 @@ class NewsEventRatingTest {
     @Test fun emptyHeadlineIsMinimal() {
         assertEquals(1, NewsEventRating.classify("").level)
     }
+    @Test fun futureWarningInArticleDoesNotDowngradeCompletedHighImpactIncident() {
+        assertEquals(4, NewsEventRating.classify(
+            "工厂爆炸造成120人死亡",
+            "救援仍在进行，官员预计事故影响可能进一步扩大。"
+        ).level)
+    }
+
+    @Test fun futurePossibilityInArticleDoesNotDowngradeCompletedCrossBorderAttack() {
+        assertEquals(3, NewsEventRating.classify(
+            "某国发动跨境导弹袭击",
+            "有关方面警告，局势可能进一步升级。"
+        ).level)
+    }
+
+    @Test fun explicitlyPlannedFullScaleWarIsNotTreatedAsAlreadyOccurred() {
+        assertEquals(2, NewsEventRating.classify("某国计划发动全面战争").level)
+    }
+
 }
