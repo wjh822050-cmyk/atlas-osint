@@ -388,7 +388,7 @@ class MainActivity : Activity() {
                         setTextColor(Color.rgb(35, 91, 145))
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     })
-                    val rating = NewsEventRating.classify(article.title, article.summary)
+                    val rating = NewsEventRating.classify(article.title, article.summary, article.content)
                     titleLine.addView(TextView(this).apply {
                         text = rating.label
                         textSize = 12f
