@@ -378,11 +378,37 @@ class MainActivity : Activity() {
                         setOnClickListener { openArticleInBrowser(article.link) }
                         tag = article.link
                     }
-                    row.addView(TextView(this).apply {
+                    val titleLine = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                    }
+                    titleLine.addView(TextView(this).apply {
                         text = "${offset + index + 1}. ${article.title}"
                         textSize = 17f
                         setTextColor(Color.rgb(35, 91, 145))
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     })
+                    val rating = NewsEventRating.classify(article.title, article.summary)
+                    titleLine.addView(TextView(this).apply {
+                        text = rating.label
+                        textSize = 12f
+                        setTextColor(when (rating.level) {
+                            5 -> Color.rgb(180, 35, 24)
+                            4 -> Color.rgb(194, 65, 12)
+                            3 -> Color.rgb(29, 78, 216)
+                            2 -> Color.rgb(102, 112, 133)
+                            else -> Color.rgb(102, 112, 133)
+                        })
+                        setBackgroundColor(when (rating.level) {
+                            5 -> Color.rgb(254, 226, 226)
+                            4 -> Color.rgb(255, 237, 213)
+                            3 -> Color.rgb(219, 234, 254)
+                            2 -> Color.rgb(242, 244, 247)
+                            else -> Color.rgb(248, 250, 252)
+                        })
+                        setPadding(9, 5, 9, 5)
+                    })
+                    row.addView(titleLine)
                     row.addView(TextView(this).apply {
                         text = "发布时间：${NewsPublicationTime.display(article.publishedAt)}"
                         textSize = 12f
