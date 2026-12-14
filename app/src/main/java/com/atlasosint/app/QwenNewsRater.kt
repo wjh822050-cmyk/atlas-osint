@@ -176,7 +176,7 @@ class QwenNewsRater(
                         if (!progressReported) {
                             val partialLevel = PARTIAL_LEVEL.find(response.toString())
                                 ?.groupValues?.getOrNull(1)?.toIntOrNull()
-                            if (partialLevel in 1..5) {
+                            if (partialLevel != null && partialLevel in 1..5) {
                                 progressReported = true
                                 runCatching { callback.onProgress(partialLevel) }
                             }
