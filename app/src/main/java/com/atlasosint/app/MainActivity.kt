@@ -260,21 +260,20 @@ class MainActivity : Activity() {
             })
             val modelAvailable = qwenModelManager.hasModelFile()
             classifiedArticles.forEach { article ->
-                val rule = NewsEventRating.classify(article.title, article.summary, article.content)
                 archiveDb.saveRating(
                     article.link,
                     QwenNewsRater.Result(
-                        level = rule.level,
-                        label = rule.label,
-                        summary = article.summary.ifBlank { article.title },
-                        rationale = "先显示本地规则评级；本地 AI 正在后台预计算。",
+                        level = 0,
+                        label = "AI 评级中",
+                        summary = "",
+                        rationale = "等待 Qwen 模型完成事件影响评估。",
                         facts = "",
                         inferences = "",
-                        uncertainties = "AI 评级尚未完成。",
-                        confidence = 0.2,
-                        usedFallback = true
+                        uncertainties = "",
+                        confidence = 0.0,
+                        usedFallback = false
                     ),
-                    aiPending = modelAvailable
+                    aiPending = true
                 )
             }
             val newRatingTasks = if (modelAvailable) classifiedArticles.map { article ->
@@ -467,20 +466,17 @@ class MainActivity : Activity() {
                         setPadding(9, 5, 9, 5)
                     }
                     qwenRatingViews[article.link] = ratingView
-                    val displayRating = article.rating ?: run {
-                        val rule = NewsEventRating.classify(article.title, article.summary, article.content)
-                        QwenNewsRater.Result(
-                            level = rule.level,
-                            label = rule.label,
-                            summary = article.summary.ifBlank { article.title },
-                            rationale = "本地离线规则评级；AI 结果尚未写入归档。",
-                            facts = "",
-                            inferences = "",
-                            uncertainties = "",
-                            confidence = 0.2,
-                            usedFallback = true
-                        )
-                    }
+                    val displayRating = article.rating ?: QwenNewsRater.Result(
+                        level = 0,
+                        label = "AI 待评级",
+                        summary = "",
+                        rationale = "等待 Qwen 模型完成事件影响评估。",
+                        facts = "",
+                        inferences = "",
+                        uncertainties = "",
+                        confidence = 0.0,
+                        usedFallback = false
+                    )
                     showQwenRating(ratingView, displayRating)
                     titleLine.addView(ratingView)
                     row.addView(titleLine)
@@ -615,7 +611,7 @@ class MainActivity : Activity() {
                     modelDownloadTask = null
                     modelActionView.isEnabled = true
                     refreshModelAction()
-                    statusView.text = "模型下载失败：${error.message ?: "未知错误"}。规则评级仍可使用。"
+                    statusView.text = "模型下载失败：${error.message ?: "未知错误"}。AI 评级暂不可用。"
                 }
             }
         })
@@ -623,21 +619,19 @@ class MainActivity : Activity() {
     }
 
     private fun prepareUnratedArticlesForAi(limit: Int): List<ArchivedArticle> {
-        if (!qwenModelManager.hasModelFile()) return emptyList()
         archiveDb.getArticlesWithoutRating(limit).forEach { article ->
-            val rule = NewsEventRating.classify(article.title, article.summary, article.content)
             archiveDb.saveRating(
                 article.link,
                 QwenNewsRater.Result(
-                    level = rule.level,
-                    label = rule.label,
-                    summary = article.summary.ifBlank { article.title },
-                    rationale = "先显示本地规则评级；本地 AI 正在后台预计算。",
+                    level = 0,
+                    label = "AI 评级中",
+                    summary = "",
+                    rationale = "等待 Qwen 模型完成事件影响评估。",
                     facts = "",
                     inferences = "",
-                    uncertainties = "AI 评级尚未完成。",
-                    confidence = 0.2,
-                    usedFallback = true
+                    uncertainties = "",
+                    confidence = 0.0,
+                    usedFallback = false
                 ),
                 aiPending = true
             )
@@ -692,7 +686,11 @@ class MainActivity : Activity() {
     }
 
     private fun showQwenRating(view: TextView, result: QwenNewsRater.Result) {
-        view.text = if (result.usedFallback) "本地规则：${result.label}" else "AI：${result.label}"
+        view.text = when {
+            result.level in 1..5 -> "AI：${result.label}"
+            result.label == "AI 评级中" -> "AI 评级中"
+            else -> "AI 评级失败"
+        }
         view.setTextColor(when (result.level) {
             5 -> Color.rgb(180, 35, 24)
             4 -> Color.rgb(194, 65, 12)
