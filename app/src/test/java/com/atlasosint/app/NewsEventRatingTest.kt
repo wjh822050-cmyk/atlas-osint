@@ -100,7 +100,7 @@ class NewsEventRatingTest {
         assertEquals(3, NewsEventRating.classify("欧盟宣布对某国实施新制裁").level)
     }
 
-    @Test fun crossBorderMissileStrikeIsModerate() {
+    @Test fun crossBorderMissileStrikeIsHigh() {
         assertEquals(4, NewsEventRating.classify("某国发动跨境导弹袭击").level)
     }
 
