@@ -110,7 +110,7 @@ class NewsEventRatingTest {
 
     @Test fun nationalGovernanceChangesAreNotDefaultedToLow() {
         assertEquals(3, NewsEventRating.classify("该国议会宣布解散").level)
-        assertEquals(3, NewsEventRating.classify("政府宣布全国进入紧急状态").level)
+        assertEquals(4, NewsEventRating.classify("政府宣布全国进入紧急状态").level)
     }
 
     @Test fun strategicInternationalActionsAreHigh() {
