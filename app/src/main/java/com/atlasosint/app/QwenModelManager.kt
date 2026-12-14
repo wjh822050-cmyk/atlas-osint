@@ -86,6 +86,10 @@ class QwenModelManager(
             var connection: HttpsURLConnection? = null
             val partialFile = File(modelDirectory, "${QwenModelArtifact.FILE_NAME}.part")
             try {
+                if (cancelled.get()) {
+                    callback.onCancelled()
+                    return@FutureTask
+                }
                 if (QwenModelArtifact.isValidFile(modelFile)) {
                     callback.onComplete(modelFile)
                     return@FutureTask
@@ -178,8 +182,7 @@ class QwenModelManager(
 
         return DownloadTask {
             cancelled.set(true)
-            activeConnection.getAndSet(null)?.disconnect()
-            taskRef.get()?.cancel(true)
+            activeConnection.get()?.disconnect()
         }
     }
 
