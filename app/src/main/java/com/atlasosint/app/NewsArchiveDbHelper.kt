@@ -13,7 +13,8 @@ data class ArchivedArticle(
     val categories: List<String>,
     val classificationVersion: Int = 0,
     val content: String = "",
-    val publisher: String = "")
+    val publisher: String = ""
+)
 
 class NewsArchiveDbHelper(context: Context) :
     SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
@@ -138,10 +139,6 @@ class NewsArchiveDbHelper(context: Context) :
         if (oldVersion < 9) {
             db.execSQL("ALTER TABLE articles ADD COLUMN publisher TEXT NOT NULL DEFAULT ''")
         }
-        if (oldVersion < 12) {
-            // Remove the obsolete rating table without affecting archived articles or categories.
-            db.execSQL("DROP TABLE IF EXISTS article_ratings")
-        }
         if (oldVersion < 10) {
             db.execSQL("ALTER TABLE articles ADD COLUMN published_at_epoch INTEGER NOT NULL DEFAULT 0")
             val oldDates = mutableListOf<Pair<String, String>>()
@@ -155,6 +152,10 @@ class NewsArchiveDbHelper(context: Context) :
             }
             // Publisher labels are intentionally removed from the article list UI and archive.
             db.execSQL("UPDATE articles SET publisher = ''")
+        }
+        if (oldVersion < 12) {
+            // Remove the obsolete rating table without affecting archived articles or categories.
+            db.execSQL("DROP TABLE IF EXISTS article_ratings")
         }
     }
 
