@@ -115,7 +115,7 @@ class MainActivity : Activity() {
         setContentView(root)
         // If the model was installed previously, initialize its native engine
         // in the background before the user opens a category for the first time.
-        if (qwenModelManager.installedModel() != null) {
+        if (qwenModelManager.hasModelFile()) {
             statusView.text = "本地模型已安装；正在后台预加载 AI 引擎…"
             qwenNewsRater.prepare { ready ->
                 mainHandler.post {
@@ -405,7 +405,7 @@ class MainActivity : Activity() {
                     return@post
                 }
 
-                val qwenModelInstalled = qwenModelManager.installedModel() != null
+                val qwenModelInstalled = qwenModelManager.hasModelFile()
                 matches.forEachIndexed { index, article ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
@@ -501,7 +501,7 @@ class MainActivity : Activity() {
     )
 
     private fun refreshModelAction() {
-        modelActionView.text = if (qwenModelManager.installedModel() != null) {
+        modelActionView.text = if (qwenModelManager.hasModelFile()) {
             "本地 Qwen 模型已安装：新闻评级将使用本机 AI（点击重新检查）"
         } else {
             "启用 AI 新闻评级：下载约 329 MiB 的 Qwen 本地模型（仅下载一次）"
@@ -515,7 +515,7 @@ class MainActivity : Activity() {
             modelActionView.text = "正在取消模型下载…"
             return
         }
-        if (qwenModelManager.installedModel() != null) {
+        if (qwenModelManager.hasModelFile()) {
             refreshModelAction()
             Toast.makeText(this, "本地模型已就绪；打开新闻类别即可进行 AI 评级。", Toast.LENGTH_LONG).show()
             return
