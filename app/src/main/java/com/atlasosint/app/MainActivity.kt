@@ -760,7 +760,7 @@ class MainActivity : Activity() {
             GeneratedNewsSectionFeeds.all.forEach { source -> add { fetchGeneratedSection(source) } }
         }
         val completion = java.util.concurrent.ExecutorCompletionService<List<NewsFeedArticle>>(feedExecutor)
-        fetchTasks.forEach { task -> completion.submit<List<NewsFeedArticle>> { task() } }
+        fetchTasks.forEach { task -> completion.submit { task() } }
 
         var completed = 0
         var failed = 0
