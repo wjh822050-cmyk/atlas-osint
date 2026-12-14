@@ -241,11 +241,11 @@ internal data class QwenRatingOutput(
                     "\"" -> "\""
                     "\\\\" -> "\\\\"
                     "/" -> "/"
-                    "b" -> "\\b"
-                    "f" -> "\\u000C"
-                    "n" -> "\\n"
-                    "r" -> "\\r"
-                    "t" -> "\\t"
+                    "b" -> "\b"
+                    "f" -> "\u000C"
+                    "n" -> "\n"
+                    "r" -> "\r"
+                    "t" -> "\t"
                     else -> escape.removePrefix("u").toInt(16).toChar().toString()
                 }
             }
