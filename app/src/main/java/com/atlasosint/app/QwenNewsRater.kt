@@ -13,6 +13,8 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import java.io.Closeable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -54,8 +56,10 @@ class QwenNewsRater(
         worker.execute {
             var conversation: Conversation? = null
             val completed = AtomicBoolean(false)
+            val timeoutRef = AtomicReference<ScheduledFuture<*>?>(null)
             fun finish(result: Result) {
                 if (!completed.compareAndSet(false, true)) return
+                timeoutRef.getAndSet(null)?.cancel(false)
                 runCatching { conversation?.close() }
                 conversationRef.compareAndSet(conversation, null)
                 inFlight.set(false)
@@ -106,6 +110,9 @@ class QwenNewsRater(
                 conversationRef.set(activeConversation)
 
                 val prompt = buildPrompt(title, summary, content)
+                timeoutRef.set(inferenceTimeout.schedule({
+                    finish(fallback(title, summary, content))
+                }, INFERENCE_TIMEOUT_SECONDS, TimeUnit.SECONDS))
                 activeConversation.sendMessageAsync(prompt, object : MessageCallback {
                     private val response = StringBuilder()
 
@@ -170,6 +177,11 @@ class QwenNewsRater(
 
     companion object {
         private const val MAX_PROMPT_CONTENT_CHARS = 12_000
+        // Prevent one stalled native inference from blocking every queued article forever.
+        private const val INFERENCE_TIMEOUT_SECONDS = 180L
+        private val inferenceTimeout = Executors.newSingleThreadScheduledExecutor { runnable ->
+            Thread(runnable, "qwen-inference-timeout").apply { isDaemon = true }
+        }
         private const val SYSTEM_INSTRUCTION =
             "你是严谨的公开信息事件分析员。区分事实与推断，按实际影响评估，不夸大、不低估。"
     }
