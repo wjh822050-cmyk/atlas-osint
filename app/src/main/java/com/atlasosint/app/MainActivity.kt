@@ -31,6 +31,13 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var contentContainer: LinearLayout
     private lateinit var archiveDb: NewsArchiveDbHelper
+    private lateinit var qwenModelManager: QwenModelManager
+    private lateinit var qwenNewsRater: QwenNewsRater
+    private lateinit var modelActionView: TextView
+    private var modelDownloadTask: QwenModelManager.DownloadTask? = null
+    private val qwenRatingCache = java.util.concurrent.ConcurrentHashMap<String, QwenNewsRater.Result>()
+    private val qwenRatingQueue = java.util.ArrayDeque<PendingQwenRating>()
+    private var qwenRatingActive = false
     @Volatile private var appIsForeground = false
     private val refreshInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
     private val refreshCoordinator = Executors.newSingleThreadExecutor()
@@ -65,6 +72,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         archiveDb = NewsArchiveDbHelper(this)
+        qwenModelManager = QwenModelManager(this)
+        qwenNewsRater = QwenNewsRater(qwenModelManager)
         NewsRefreshScheduler.schedule(this)
 
         val root = LinearLayout(this).apply {
@@ -87,6 +96,16 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, 10)
         }
         root.addView(statusView)
+
+        modelActionView = TextView(this).apply {
+            textSize = 13f
+            setTextColor(Color.rgb(30, 112, 170))
+            setPadding(0, 4, 0, 12)
+            isClickable = true
+            setOnClickListener { handleModelAction() }
+        }
+        root.addView(modelActionView)
+        refreshModelAction()
 
         contentContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scrollView = ScrollView(this).apply { addView(contentContainer) }
@@ -388,26 +407,24 @@ class MainActivity : Activity() {
                         setTextColor(Color.rgb(35, 91, 145))
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     })
-                    val rating = NewsEventRating.classify(article.title, article.summary, article.content)
-                    titleLine.addView(TextView(this).apply {
-                        text = rating.label
+                    val ratingView = TextView(this).apply {
                         textSize = 12f
-                        setTextColor(when (rating.level) {
-                            5 -> Color.rgb(180, 35, 24)
-                            4 -> Color.rgb(194, 65, 12)
-                            3 -> Color.rgb(29, 78, 216)
-                            2 -> Color.rgb(102, 112, 133)
-                            else -> Color.rgb(102, 112, 133)
-                        })
-                        setBackgroundColor(when (rating.level) {
-                            5 -> Color.rgb(254, 226, 226)
-                            4 -> Color.rgb(255, 237, 213)
-                            3 -> Color.rgb(219, 234, 254)
-                            2 -> Color.rgb(242, 244, 247)
-                            else -> Color.rgb(248, 250, 252)
-                        })
                         setPadding(9, 5, 9, 5)
-                    })
+                    }
+                    val cachedRating = qwenRatingCache[article.link]
+                    if (cachedRating != null) {
+                        showQwenRating(ratingView, cachedRating)
+                    } else if (qwenModelManager.installedModel() != null) {
+                        ratingView.text = "AI评级中…"
+                        ratingView.setTextColor(Color.rgb(29, 78, 216))
+                        enqueueQwenRating(article, ratingView)
+                    } else {
+                        val ruleRating = NewsEventRating.classify(article.title, article.summary, article.content)
+                        ratingView.text = "规则：${ruleRating.label}"
+                        ratingView.setTextColor(Color.rgb(102, 112, 133))
+                        ratingView.setBackgroundColor(Color.rgb(242, 244, 247))
+                    }
+                    titleLine.addView(ratingView)
                     row.addView(titleLine)
                     row.addView(TextView(this).apply {
                         text = "发布时间：${NewsPublicationTime.display(article.publishedAt)}"
@@ -459,6 +476,130 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    private data class PendingQwenRating(
+        val article: ArchivedArticle,
+        val view: TextView
+    )
+
+    private fun refreshModelAction() {
+        modelActionView.text = if (qwenModelManager.installedModel() != null) {
+            "本地 Qwen 模型已安装：新闻评级将使用本机 AI（点击重新检查）"
+        } else {
+            "启用 AI 新闻评级：下载约 329 MiB 的 Qwen 本地模型（仅下载一次）"
+        }
+    }
+
+    private fun handleModelAction() {
+        if (modelDownloadTask != null) {
+            modelDownloadTask?.cancel()
+            modelDownloadTask = null
+            modelActionView.isEnabled = false
+            modelActionView.text = "正在取消模型下载…"
+            return
+        }
+        if (qwenModelManager.installedModel() != null) {
+            refreshModelAction()
+            Toast.makeText(this, "本地模型已就绪；打开新闻类别即可进行 AI 评级。", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        modelActionView.isEnabled = false
+        modelActionView.text = "正在准备下载 Qwen 模型…"
+        modelDownloadTask = qwenModelManager.download(object : QwenModelManager.Callback {
+            override fun onProgress(downloadedBytes: Long, totalBytes: Long) {
+                val percent = if (totalBytes > 0) (downloadedBytes * 100 / totalBytes).toInt() else 0
+                mainHandler.post {
+                    if (isDestroyed) return@post
+                    modelActionView.text = "正在下载本地 AI 模型：$percent%（点击可取消）"
+                    modelActionView.isEnabled = true
+                }
+            }
+
+            override fun onComplete(modelFile: java.io.File) {
+                mainHandler.post {
+                    if (isDestroyed) return@post
+                    modelDownloadTask = null
+                    modelActionView.isEnabled = true
+                    refreshModelAction()
+                    statusView.text = "Qwen 本地模型安装完成；正在启用 AI 新闻评级。"
+                    if (selectedCategory != null) renderCurrentScreen()
+                }
+            }
+
+            override fun onCancelled() {
+                mainHandler.post {
+                    if (isDestroyed) return@post
+                    modelDownloadTask = null
+                    modelActionView.isEnabled = true
+                    refreshModelAction()
+                    statusView.text = "模型下载已取消；现有新闻和本地归档不受影响。"
+                }
+            }
+
+            override fun onError(error: Exception) {
+                mainHandler.post {
+                    if (isDestroyed) return@post
+                    modelDownloadTask = null
+                    modelActionView.isEnabled = true
+                    refreshModelAction()
+                    statusView.text = "模型下载失败：${error.message ?: "未知错误"}。规则评级仍可使用。"
+                }
+            }
+        })
+        modelActionView.text = "正在下载本地 AI 模型…"
+    }
+
+    private fun enqueueQwenRating(article: ArchivedArticle, view: TextView) {
+        if (qwenRatingQueue.none { it.article.link == article.link }) {
+            qwenRatingQueue.addLast(PendingQwenRating(article, view))
+        }
+        processNextQwenRating()
+    }
+
+    private fun processNextQwenRating() {
+        if (qwenRatingActive || qwenRatingQueue.isEmpty() || isFinishing || isDestroyed) return
+        val pending = qwenRatingQueue.removeFirst()
+        val cached = qwenRatingCache[pending.article.link]
+        if (cached != null) {
+            showQwenRating(pending.view, cached)
+            processNextQwenRating()
+            return
+        }
+        qwenRatingActive = true
+        qwenNewsRater.rate(
+            pending.article.title,
+            pending.article.summary,
+            pending.article.content,
+            object : QwenNewsRater.Callback {
+                override fun onResult(result: QwenNewsRater.Result) {
+                    qwenRatingCache[pending.article.link] = result
+                    mainHandler.post {
+                        if (!isDestroyed) showQwenRating(pending.view, result)
+                        qwenRatingActive = false
+                        processNextQwenRating()
+                    }
+                }
+            }
+        )
+    }
+
+    private fun showQwenRating(view: TextView, result: QwenNewsRater.Result) {
+        view.text = if (result.usedFallback) "规则回退：${result.label}" else "AI：${result.label}"
+        view.setTextColor(when (result.level) {
+            5 -> Color.rgb(180, 35, 24)
+            4 -> Color.rgb(194, 65, 12)
+            3 -> Color.rgb(29, 78, 216)
+            else -> Color.rgb(102, 112, 133)
+        })
+        view.setBackgroundColor(when (result.level) {
+            5 -> Color.rgb(254, 226, 226)
+            4 -> Color.rgb(255, 237, 213)
+            3 -> Color.rgb(219, 234, 254)
+            else -> Color.rgb(242, 244, 247)
+        })
+        view.contentDescription = result.rationale
     }
 
     private fun isArticleLinkReachable(link: String): Boolean {
@@ -675,6 +816,10 @@ class MainActivity : Activity() {
         articleProcessingExecutor.shutdownNow()
         reclassificationExecutor.shutdownNow()
         executor.shutdownNow()
+        modelDownloadTask?.cancel()
+        qwenRatingQueue.clear()
+        qwenNewsRater.close()
+        qwenModelManager.close()
         super.onDestroy()
     }
 
