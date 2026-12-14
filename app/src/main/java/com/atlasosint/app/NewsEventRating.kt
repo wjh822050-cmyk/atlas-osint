@@ -46,6 +46,7 @@ internal data class NewsEventRating(
                 score(evidence, MAJOR_CYBER_EVENTS, 5),
                 score(evidence, MAJOR_HEALTH_EVENTS, 5),
                 score(evidence, NATIONAL_POLITICAL_OUTCOMES, 4),
+                score(evidence, NATIONAL_POLITICAL_DECISIONS, 4),
                 score(evidence, INTERNATIONAL_DECISIONS, 4),
                 score(evidence, NATIONAL_ECONOMIC_DECISIONS, 4),
                 score(evidence, CROSS_BORDER_MILITARY_ACTIONS, 4),
@@ -124,6 +125,7 @@ internal data class NewsEventRating(
 
         private val CATASTROPHIC_EVENTS = listOf(
             "核战争爆发", "核打击发生", "核爆炸", "世界大战爆发",
+            "金融体系崩溃", "financial system collapses",
             "全球金融体系崩溃", "全球经济体系崩溃",
             "nuclear war begins", "nuclear detonation", "world war breaks out",
             "global financial system collapse"
@@ -178,10 +180,15 @@ internal data class NewsEventRating(
         )
         private val INTERNATIONAL_DECISIONS = listOf(
             "签署和平协议", "两国签署停火协议", "双方签署停火协议",
+            "两国政府签署停火协议", "双方政府签署停火协议", "签署停火协议",
             "多国签署条约", "联合国安理会通过制裁", "欧盟宣布对某国实施新制裁",
             "美国宣布对某国实施新制裁", "多国联合制裁",
             "peace agreement signed", "ceasefire agreement signed",
             "un security council sanctions", "multilateral sanctions imposed"
+        )
+        private val NATIONAL_POLITICAL_DECISIONS = listOf(
+            "总统宣布内阁改组", "总理宣布内阁改组",
+            "president announces cabinet reshuffle", "prime minister announces cabinet reshuffle"
         )
         private val NATIONAL_ECONOMIC_DECISIONS = listOf(
             "央行宣布下调基准利率", "央行宣布上调基准利率",
@@ -199,7 +206,7 @@ internal data class NewsEventRating(
             "airstrike on a neighboring country", "cross-border armed attack"
         )
         private val OTHER_MATERIAL_EVENTS = listOf(
-            "总统宣布内阁改组", "总理宣布内阁改组", "全国性罢工开始",
+            "全国性罢工开始",
             "全国范围大规模抗议", "重要国际条约正式生效",
             "major nationwide strike", "large-scale nationwide protests",
             "major international treaty takes effect"
