@@ -753,57 +753,109 @@ class MainActivity : Activity() {
     private fun fetchAllNewsArticles(
         onFeedCompleted: (List<NewsFeedArticle>, Int, Int, Int) -> Unit
     ) {
-        val feeds = NewsRssFeeds.all
-        val completion = java.util.concurrent.ExecutorCompletionService<Pair<NewsRssFeed, List<NewsFeedArticle>>>(feedExecutor)
-        feeds.forEach { feed ->
-            completion.submit {
-                feed to fetchSingleNewsFeed(feed)
-            }
+        // Fetch every configured source path concurrently and publish each completed source immediately.
+        val fetchTasks = buildList<() -> List<NewsFeedArticle>> {
+            NewsRssFeeds.all.forEach { feed -> add { fetchSingleNewsFeed(feed) } }
+            ChosunChineseSectionFeeds.all.forEach { source -> add { fetchChosunSection(source) } }
+            GeneratedNewsSectionFeeds.all.forEach { source -> add { fetchGeneratedSection(source) } }
         }
+        val completion = java.util.concurrent.ExecutorCompletionService<List<NewsFeedArticle>>(feedExecutor)
+        fetchTasks.forEach { task -> completion.submit<List<NewsFeedArticle>> { task() } }
 
         var completed = 0
         var failed = 0
         var received = 0
         val seenLinks = HashSet<String>()
-        repeat(feeds.size) {
+        repeat(fetchTasks.size) {
             if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
             try {
-                val (_, articles) = completion.take().get()
+                val articles = completion.take().get()
                 val fresh = articles.filter { seenLinks.add(it.link) }
                 received += fresh.size
                 completed++
-                onFeedCompleted(fresh, completed, feeds.size, failed)
+                onFeedCompleted(fresh, completed, fetchTasks.size, failed)
             } catch (interrupted: InterruptedException) {
                 Thread.currentThread().interrupt()
                 throw interrupted
             } catch (_: Exception) {
                 completed++
                 failed++
-                onFeedCompleted(emptyList(), completed, feeds.size, failed)
+                onFeedCompleted(emptyList(), completed, fetchTasks.size, failed)
             }
         }
-
         if (received == 0) {
-            throw IOException("所有新闻 RSS 订阅均未能获取有效报道（失败 $failed/${feeds.size} 个）")
+            throw IOException("所有新闻来源均未获取到有效报道（失败 " + failed + "/" + fetchTasks.size + " 个）")
+        }
+    }
+
+    private fun fetchChosunSection(source: ChosunSectionSource): List<NewsFeedArticle> {
+        val connection = (URL(source.listingUrl).openConnection() as HttpsURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8_000
+            readTimeout = 12_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.20.0")
+            setRequestProperty("Accept", "text/html,application/xhtml+xml")
+        }
+        activeFeedConnections.add(connection)
+        try {
+            if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
+            val code = connection.responseCode
+            if (code !in 200..299) throw IOException("朝鲜日报中文网 " + source.sectionName + " 页面 HTTP " + code)
+            val articles = connection.inputStream.use { input ->
+                ChosunChineseSectionFeeds.parse(input, source.listingUrl, source.sectionName)
+            }.map { article ->
+                NewsFeedArticle(article.title, article.link, article.publishedAt, article.summary, content = article.summary, publisher = article.publisher)
+            }
+            if (articles.isEmpty()) throw IOException("朝鲜日报中文网 " + source.sectionName + " 栏目没有有效文章")
+            return articles
+        } finally {
+            activeFeedConnections.remove(connection)
+            connection.disconnect()
+        }
+    }
+
+    private fun fetchGeneratedSection(source: GeneratedNewsSectionSource): List<NewsFeedArticle> {
+        val connection = (URL(source.listingUrl).openConnection() as HttpsURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8_000
+            readTimeout = 12_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.20.0")
+            setRequestProperty("Accept", "text/html,application/xhtml+xml")
+        }
+        activeFeedConnections.add(connection)
+        try {
+            if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
+            val code = connection.responseCode
+            if (code !in 200..299) throw IOException(source.publisher + " 栏目页面 HTTP " + code)
+            val articles = connection.inputStream.use { input ->
+                GeneratedNewsSectionFeeds.parse(input, source.listingUrl, source)
+            }.map { article ->
+                NewsFeedArticle(article.title, article.link, article.publishedAt, article.summary, content = article.summary, publisher = article.publisher)
+            }
+            if (articles.isEmpty()) throw IOException(source.publisher + " 页面没有解析到有效报道")
+            return articles
+        } finally {
+            activeFeedConnections.remove(connection)
+            connection.disconnect()
         }
     }
 
     private fun fetchSingleNewsFeed(feed: NewsRssFeed): List<NewsFeedArticle> {
         val connection = (URL(feed.url).openConnection() as HttpsURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 12_000
-            readTimeout = 15_000
+            connectTimeout = 10_000
+            readTimeout = 12_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.15.0")
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.20.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
         }
         activeFeedConnections.add(connection)
         try {
             if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
             val responseCode = connection.responseCode
-            if (responseCode !in 200..299) {
-                throw IOException("${feed.sourceName} RSS 返回 HTTP $responseCode")
-            }
+            if (responseCode !in 200..299) throw IOException(feed.sourceName + " RSS 返回 HTTP " + responseCode)
             return connection.inputStream.use { parseFeed(it, feed) }
         } finally {
             activeFeedConnections.remove(connection)
@@ -941,7 +993,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
-        private const val MAX_PARALLEL_FEEDS = 8
+        private const val MAX_PARALLEL_FEEDS = 12
         private const val MAX_PARALLEL_LINK_CHECKS = 8
         private const val LINK_CHECK_CACHE_MS = 24 * 60 * 60 * 1000L
         private const val CATEGORY_PAGE_SIZE = 50
