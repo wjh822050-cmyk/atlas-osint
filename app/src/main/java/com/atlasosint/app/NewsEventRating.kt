@@ -65,7 +65,7 @@ internal data class NewsEventRating(
                 else -> 0
             }
 
-            val impact = maxOf(eventImpact + scaleImpact, casualtyImpact)
+            val impact = maxOf(eventImpact + if (eventImpact >= 8) 0 else scaleImpact, casualtyImpact)
             return when {
                 impact >= 10 -> rating(5)
                 impact >= 7 -> rating(4)
