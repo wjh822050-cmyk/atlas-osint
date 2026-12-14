@@ -39,6 +39,9 @@ class MainActivity : Activity() {
     private val qwenRatingViews = java.util.concurrent.ConcurrentHashMap<String, TextView>()
     private var qwenRatingActive = false
     private var activeQwenRatingLink: String? = null
+    // Keep a per-session attempt set so a failed item cannot trap the queue in a retry loop.
+    private val qwenRatingAttemptedLinks = mutableSetOf<String>()
+    private var qwenRatingRequestId = 0L
     @Volatile private var appIsForeground = false
     private val refreshInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
     private val refreshCoordinator = Executors.newSingleThreadExecutor()
@@ -645,7 +648,8 @@ class MainActivity : Activity() {
 
     private fun enqueueQwenRating(article: ArchivedArticle) {
         if (!qwenModelManager.hasModelFile() || isDestroyed) return
-        if (activeQwenRatingLink == article.link ||
+        if (article.link in qwenRatingAttemptedLinks ||
+            activeQwenRatingLink == article.link ||
             qwenRatingQueue.any { it.link == article.link }
         ) return
         // A visible article should jump ahead of background backlog.
@@ -661,37 +665,116 @@ class MainActivity : Activity() {
         if (qwenRatingActive || isDestroyed) return
         if (qwenRatingQueue.isEmpty()) {
             // Recover pending work in bounded batches after interrupted sessions.
-            articleProcessingExecutor.execute {
-                val pending = archiveDb.getPendingQwenRatings(8)
-                if (pending.isNotEmpty()) {
-                    mainHandler.post { pending.forEach(::enqueueQwenRating) }
-                }
-            }
-            return
-        }
-        val article = qwenRatingQueue.removeFirst()
-        qwenRatingActive = true
-        activeQwenRatingLink = article.link
-        qwenNewsRater.rate(
-            article.title,
-            article.summary,
-            article.content,
-            object : QwenNewsRater.Callback {
-                override fun onResult(result: QwenNewsRater.Result) {
-                    if (isDestroyed) return
-                    articleProcessingExecutor.execute {
-                        archiveDb.saveRating(article.link, result, aiPending = false)
+            try {
+                articleProcessingExecutor.execute {
+                    val pending = runCatching { archiveDb.getPendingQwenRatings(32) }
+                        .getOrDefault(emptyList())
+                    if (pending.isNotEmpty()) {
                         mainHandler.post {
-                            if (isDestroyed) return@post
-                            qwenRatingViews[article.link]?.let { showQwenRating(it, result) }
-                            qwenRatingActive = false
-                            activeQwenRatingLink = null
-                            processNextQwenRating()
+                            pending.filterNot { it.link in qwenRatingAttemptedLinks }
+                                .forEach(::enqueueQwenRating)
                         }
                     }
                 }
+            } catch (_: Exception) {
+                // Activity teardown must not leave a phantom active rating.
             }
+            return
+        }
+
+        val article = qwenRatingQueue.removeFirst()
+        if (!qwenRatingAttemptedLinks.add(article.link)) {
+            processNextQwenRating()
+            return
+        }
+
+        qwenRatingActive = true
+        activeQwenRatingLink = article.link
+        val requestId = ++qwenRatingRequestId
+        val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val timeoutResult = QwenNewsRater.Result(
+            level = 0,
+            label = "AI 评级失败",
+            summary = article.title,
+            rationale = "本条 AI 推理等待超时；已跳过此条并继续处理后续报道。",
+            facts = "",
+            inferences = "",
+            uncertainties = "未获得有效的模型输出；本条没有正式评级。",
+            confidence = 0.0,
+            usedFallback = false
         )
+        lateinit var watchdog: Runnable
+        watchdog = Runnable {
+            completeQwenRating(article, requestId, timeoutResult, completed, watchdog)
+        }
+        mainHandler.postDelayed(watchdog, QWEN_RATING_WATCHDOG_MS)
+
+        try {
+            qwenNewsRater.rate(
+                article.title,
+                article.summary,
+                article.content,
+                object : QwenNewsRater.Callback {
+                    override fun onResult(result: QwenNewsRater.Result) {
+                        completeQwenRating(article, requestId, result, completed, watchdog)
+                    }
+                }
+            )
+        } catch (_: Exception) {
+            completeQwenRating(article, requestId, timeoutResult, completed, watchdog)
+        }
+    }
+
+    private fun completeQwenRating(
+        article: ArchivedArticle,
+        requestId: Long,
+        result: QwenNewsRater.Result,
+        completed: java.util.concurrent.atomic.AtomicBoolean,
+        watchdog: Runnable
+    ) {
+        if (!completed.compareAndSet(false, true)) return
+        mainHandler.removeCallbacks(watchdog)
+
+        // Persistence errors are isolated from queue control: one bad database write
+        // must never prevent the next article from starting.
+        try {
+            articleProcessingExecutor.execute {
+                val saved = runCatching {
+                    archiveDb.saveRating(article.link, result, aiPending = result.level !in 1..5)
+                }.isSuccess
+                mainHandler.post {
+                    if (isDestroyed) return@post
+                    if (saved) {
+                        qwenRatingViews[article.link]?.let { showQwenRating(it, result) }
+                    } else {
+                        qwenRatingViews[article.link]?.let(::showQwenSaveFailure)
+                        statusView.text = "一条 AI 结果未能写入本地数据库；评级队列已继续。"
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            mainHandler.post {
+                if (isDestroyed) return@post
+                qwenRatingViews[article.link]?.let(::showQwenSaveFailure)
+                statusView.text = "一条 AI 结果未能写入本地数据库；评级队列已继续。"
+            }
+        }
+
+        // Release the active slot independently of the database write. The next
+        // inference can begin as soon as this article's model callback completes.
+        mainHandler.post {
+            if (isDestroyed || requestId != qwenRatingRequestId) return@post
+            qwenRatingActive = false
+            activeQwenRatingLink = null
+            processNextQwenRating()
+        }
+    }
+
+    private fun showQwenSaveFailure(view: TextView) {
+        view.text = "AI 结果未保存"
+        view.setTextColor(Color.rgb(102, 112, 133))
+        view.setBackgroundColor(Color.rgb(242, 244, 247))
+        view.contentDescription = "模型已返回结果，但本地数据库写入失败；下次启动后可重新评级。"
     }
 
     private fun showQwenRating(view: TextView, result: QwenNewsRater.Result) {
@@ -1009,6 +1092,7 @@ class MainActivity : Activity() {
         private const val LINK_CHECK_CACHE_MS = 24 * 60 * 60 * 1000L
         private const val CATEGORY_PAGE_SIZE = 50
         private const val RULE_CLASSIFICATION_VERSION = 11
+        private const val QWEN_RATING_WATCHDOG_MS = 105_000L
         private const val CATEGORY_CACHE_PREFS = "atlas_startup_cache"
         private const val CATEGORY_CACHE_KEY = "category_counts_v1"
         private const val MAX_SUMMARY_LENGTH = 400
