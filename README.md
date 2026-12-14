@@ -45,7 +45,7 @@ APK 输出位置：`app/build/outputs/apk/debug/app-debug.apk`。
 ## 应用信息
 
 - 应用 ID：`com.atlasosint.app`
-- 当前版本：`0.21.2`（versionCode 19）
+- 当前版本：`0.21.2`（versionCode 23）
 - 数据库：Android 内置 SQLite
 - 第三方运行时依赖：Jsoup 1.23.2（用于解析朝鲜日报、央视网和新华网栏目列表页）
 
