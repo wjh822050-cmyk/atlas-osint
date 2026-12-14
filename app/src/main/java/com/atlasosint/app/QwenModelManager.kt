@@ -92,6 +92,17 @@ class QwenModelManager(
         return modelFile
     }
 
+    /** Cheap UI check only; full integrity validation stays on the model worker. */
+    fun hasModelFile(): Boolean =
+        modelFile.isFile && modelFile.length() == QwenModelArtifact.EXPECTED_SIZE_BYTES
+
+    @Synchronized
+    private fun rememberValidatedModel() {
+        validatedModel = modelFile
+        validatedLength = modelFile.length()
+        validatedModified = modelFile.lastModified()
+    }
+
     @Synchronized
     private fun clearValidationCache() {
         validatedModel = null
@@ -124,6 +135,7 @@ class QwenModelManager(
                     return@FutureTask
                 }
                 if (QwenModelArtifact.isValidFile(modelFile)) {
+                    rememberValidatedModel()
                     callback.onComplete(modelFile)
                     return@FutureTask
                 }
@@ -196,6 +208,9 @@ class QwenModelManager(
                 if (!partialFile.renameTo(modelFile)) {
                     throw java.io.IOException("模型文件校验通过，但无法完成本地安装")
                 }
+                // The download path has already verified exact size and SHA-256.
+                // Cache that verification instead of hashing the 329 MiB file again.
+                rememberValidatedModel()
                 callback.onProgress(downloaded, QwenModelArtifact.EXPECTED_SIZE_BYTES)
                 callback.onComplete(modelFile)
             } catch (error: Exception) {
