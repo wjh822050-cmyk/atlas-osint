@@ -429,15 +429,13 @@ class MainActivity : Activity() {
                     val localRating = NewsEventRating.toStoredResult(
                         article.title, article.summary, article.content
                     )
-                    val displayRating = if (article.rating?.usedFallback == true) {
-                        article.rating
-                    } else {
+                    val displayRating = article.rating?.takeIf { it.usedFallback } ?: localRating
+                    if (article.rating?.usedFallback != true) {
                         // Convert older AI/pending records to the current local rule grade
                         // when they are next viewed; do not make the user wait for inference.
                         articleProcessingExecutor.execute {
                             archiveDb.saveRating(article.link, localRating, aiPending = false)
                         }
-                        localRating
                     }
                     showQwenRating(ratingView, displayRating)
                     titleLine.addView(ratingView)
