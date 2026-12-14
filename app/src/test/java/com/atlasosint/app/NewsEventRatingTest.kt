@@ -144,7 +144,7 @@ class NewsEventRatingTest {
     }
 
     @Test fun futurePossibilityDoesNotDowngradeCompletedCrossBorderAttack() {
-        assertEquals(3, NewsEventRating.classify(
+        assertEquals(4, NewsEventRating.classify(
             "某国发动跨境导弹袭击", "有关方面警告，局势可能进一步升级。"
         ).level)
     }
