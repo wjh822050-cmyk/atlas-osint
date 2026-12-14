@@ -52,6 +52,10 @@ class NewsEventRatingTest {
         assertEquals(3, NewsEventRating.classify("两国政府签署停火协议").level)
     }
 
+    @Test fun governmentSignedCeasefireAgreementIsModerate() {
+        assertEquals(3, NewsEventRating.classify("双方政府签署停火协议").level)
+    }
+
     @Test fun routineSecurityInvestigationIsLow() {
         assertEquals(2, NewsEventRating.classify("国家安全委员会启动网络攻击调查").level)
     }
@@ -85,6 +89,11 @@ class NewsEventRatingTest {
 
     @Test fun nationalCabinetReshuffleIsModerate() {
         assertEquals(3, NewsEventRating.classify("总统宣布内阁改组").level)
+        assertEquals(3, NewsEventRating.classify("该国总统宣布内阁改组").level)
+    }
+
+    @Test fun primeMinisterCabinetReshuffleIsModerate() {
+        assertEquals(3, NewsEventRating.classify("总理宣布内阁改组").level)
     }
 
     @Test fun internationalSanctionsDecisionIsModerate() {
