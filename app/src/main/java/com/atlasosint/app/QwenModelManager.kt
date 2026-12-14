@@ -62,6 +62,42 @@ class QwenModelManager(
     private val modelFile = File(modelDirectory, QwenModelArtifact.FILE_NAME)
     private val activeConnection = AtomicReference<HttpURLConnection?>(null)
     private val closed = AtomicBoolean(false)
+    @Volatile private var validatedModel: File? = null
+    @Volatile private var validatedLength: Long = -1L
+    @Volatile private var validatedModified: Long = -1L
+
+    /**
+     * Verify the large model artifact once per file version. Rating every news
+     * item must not re-hash the entire ~329 MiB model on every inference.
+     */
+    @Synchronized
+    fun installedModel(): File? {
+        if (!modelFile.isFile) {
+            clearValidationCache()
+            return null
+        }
+        val length = modelFile.length()
+        val modified = modelFile.lastModified()
+        if (validatedModel == modelFile &&
+            validatedLength == length &&
+            validatedModified == modified
+        ) return modelFile
+
+        clearValidationCache()
+        if (!QwenModelArtifact.isValidFile(modelFile)) return null
+
+        validatedModel = modelFile
+        validatedLength = length
+        validatedModified = modified
+        return modelFile
+    }
+
+    @Synchronized
+    private fun clearValidationCache() {
+        validatedModel = null
+        validatedLength = -1L
+        validatedModified = -1L
+    }
 
     interface Callback {
         fun onProgress(downloadedBytes: Long, totalBytes: Long)
