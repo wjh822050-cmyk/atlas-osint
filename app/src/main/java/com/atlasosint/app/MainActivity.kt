@@ -233,8 +233,34 @@ class MainActivity : Activity() {
                 // Rebuild the category/article rows for this completed feed batch,
                 // but keep the reader at the same viewport instead of jumping to the top.
                 val previousScrollY = newsScrollView.scrollY
+                // Anchor the first visible article by its stable URL. New batches
+                // can add rows above it, so restoring only the numeric scrollY
+                // would still move the article the user is currently reading.
+                var visibleArticleLink: String? = null
+                var visibleArticleOffset = 0
+                for (index in 0 until contentContainer.childCount) {
+                    val child = contentContainer.getChildAt(index)
+                    val link = child.tag as? String
+                    if (link != null && child.bottom > previousScrollY) {
+                        visibleArticleLink = link
+                        visibleArticleOffset = child.top - previousScrollY
+                        break
+                    }
+                }
                 renderCurrentScreen()
-                newsScrollView.post { newsScrollView.scrollTo(0, previousScrollY) }
+                newsScrollView.post {
+                    val anchorIndex = visibleArticleLink?.let { link ->
+                        (0 until contentContainer.childCount).firstOrNull {
+                            contentContainer.getChildAt(it).tag == link
+                        }
+                    }
+                    if (anchorIndex != null) {
+                        val anchor = contentContainer.getChildAt(anchorIndex)
+                        newsScrollView.scrollTo(0, anchor.top - visibleArticleOffset)
+                    } else {
+                        newsScrollView.scrollTo(0, previousScrollY)
+                    }
+                }
             }
 
         } catch (error: Exception) {
