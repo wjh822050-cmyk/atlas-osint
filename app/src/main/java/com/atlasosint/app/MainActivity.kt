@@ -145,6 +145,7 @@ class MainActivity : Activity() {
             val counts = archiveDb.getCategoryCounts()
             cacheCategoryCounts(counts)
             val pendingRatings = if (qwenModelManager.hasModelFile()) {
+                archiveDb.markRecentFallbackRatingsPending(12)
                 prepareUnratedArticlesForAi(8)
             } else emptyList()
             mainHandler.post {
