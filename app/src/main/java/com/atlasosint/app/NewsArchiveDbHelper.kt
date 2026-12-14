@@ -13,9 +13,7 @@ data class ArchivedArticle(
     val categories: List<String>,
     val classificationVersion: Int = 0,
     val content: String = "",
-    val publisher: String = "",
-    val rating: QwenNewsRater.Result? = null
-)
+    val publisher: String = "")
 
 class NewsArchiveDbHelper(context: Context) :
     SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
@@ -61,22 +59,6 @@ class NewsArchiveDbHelper(context: Context) :
         )
         db.execSQL("CREATE INDEX idx_article_categories_category ON article_categories(category)")
         db.execSQL("CREATE INDEX idx_articles_published_at ON articles(published_at)")
-        db.execSQL(
-            """
-            CREATE TABLE article_ratings (
-                link TEXT PRIMARY KEY NOT NULL,
-                level INTEGER NOT NULL,
-                label TEXT NOT NULL,
-                summary TEXT NOT NULL DEFAULT '',
-                rationale TEXT NOT NULL DEFAULT '',
-                facts TEXT NOT NULL DEFAULT '',
-                inferences TEXT NOT NULL DEFAULT '',
-                uncertainties TEXT NOT NULL DEFAULT '',
-                confidence REAL NOT NULL DEFAULT 0,
-                used_fallback INTEGER NOT NULL DEFAULT 1,
-                ai_pending INTEGER NOT NULL DEFAULT 0,
-                rated_at INTEGER NOT NULL
-            )
             """.trimIndent()
         )
     }
@@ -158,25 +140,9 @@ class NewsArchiveDbHelper(context: Context) :
         if (oldVersion < 9) {
             db.execSQL("ALTER TABLE articles ADD COLUMN publisher TEXT NOT NULL DEFAULT ''")
         }
-        if (oldVersion < 11) {
-            db.execSQL(
-                """
-                CREATE TABLE article_ratings (
-                    link TEXT PRIMARY KEY NOT NULL,
-                    level INTEGER NOT NULL,
-                    label TEXT NOT NULL,
-                    summary TEXT NOT NULL DEFAULT '',
-                    rationale TEXT NOT NULL DEFAULT '',
-                    facts TEXT NOT NULL DEFAULT '',
-                    inferences TEXT NOT NULL DEFAULT '',
-                    uncertainties TEXT NOT NULL DEFAULT '',
-                    confidence REAL NOT NULL DEFAULT 0,
-                    used_fallback INTEGER NOT NULL DEFAULT 1,
-                    ai_pending INTEGER NOT NULL DEFAULT 0,
-                    rated_at INTEGER NOT NULL
-                )
-                """.trimIndent()
-            )
+        if (oldVersion < 12) {
+            // Remove the obsolete rating table without affecting archived articles or categories.
+            db.execSQL("DROP TABLE IF EXISTS article_ratings")
         }
         if (oldVersion < 10) {
             db.execSQL("ALTER TABLE articles ADD COLUMN published_at_epoch INTEGER NOT NULL DEFAULT 0")
@@ -278,10 +244,6 @@ class NewsArchiveDbHelper(context: Context) :
                 val placeholders = batch.joinToString(",") { "?" }
                 db.delete("articles", "link IN ($placeholders)", batch.toTypedArray())
             }
-            uniqueLinks.chunked(MAX_SQLITE_BIND_PARAMETERS).forEach { batch ->
-                val placeholders = batch.joinToString(",") { "?" }
-                db.delete("article_ratings", "link IN ($placeholders)", batch.toTypedArray())
-            }
             db.execSQL(
                 "DELETE FROM categories WHERE NOT EXISTS (" +
                     "SELECT 1 FROM article_categories WHERE article_categories.category = categories.name)"
@@ -290,106 +252,6 @@ class NewsArchiveDbHelper(context: Context) :
         } finally {
             db.endTransaction()
         }
-    }
-
-    fun saveRating(link: String, result: QwenNewsRater.Result, aiPending: Boolean = false) {
-        val values = ContentValues().apply {
-            put("link", link)
-            put("level", result.level)
-            put("label", result.label)
-            put("summary", result.summary)
-            put("rationale", result.rationale)
-            put("facts", result.facts)
-            put("inferences", result.inferences)
-            put("uncertainties", result.uncertainties)
-            put("confidence", result.confidence)
-            put("used_fallback", if (result.usedFallback) 1 else 0)
-            put("ai_pending", if (aiPending) 1 else 0)
-            put("rated_at", System.currentTimeMillis())
-        }
-        writableDatabase.insertWithOnConflict(
-            "article_ratings", null, values, SQLiteDatabase.CONFLICT_REPLACE
-        )
-    }
-
-    fun markRecentFallbackRatingsPending(limit: Int) {
-        if (limit <= 0) return
-        // Historical rule-based grades are not AI results. Re-queue them for genuine
-        // model inference and clear the displayed grade until inference succeeds.
-        writableDatabase.execSQL(
-            """
-            UPDATE article_ratings
-            SET level = 0,
-                label = 'AI 评级中',
-                summary = '',
-                rationale = '等待 Qwen 模型完成事件影响评估。',
-                facts = '',
-                inferences = '',
-                uncertainties = '',
-                confidence = 0,
-                used_fallback = 0,
-                ai_pending = 1,
-                rated_at = ?
-            WHERE used_fallback = 1 OR level = 0
-            """.trimIndent(),
-            arrayOf(System.currentTimeMillis())
-        )
-    }
-
-    fun getArticlesWithoutRating(limit: Int): List<ArchivedArticle> {
-        val result = mutableListOf<ArchivedArticle>()
-        readableDatabase.rawQuery(
-            """
-            SELECT a.title, a.link, a.published_at, a.summary, a.publisher, a.content_compressed
-            FROM articles a
-            LEFT JOIN article_ratings r ON r.link = a.link
-            WHERE r.link IS NULL
-            ORDER BY a.published_at_epoch DESC, a.saved_at DESC
-            LIMIT ?
-            """.trimIndent(),
-            arrayOf(limit.toString())
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                result += ArchivedArticle(
-                    title = cursor.getString(0),
-                    link = cursor.getString(1),
-                    publishedAt = cursor.getString(2),
-                    summary = cursor.getString(3),
-                    categories = emptyList(),
-                    publisher = cursor.getString(4).orEmpty(),
-                    content = if (cursor.isNull(5)) "" else ArticleContentCompression.decompress(cursor.getBlob(5))
-                )
-            }
-        }
-        return result
-    }
-
-    fun getPendingQwenRatings(limit: Int): List<ArchivedArticle> {
-        val result = mutableListOf<ArchivedArticle>()
-        readableDatabase.rawQuery(
-            """
-            SELECT a.title, a.link, a.published_at, a.summary, a.publisher, a.content_compressed
-            FROM articles a
-            INNER JOIN article_ratings r ON r.link = a.link
-            WHERE r.ai_pending = 1
-            ORDER BY a.published_at_epoch DESC, a.saved_at DESC
-            LIMIT ?
-            """.trimIndent(),
-            arrayOf(limit.toString())
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                result += ArchivedArticle(
-                    title = cursor.getString(0),
-                    link = cursor.getString(1),
-                    publishedAt = cursor.getString(2),
-                    summary = cursor.getString(3),
-                    categories = emptyList(),
-                    publisher = cursor.getString(4).orEmpty(),
-                    content = if (cursor.isNull(5)) "" else ArticleContentCompression.decompress(cursor.getBlob(5))
-                )
-            }
-        }
-        return result
     }
 
     fun getCategoryCounts(): Map<String, Int> {
@@ -415,12 +277,9 @@ class NewsArchiveDbHelper(context: Context) :
         val result = mutableListOf<ArchivedArticle>()
         readableDatabase.rawQuery(
             """
-            SELECT a.title, a.link, a.published_at, a.summary, a.publisher, a.content_compressed,
-                   r.level, r.label, r.summary, r.rationale, r.facts, r.inferences,
-                   r.uncertainties, r.confidence, r.used_fallback
+            SELECT a.title, a.link, a.published_at, a.summary, a.publisher, a.content_compressed
             FROM articles a
             INNER JOIN article_categories c ON c.article_link = a.link
-            LEFT JOIN article_ratings r ON r.link = a.link
             WHERE c.category = ?
             ORDER BY
                 a.published_at_epoch DESC,
@@ -439,18 +298,7 @@ class NewsArchiveDbHelper(context: Context) :
                         categories = listOf(category),
                         publisher = cursor.getString(4).orEmpty(),
                         content = if (cursor.isNull(5)) "" else
-                            ArticleContentCompression.decompress(cursor.getBlob(5)),
-                        rating = if (cursor.isNull(6)) null else QwenNewsRater.Result(
-                            level = cursor.getInt(6),
-                            label = cursor.getString(7),
-                            summary = cursor.getString(8).orEmpty(),
-                            rationale = cursor.getString(9).orEmpty(),
-                            facts = cursor.getString(10).orEmpty(),
-                            inferences = cursor.getString(11).orEmpty(),
-                            uncertainties = cursor.getString(12).orEmpty(),
-                            confidence = cursor.getDouble(13),
-                            usedFallback = cursor.getInt(14) != 0
-                        )
+                            ArticleContentCompression.decompress(cursor.getBlob(5))
                     )
                 )
             }
@@ -504,7 +352,7 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 11
+        private const val DATABASE_VERSION = 12
         private const val MAX_SQLITE_BIND_PARAMETERS = 400
         private const val MAX_SUMMARY_LENGTH = 400
 
