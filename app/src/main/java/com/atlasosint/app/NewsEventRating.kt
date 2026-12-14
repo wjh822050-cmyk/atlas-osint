@@ -75,6 +75,29 @@ internal data class NewsEventRating(
             }
         }
 
+        /** Converts the deterministic local grade to the archive's existing rating contract. */
+        fun toStoredResult(title: String, summary: String = "", content: String = ""): QwenNewsRater.Result {
+            val grade = classify(title, summary, content)
+            val rationale = when (grade.level) {
+                5 -> "本地规则识别到灾难性事件、极大规模伤亡或系统性冲击信号。"
+                4 -> "本地规则识别到重大冲突、国家级危机或广泛影响事件。"
+                3 -> "本地规则识别到具有较大公共影响的重要事件或决策。"
+                2 -> "目前未发现足以支持更高等级的重大影响证据。"
+                else -> "本地规则判断该内容的公共事务影响较低。"
+            }
+            return QwenNewsRater.Result(
+                level = grade.level,
+                label = grade.label,
+                summary = title.take(120),
+                rationale = rationale,
+                facts = listOf(title, summary).filter { it.isNotBlank() }.joinToString(" ").take(400),
+                inferences = "根据事件性质、实际行动、影响范围及报道中的量化信息进行规则判断。",
+                uncertainties = "未独立核验报道真实性；规则未覆盖的特殊语境可能影响评级。",
+                confidence = 0.0,
+                usedFallback = true
+            )
+        }
+
         private fun score(text: String, phrases: List<String>, value: Int): Int =
             if (phrases.any(text::contains)) value else 0
 
