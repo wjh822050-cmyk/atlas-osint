@@ -91,7 +91,7 @@ class MainActivity : Activity() {
         })
 
         statusView = TextView(this).apply {
-            text = "正在准备本地规则分类…"
+            text = "正在加载本地新闻索引…"
             textSize = 14f
             setTextColor(Color.rgb(0, 121, 107))
             setPadding(0, 0, 0, 10)
