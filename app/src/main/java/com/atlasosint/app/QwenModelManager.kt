@@ -110,9 +110,6 @@ class QwenModelManager(
         fun cancel() = cancelAction()
     }
 
-    fun installedModel(): File? =
-        modelFile.takeIf { QwenModelArtifact.isValidFile(it) }
-
     fun download(callback: Callback): DownloadTask {
         check(!closed.get()) { "模型管理器已关闭" }
 
