@@ -40,7 +40,7 @@ object QwenModelArtifact {
                 digest.update(buffer, 0, count)
             }
         }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     internal fun isValidFile(file: File): Boolean =
@@ -147,7 +147,7 @@ class QwenModelManager(
                 if (downloaded != QwenModelArtifact.EXPECTED_SIZE_BYTES) {
                     throw java.io.IOException("模型文件大小校验失败：实际 $downloaded 字节")
                 }
-                val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+                val actualHash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
                 if (!actualHash.equals(QwenModelArtifact.SHA256, ignoreCase = true)) {
                     throw java.io.IOException("模型 SHA-256 校验失败，已拒绝安装")
                 }
