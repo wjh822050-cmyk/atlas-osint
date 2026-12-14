@@ -47,6 +47,54 @@ class QwenNewsRater(
     private val engineRef = AtomicReference<Engine?>(null)
     private val conversationRef = AtomicReference<Conversation?>(null)
 
+    /** Initialize the model engine ahead of the first article rating. Runs on the same
+     * single worker as inference, so initialization cannot race with rate() or close().
+     */
+    fun prepare(onComplete: ((Boolean) -> Unit)? = null) {
+        if (closed.get()) {
+            onComplete?.invoke(false)
+            return
+        }
+        worker.execute {
+            var created: Engine? = null
+            val ready = try {
+                if (closed.get()) {
+                    false
+                } else if (engineRef.get()?.isInitialized() == true) {
+                    true
+                } else {
+                    val modelFile = modelManager.installedModel()
+                    if (modelFile == null || closed.get()) {
+                        false
+                    } else {
+                        created = Engine(
+                            EngineConfig(
+                                modelPath = modelFile.absolutePath,
+                                backend = Backend.CPU()
+                            )
+                        )
+                        created!!.initialize()
+                        if (closed.get()) {
+                            created!!.close()
+                            false
+                        } else if (engineRef.compareAndSet(null, created)) {
+                            created = null // ownership transferred to engineRef
+                            true
+                        } else {
+                            created!!.close()
+                            created = null
+                            engineRef.get()?.isInitialized() == true
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                runCatching { created?.close() }
+                false
+            }
+            onComplete?.invoke(ready)
+        }
+    }
+
     fun rate(title: String, summary: String, content: String, callback: Callback) {
         if (closed.get() || !inFlight.compareAndSet(false, true)) {
             callback.onResult(fallback(title, summary, content))
