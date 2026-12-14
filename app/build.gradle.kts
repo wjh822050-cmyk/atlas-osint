@@ -28,6 +28,7 @@ android {
 
 
 dependencies {
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("org.jsoup:jsoup:1.23.2")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.3")
