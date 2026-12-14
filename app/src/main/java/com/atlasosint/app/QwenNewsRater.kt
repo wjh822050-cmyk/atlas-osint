@@ -96,16 +96,17 @@ class QwenNewsRater(
                     return@execute
                 }
 
-                conversation = readyEngine.createConversation(
+                val activeConversation = readyEngine.createConversation(
                     ConversationConfig(
                         systemInstruction = Contents.of(SYSTEM_INSTRUCTION),
                         samplerConfig = SamplerConfig(topK = 20, topP = 0.8, temperature = 0.1)
                     )
                 )
-                conversationRef.set(conversation)
+                conversation = activeConversation
+                conversationRef.set(activeConversation)
 
                 val prompt = buildPrompt(title, summary, content)
-                conversation.sendMessageAsync(prompt, object : MessageCallback {
+                activeConversation.sendMessageAsync(prompt, object : MessageCallback {
                     private val response = StringBuilder()
 
                     override fun onMessage(message: Message) {
