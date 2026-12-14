@@ -1,6 +1,7 @@
 package com.atlasosint.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NewsEventRatingTest {
@@ -134,6 +135,21 @@ class NewsEventRatingTest {
 
     @Test fun emptyHeadlineIsMinimal() {
         assertEquals(1, NewsEventRating.classify("").level)
+    }
+
+    @Test fun localResultIsImmediatelyUsableWithoutAiInference() {
+        val result = NewsEventRating.toStoredResult("全面战争爆发")
+        assertEquals(4, result.level)
+        assertEquals("高", result.label)
+        assertTrue(result.usedFallback)
+        assertTrue(result.rationale.contains("本地规则"))
+    }
+
+    @Test fun localResultKeepsRoutineEventsBelowMajorEvents() {
+        val routine = NewsEventRating.toStoredResult("边境地区举行小规模军事演习")
+        val major = NewsEventRating.toStoredResult("某国发动跨境导弹袭击")
+        assertEquals(2, routine.level)
+        assertEquals(4, major.level)
     }
 
     @Test fun futureWarningDoesNotDowngradeCompletedHighImpactIncident() {
