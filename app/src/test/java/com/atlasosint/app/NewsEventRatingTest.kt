@@ -101,11 +101,31 @@ class NewsEventRatingTest {
     }
 
     @Test fun crossBorderMissileStrikeIsModerate() {
-        assertEquals(3, NewsEventRating.classify("某国发动跨境导弹袭击").level)
+        assertEquals(4, NewsEventRating.classify("某国发动跨境导弹袭击").level)
     }
 
     @Test fun nationalBudgetIsModerate() {
         assertEquals(3, NewsEventRating.classify("政府公布新一年度国家财政预算案").level)
+    }
+
+    @Test fun nationalGovernanceChangesAreNotDefaultedToLow() {
+        assertEquals(3, NewsEventRating.classify("该国议会宣布解散").level)
+        assertEquals(3, NewsEventRating.classify("政府宣布全国进入紧急状态").level)
+    }
+
+    @Test fun strategicInternationalActionsAreHigh() {
+        assertEquals(4, NewsEventRating.classify("北约启动集体防御机制").level)
+        assertEquals(4, NewsEventRating.classify("多个国家宣布断绝外交关系").level)
+    }
+
+    @Test fun majorEconomicShocksAreHigh() {
+        assertEquals(4, NewsEventRating.classify("该国宣布实施资本管制").level)
+        assertEquals(4, NewsEventRating.classify("全国性银行危机蔓延，多家主要银行倒闭").level)
+    }
+
+    @Test fun regionalWarIsHighButRoutineMilitaryExerciseIsLow() {
+        assertEquals(4, NewsEventRating.classify("地区战争爆发，多国卷入武装冲突").level)
+        assertEquals(2, NewsEventRating.classify("边境地区举行小规模军事演习").level)
     }
 
     @Test fun unknownHeadlineDefaultsToLow() {
@@ -140,7 +160,7 @@ class NewsEventRatingTest {
 
     @Test fun sameMilitaryTopicGetsDifferentLevelsByScale() {
         assertEquals(2, NewsEventRating.classify("边境地区举行小规模军事演习").level)
-        assertEquals(3, NewsEventRating.classify("某国发动跨境导弹袭击").level)
+        assertEquals(4, NewsEventRating.classify("某国发动跨境导弹袭击").level)
         assertEquals(4, NewsEventRating.classify("全面战争爆发").level)
     }
 
