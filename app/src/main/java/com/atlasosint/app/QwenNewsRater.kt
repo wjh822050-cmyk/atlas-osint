@@ -40,6 +40,9 @@ class QwenNewsRater(
 
     interface Callback {
         fun onResult(result: Result)
+
+        // Publish the first valid model-produced level before the full explanation is done.
+        fun onProgress(level: Int) {}
     }
 
     private val closed = AtomicBoolean(false)
@@ -163,11 +166,21 @@ class QwenNewsRater(
                 }, INFERENCE_TIMEOUT_SECONDS, TimeUnit.SECONDS))
                 activeConversation.sendMessageAsync(prompt, object : MessageCallback {
                     private val response = StringBuilder()
+                    private var progressReported = false
 
                     override fun onMessage(message: Message) {
                         message.contents.contents
                             .filterIsInstance<Content.Text>()
                             .forEach { response.append(it.text) }
+
+                        if (!progressReported) {
+                            val partialLevel = PARTIAL_LEVEL.find(response.toString())
+                                ?.groupValues?.getOrNull(1)?.toIntOrNull()
+                            if (partialLevel in 1..5) {
+                                progressReported = true
+                                runCatching { callback.onProgress(partialLevel) }
+                            }
+                        }
                     }
 
                     override fun onDone() {
@@ -202,7 +215,7 @@ class QwenNewsRater(
         请对下面这条新闻报道进行事件级别评估。只评估报道中实际发生或正在发生的事件，不因单个敏感词、国家名称或政治立场抬高等级。
         等级必须始终给出 1 到 5 的整数：1 极低、2 低、3 中等、4 高、5 极高。
         结合事件性质、行为主体、实际行动、影响范围、战略后果和可验证事实判断。信息不完整时仍给出当前最合理等级，但必须把未知和推断写入 uncertainties，不得把缺少伤亡数字直接视为低影响。
-        facts 只写报道明确提供的事实；inferences 只写合理推断；uncertainties 写尚不能确认的关键信息。confidence 是 0 到 1 的小数，表示对本次判断的把握，不得用低置信度代替等级。
+        为了更快返回：summary 用一句话（不超过40个汉字）；rationale 不超过80个汉字；facts、inferences、uncertainties 各用简短要点（每项不超过50个汉字）。confidence 是 0 到 1 的小数，表示对本次判断的把握，不得用低置信度代替等级。
         只输出一个 JSON 对象，不要 Markdown、代码围栏或额外文字，字段必须为：
         {"level":1,"summary":"事件核心概述","rationale":"评级依据","facts":"报道明确事实","inferences":"分析推断","uncertainties":"未知与限制","confidence":0.0}
 
@@ -221,7 +234,9 @@ class QwenNewsRater(
     }
 
     companion object {
-        private const val MAX_PROMPT_CONTENT_CHARS = 12_000
+        // Bound on-device prefill so the first rating can be produced sooner.
+        private const val MAX_PROMPT_CONTENT_CHARS = 4_000
+        private val PARTIAL_LEVEL = Regex("\\\"level\\\"\\s*:\\s*([1-5])")
         // Prevent one stalled native inference from blocking every queued article forever.
         private const val INFERENCE_TIMEOUT_SECONDS = 90L
         private val inferenceTimeout = Executors.newSingleThreadScheduledExecutor { runnable ->
