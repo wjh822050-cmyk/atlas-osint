@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var statusView: TextView
     private lateinit var contentContainer: LinearLayout
+    private lateinit var newsScrollView: ScrollView
     private lateinit var archiveDb: NewsArchiveDbHelper
     @Volatile private var appIsForeground = false
     private val refreshInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -89,8 +90,8 @@ class MainActivity : Activity() {
         root.addView(statusView)
 
         contentContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scrollView = ScrollView(this).apply { addView(contentContainer) }
-        root.addView(scrollView, LinearLayout.LayoutParams(
+        newsScrollView = ScrollView(this).apply { addView(contentContainer) }
+        root.addView(newsScrollView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         setContentView(root)
@@ -195,6 +196,8 @@ class MainActivity : Activity() {
             if (!appIsForeground) return
             val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
             val candidates = articles.filterNot { it.link in knownLinks }
+            // A feed batch with no unseen links must not rebuild the visible list.
+            if (candidates.isEmpty()) return
             // Persist feed-validated articles immediately; reachability checks run after titles are visible.
             val newArticles = candidates
             val knownCategories = archiveDb.getCategoryCounts().keys
@@ -227,7 +230,11 @@ class MainActivity : Activity() {
                 categoryCounts = counts
                 statusView.text =
                     "已入库 ${newArticles.size} 条新报道；本机累计保存 ${totalArchived} 条（${updatedAt}），其余新闻源继续加载…"
+                // Rebuild the category/article rows for this completed feed batch,
+                // but keep the reader at the same viewport instead of jumping to the top.
+                val previousScrollY = newsScrollView.scrollY
                 renderCurrentScreen()
+                newsScrollView.post { newsScrollView.scrollTo(0, previousScrollY) }
             }
 
         } catch (error: Exception) {
