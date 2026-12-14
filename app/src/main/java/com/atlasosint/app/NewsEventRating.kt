@@ -196,7 +196,7 @@ internal data class NewsEventRating(
         )
         // Broad event families capture common reporting variants, not only one exact headline.
         private val MAJOR_NATIONAL_GOVERNANCE_EVENTS = listOf(
-            "解散国会", "解散议会", "提前举行全国大选", "提前举行总统选举",
+            "解散国会", "解散议会", "议会宣布解散", "国会宣布解散", "提前举行全国大选", "提前举行总统选举",
             "宣布全国紧急状态", "全国进入紧急状态", "宣布戒严", "实施全国戒严",
             "通过新宪法", "宪法修正案通过", "全民公投决定国家地位",
             "国家宣布退出国际组织", "政府宣布重大政治改革",
@@ -206,7 +206,7 @@ internal data class NewsEventRating(
         private val STRATEGIC_INTERNATIONAL_EVENTS = listOf(
             "多国实施全面制裁", "多国联合实施经济制裁", "联合国安理会通过强制制裁",
             "北约启动集体防御", "启动北约第五条", "建立国际军事联盟",
-            "正式断绝外交关系", "两国断交", "多个国家撤回外交承认",
+            "正式断绝外交关系", "宣布断绝外交关系", "断绝外交关系", "两国断交", "多个国家撤回外交承认",
             "签署具有约束力的国际条约", "国际法院作出具有约束力裁决",
             "全面禁运", "对关键能源出口实施禁运",
             "multilateral comprehensive sanctions", "nato invokes article 5",
