@@ -47,9 +47,13 @@ internal data class NewsEventRating(
                 score(evidence, MAJOR_HEALTH_EVENTS, 5),
                 score(evidence, NATIONAL_POLITICAL_OUTCOMES, 4),
                 score(evidence, NATIONAL_POLITICAL_DECISIONS, 4),
+                score(evidence, MAJOR_NATIONAL_GOVERNANCE_EVENTS, 4),
                 score(evidence, INTERNATIONAL_DECISIONS, 4),
+                score(evidence, STRATEGIC_INTERNATIONAL_EVENTS, 5),
                 score(evidence, NATIONAL_ECONOMIC_DECISIONS, 4),
-                score(evidence, CROSS_BORDER_MILITARY_ACTIONS, 4),
+                score(evidence, STRATEGIC_ECONOMIC_EVENTS, 5),
+                score(evidence, CROSS_BORDER_MILITARY_ACTIONS, 5),
+                score(evidence, REGIONAL_CONFLICT_EVENTS, 5),
                 score(evidence, OTHER_MATERIAL_EVENTS, 3)
             ).maxOrNull() ?: 0
 
@@ -57,7 +61,7 @@ internal data class NewsEventRating(
                 WIDESPREAD_CRITICAL_DISRUPTION.any(evidence::contains) -> 4
                 WIDESPREAD_DISRUPTION.any(evidence::contains) -> 3
                 CROSS_BORDER_SCOPE.any(evidence::contains) -> 2
-                NATIONAL_SCOPE.any(evidence::contains) -> 1
+                NATIONAL_SCOPE.any(evidence::contains) -> 2
                 else -> 0
             }
 
@@ -189,6 +193,40 @@ internal data class NewsEventRating(
         private val NATIONAL_POLITICAL_DECISIONS = listOf(
             "总统宣布内阁改组", "总理宣布内阁改组",
             "president announces cabinet reshuffle", "prime minister announces cabinet reshuffle"
+        )
+        // Broad event families capture common reporting variants, not only one exact headline.
+        private val MAJOR_NATIONAL_GOVERNANCE_EVENTS = listOf(
+            "解散国会", "解散议会", "提前举行全国大选", "提前举行总统选举",
+            "宣布全国紧急状态", "全国进入紧急状态", "宣布戒严", "实施全国戒严",
+            "通过新宪法", "宪法修正案通过", "全民公投决定国家地位",
+            "国家宣布退出国际组织", "政府宣布重大政治改革",
+            "parliament dissolved", "snap national election", "state of emergency declared",
+            "martial law declared", "new constitution adopted", "constitutional referendum"
+        )
+        private val STRATEGIC_INTERNATIONAL_EVENTS = listOf(
+            "多国实施全面制裁", "多国联合实施经济制裁", "联合国安理会通过强制制裁",
+            "北约启动集体防御", "启动北约第五条", "建立国际军事联盟",
+            "正式断绝外交关系", "两国断交", "多个国家撤回外交承认",
+            "签署具有约束力的国际条约", "国际法院作出具有约束力裁决",
+            "全面禁运", "对关键能源出口实施禁运",
+            "multilateral comprehensive sanctions", "nato invokes article 5",
+            "collective defence activated", "countries sever diplomatic relations",
+            "binding international treaty signed", "comprehensive trade embargo"
+        )
+        private val STRATEGIC_ECONOMIC_EVENTS = listOf(
+            "宣布主权债务违约", "暂停偿还外债", "实施资本管制",
+            "货币大幅贬值", "本币暴跌", "银行挤兑蔓延", "主要银行倒闭",
+            "全国性银行危机", "全国性经济衰退", "政府实施紧急金融救助",
+            "sovereign debt default", "capital controls imposed",
+            "currency plunges", "major banks collapse", "nationwide banking crisis",
+            "emergency financial bailout"
+        )
+        private val REGIONAL_CONFLICT_EVENTS = listOf(
+            "地区战争爆发", "地区冲突升级为战争", "多国卷入武装冲突",
+            "冲突蔓延至多个国家", "多个国家发生交战", "大规模跨境军事行动",
+            "区域性军事冲突", "多国军队直接交战",
+            "regional war breaks out", "regional conflict escalates into war",
+            "multiple countries enter the conflict", "war spreads across borders"
         )
         private val NATIONAL_ECONOMIC_DECISIONS = listOf(
             "央行宣布下调基准利率", "央行宣布上调基准利率",
