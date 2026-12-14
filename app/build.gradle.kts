@@ -28,6 +28,7 @@ android {
 
 
 dependencies {
+    // Pairs with the Qwen3-0.6B INT4 artifact revision supported by LiteRT-LM 0.17.1.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.17.1")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("org.jsoup:jsoup:1.23.2")
