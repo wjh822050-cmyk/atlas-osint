@@ -59,8 +59,6 @@ class NewsArchiveDbHelper(context: Context) :
         )
         db.execSQL("CREATE INDEX idx_article_categories_category ON article_categories(category)")
         db.execSQL("CREATE INDEX idx_articles_published_at ON articles(published_at)")
-            """.trimIndent()
-        )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
