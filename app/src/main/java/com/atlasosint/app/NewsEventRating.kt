@@ -263,11 +263,11 @@ internal data class NewsEventRating(
         )
         private val CROSS_BORDER_SCOPE = listOf(
             "跨境", "两国", "多国", "多个国家", "国际范围", "地区性冲突",
-            "cross-border", "multinational", "between two countries"
+            "cross-border", "multinational", "between two countries", "北约", "集体防御", "国际联盟"
         )
         private val NATIONAL_SCOPE = listOf(
             "全国", "全国范围", "全国性", "全国各地", "全国实施",
-            "全国生效", "国家级", "多省", "多个主要城市", "nationwide"
+            "全国生效", "国家级", "该国", "本国", "国内", "多省", "多个主要城市", "nationwide"
         )
         private val NON_CURRENT_AFFAIRS_TERMS = listOf(
             "新款手机", "新款智能手机", "新品发布", "电影上映", "电视剧开播",
