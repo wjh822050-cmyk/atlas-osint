@@ -113,6 +113,22 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         setContentView(root)
+        // If the model was installed previously, initialize its native engine
+        // in the background before the user opens a category for the first time.
+        if (qwenModelManager.installedModel() != null) {
+            statusView.text = "本地模型已安装；正在后台预加载 AI 引擎…"
+            qwenNewsRater.prepare { ready ->
+                mainHandler.post {
+                    if (!isDestroyed && appIsForeground) {
+                        statusView.text = if (ready) {
+                            "本地 AI 引擎已就绪；新闻评级可直接开始。"
+                        } else {
+                            "本地模型已安装；AI 引擎初始化失败，评级时将重试。"
+                        }
+                    }
+                }
+            }
+        }
         // Render cached categories on the first frame; keep database and network work off the UI thread.
         categoryCounts = readCachedCategoryCounts()
         renderCurrentScreen()
@@ -527,7 +543,17 @@ class MainActivity : Activity() {
                     modelDownloadTask = null
                     modelActionView.isEnabled = true
                     refreshModelAction()
-                    statusView.text = "Qwen 本地模型安装完成；正在启用 AI 新闻评级。"
+                    statusView.text = "Qwen 模型下载完成；正在后台初始化 AI 引擎…"
+                    qwenNewsRater.prepare { ready ->
+                        mainHandler.post {
+                            if (isDestroyed) return@post
+                            statusView.text = if (ready) {
+                                "Qwen 模型已就绪；AI 新闻评级可以开始。"
+                            } else {
+                                "模型已下载，但 AI 引擎初始化失败；打开新闻时将自动重试。"
+                            }
+                        }
+                    }
                     if (selectedCategory != null) renderCurrentScreen()
                 }
             }
