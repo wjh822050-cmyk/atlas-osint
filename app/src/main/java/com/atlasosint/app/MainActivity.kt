@@ -35,9 +35,10 @@ class MainActivity : Activity() {
     private lateinit var qwenNewsRater: QwenNewsRater
     private lateinit var modelActionView: TextView
     private var modelDownloadTask: QwenModelManager.DownloadTask? = null
-    private val qwenRatingCache = java.util.concurrent.ConcurrentHashMap<String, QwenNewsRater.Result>()
-    private val qwenRatingQueue = java.util.ArrayDeque<PendingQwenRating>()
+    private val qwenRatingQueue = java.util.ArrayDeque<ArchivedArticle>()
+    private val qwenRatingViews = java.util.concurrent.ConcurrentHashMap<String, TextView>()
     private var qwenRatingActive = false
+    private var activeQwenRatingLink: String? = null
     @Volatile private var appIsForeground = false
     private val refreshInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
     private val refreshCoordinator = Executors.newSingleThreadExecutor()
@@ -143,7 +144,11 @@ class MainActivity : Activity() {
         executor.execute {
             val counts = archiveDb.getCategoryCounts()
             cacheCategoryCounts(counts)
+            val pendingRatings = if (qwenModelManager.hasModelFile()) {
+                prepareUnratedArticlesForAi(8)
+            } else emptyList()
             mainHandler.post {
+                pendingRatings.forEach(::enqueueQwenRating)
                 if (isFinishing || isDestroyed || !appIsForeground) return@post
                 categoryCounts = counts
                 statusView.text = if (counts.isEmpty()) {
@@ -253,6 +258,39 @@ class MainActivity : Activity() {
                     publisher = article.publisher
                 )
             })
+            val modelAvailable = qwenModelManager.hasModelFile()
+            classifiedArticles.forEach { article ->
+                val rule = NewsEventRating.classify(article.title, article.summary, article.content)
+                archiveDb.saveRating(
+                    article.link,
+                    QwenNewsRater.Result(
+                        level = rule.level,
+                        label = rule.label,
+                        summary = article.summary.ifBlank { article.title },
+                        rationale = "先显示本地规则评级；本地 AI 正在后台预计算。",
+                        facts = "",
+                        inferences = "",
+                        uncertainties = "AI 评级尚未完成。",
+                        confidence = 0.2,
+                        usedFallback = true
+                    ),
+                    aiPending = modelAvailable
+                )
+            }
+            val newRatingTasks = if (modelAvailable) classifiedArticles.map { article ->
+                ArchivedArticle(
+                    title = article.title,
+                    link = article.link,
+                    publishedAt = article.publishedAt,
+                    summary = article.summary,
+                    categories = article.categories,
+                    content = article.content,
+                    publisher = article.publisher
+                )
+            } else emptyList()
+            if (newRatingTasks.isNotEmpty()) {
+                mainHandler.post { newRatingTasks.forEach(::enqueueQwenRating) }
+            }
             val counts = archiveDb.getCategoryCounts()
             val totalArchived = archiveDb.getTotalArticleCount()
             cacheCategoryCounts(counts)
@@ -323,6 +361,7 @@ class MainActivity : Activity() {
     }
     private fun renderCurrentScreen() {
         contentContainer.removeAllViews()
+        qwenRatingViews.clear()
         val category = selectedCategory
         if (category == null) renderCategoryHome() else renderCategoryArticles(category)
     }
@@ -405,7 +444,6 @@ class MainActivity : Activity() {
                     return@post
                 }
 
-                val qwenModelInstalled = qwenModelManager.hasModelFile()
                 matches.forEachIndexed { index, article ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
@@ -428,19 +466,22 @@ class MainActivity : Activity() {
                         textSize = 12f
                         setPadding(9, 5, 9, 5)
                     }
-                    val cachedRating = qwenRatingCache[article.link]
-                    if (cachedRating != null) {
-                        showQwenRating(ratingView, cachedRating)
-                    } else if (qwenModelInstalled) {
-                        ratingView.text = "AI评级中…"
-                        ratingView.setTextColor(Color.rgb(29, 78, 216))
-                        enqueueQwenRating(article, ratingView)
-                    } else {
-                        val ruleRating = NewsEventRating.classify(article.title, article.summary, article.content)
-                        ratingView.text = "规则：${ruleRating.label}"
-                        ratingView.setTextColor(Color.rgb(102, 112, 133))
-                        ratingView.setBackgroundColor(Color.rgb(242, 244, 247))
+                    qwenRatingViews[article.link] = ratingView
+                    val displayRating = article.rating ?: run {
+                        val rule = NewsEventRating.classify(article.title, article.summary, article.content)
+                        QwenNewsRater.Result(
+                            level = rule.level,
+                            label = rule.label,
+                            summary = article.summary.ifBlank { article.title },
+                            rationale = "本地离线规则评级；AI 结果尚未写入归档。",
+                            facts = "",
+                            inferences = "",
+                            uncertainties = "",
+                            confidence = 0.2,
+                            usedFallback = true
+                        )
                     }
+                    showQwenRating(ratingView, displayRating)
                     titleLine.addView(ratingView)
                     row.addView(titleLine)
                     row.addView(TextView(this).apply {
@@ -495,11 +536,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private data class PendingQwenRating(
-        val article: ArchivedArticle,
-        val view: TextView
-    )
-
     private fun refreshModelAction() {
         modelActionView.text = if (qwenModelManager.hasModelFile()) {
             "本地 Qwen 模型已安装：新闻评级将使用本机 AI（点击重新检查）"
@@ -545,12 +581,16 @@ class MainActivity : Activity() {
                     refreshModelAction()
                     statusView.text = "Qwen 模型下载完成；正在后台初始化 AI 引擎…"
                     qwenNewsRater.prepare { ready ->
-                        mainHandler.post {
-                            if (isDestroyed) return@post
-                            statusView.text = if (ready) {
-                                "Qwen 模型已就绪；AI 新闻评级可以开始。"
-                            } else {
-                                "模型已下载，但 AI 引擎初始化失败；打开新闻时将自动重试。"
+                        articleProcessingExecutor.execute {
+                            val pending = prepareUnratedArticlesForAi(12)
+                            mainHandler.post {
+                                if (isDestroyed) return@post
+                                statusView.text = if (ready) {
+                                    "Qwen 模型已就绪；新报道将在入库后后台评级。"
+                                } else {
+                                    "模型已下载；引擎初始化失败，评级任务会在后台重试。"
+                                }
+                                pending.forEach(::enqueueQwenRating)
                             }
                         }
                     }
@@ -581,34 +621,59 @@ class MainActivity : Activity() {
         modelActionView.text = "正在下载本地 AI 模型…"
     }
 
-    private fun enqueueQwenRating(article: ArchivedArticle, view: TextView) {
-        if (qwenRatingQueue.none { it.article.link == article.link }) {
-            qwenRatingQueue.addLast(PendingQwenRating(article, view))
+    private fun prepareUnratedArticlesForAi(limit: Int): List<ArchivedArticle> {
+        if (!qwenModelManager.hasModelFile()) return emptyList()
+        archiveDb.getArticlesWithoutRating(limit).forEach { article ->
+            val rule = NewsEventRating.classify(article.title, article.summary, article.content)
+            archiveDb.saveRating(
+                article.link,
+                QwenNewsRater.Result(
+                    level = rule.level,
+                    label = rule.label,
+                    summary = article.summary.ifBlank { article.title },
+                    rationale = "先显示本地规则评级；本地 AI 正在后台预计算。",
+                    facts = "",
+                    inferences = "",
+                    uncertainties = "AI 评级尚未完成。",
+                    confidence = 0.2,
+                    usedFallback = true
+                ),
+                aiPending = true
+            )
         }
+        return archiveDb.getPendingQwenRatings(limit)
+    }
+
+    private fun enqueueQwenRating(article: ArchivedArticle) {
+        if (!qwenModelManager.hasModelFile() || isDestroyed) return
+        if (activeQwenRatingLink == article.link ||
+            qwenRatingQueue.any { it.link == article.link }
+        ) return
+        qwenRatingQueue.addLast(article)
         processNextQwenRating()
     }
 
     private fun processNextQwenRating() {
-        if (qwenRatingActive || qwenRatingQueue.isEmpty() || isFinishing || isDestroyed) return
-        val pending = qwenRatingQueue.removeFirst()
-        val cached = qwenRatingCache[pending.article.link]
-        if (cached != null) {
-            showQwenRating(pending.view, cached)
-            processNextQwenRating()
-            return
-        }
+        if (qwenRatingActive || qwenRatingQueue.isEmpty() || isDestroyed) return
+        val article = qwenRatingQueue.removeFirst()
         qwenRatingActive = true
+        activeQwenRatingLink = article.link
         qwenNewsRater.rate(
-            pending.article.title,
-            pending.article.summary,
-            pending.article.content,
+            article.title,
+            article.summary,
+            article.content,
             object : QwenNewsRater.Callback {
                 override fun onResult(result: QwenNewsRater.Result) {
-                    qwenRatingCache[pending.article.link] = result
-                    mainHandler.post {
-                        if (!isDestroyed) showQwenRating(pending.view, result)
-                        qwenRatingActive = false
-                        processNextQwenRating()
+                    if (isDestroyed) return
+                    articleProcessingExecutor.execute {
+                        archiveDb.saveRating(article.link, result, aiPending = false)
+                        mainHandler.post {
+                            if (isDestroyed) return@post
+                            qwenRatingViews[article.link]?.let { showQwenRating(it, result) }
+                            qwenRatingActive = false
+                            activeQwenRatingLink = null
+                            processNextQwenRating()
+                        }
                     }
                 }
             }
@@ -848,6 +913,7 @@ class MainActivity : Activity() {
         executor.shutdownNow()
         modelDownloadTask?.cancel()
         qwenRatingQueue.clear()
+        qwenRatingViews.clear()
         qwenNewsRater.close()
         qwenModelManager.close()
         super.onDestroy()
