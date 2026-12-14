@@ -97,7 +97,7 @@ class QwenNewsRater(
 
     fun rate(title: String, summary: String, content: String, callback: Callback) {
         if (closed.get() || !inFlight.compareAndSet(false, true)) {
-            callback.onResult(fallback(title, summary, content))
+            callback.onResult(failure(title, "AI 模型未能完成有效推理。"))
             return
         }
 
@@ -116,12 +116,12 @@ class QwenNewsRater(
 
             try {
                 if (closed.get()) {
-                    finish(fallback(title, summary, content))
+                    finish(failure(title, "AI 模型未能完成有效推理。"))
                     return@execute
                 }
                 val modelFile = modelManager.installedModel()
                 if (modelFile == null) {
-                    finish(fallback(title, summary, content))
+                    finish(failure(title, "AI 模型未能完成有效推理。"))
                     return@execute
                 }
 
@@ -144,7 +144,7 @@ class QwenNewsRater(
                 val readyEngine = engine ?: error("LiteRT-LM 引擎初始化失败")
 
                 if (closed.get()) {
-                    finish(fallback(title, summary, content))
+                    finish(failure(title, "AI 模型未能完成有效推理。"))
                     return@execute
                 }
 
@@ -159,7 +159,7 @@ class QwenNewsRater(
 
                 val prompt = buildPrompt(title, summary, content)
                 timeoutRef.set(inferenceTimeout.schedule({
-                    finish(fallback(title, summary, content))
+                    finish(failure(title, "AI 模型未能完成有效推理。"))
                 }, INFERENCE_TIMEOUT_SECONDS, TimeUnit.SECONDS))
                 activeConversation.sendMessageAsync(prompt, object : MessageCallback {
                     private val response = StringBuilder()
@@ -172,33 +172,30 @@ class QwenNewsRater(
 
                     override fun onDone() {
                         val parsed = QwenRatingOutput.parse(response.toString())
-                        finish(parsed?.toResult() ?: fallback(title, summary, content))
+                        finish(parsed?.toResult() ?: failure(title, "AI 模型未能完成有效推理。"))
                     }
 
                     override fun onError(throwable: Throwable) {
-                        finish(fallback(title, summary, content))
+                        finish(failure(title, "AI 模型未能完成有效推理。"))
                     }
                 })
             } catch (_: Exception) {
-                finish(fallback(title, summary, content))
+                finish(failure(title, "AI 模型未能完成有效推理。"))
             }
         }
     }
 
-    private fun fallback(title: String, summary: String, content: String): Result {
-        val rating = NewsEventRating.classify(title, summary, content)
-        return Result(
-            level = rating.level,
-            label = rating.label,
-            summary = summary.ifBlank { title },
-            rationale = "本地模型未能完成有效推理，已回退到离线规则评级。",
-            facts = "",
-            inferences = "",
-            uncertainties = "当前结果不是模型推理结果。",
-            confidence = 0.2,
-            usedFallback = true
-        )
-    }
+    private fun failure(title: String, reason: String): Result = Result(
+        level = 0,
+        label = "AI 评级失败",
+        summary = title,
+        rationale = reason,
+        facts = "",
+        inferences = "",
+        uncertainties = "未获得有效的模型输出；本条没有正式评级。",
+        confidence = 0.0,
+        usedFallback = false
+    )
 
     private fun buildPrompt(title: String, summary: String, content: String): String =
         """
