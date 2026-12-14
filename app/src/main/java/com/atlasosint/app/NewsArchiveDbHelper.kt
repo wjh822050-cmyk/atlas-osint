@@ -329,6 +329,34 @@ class NewsArchiveDbHelper(context: Context) :
         )
     }
 
+    fun getArticlesWithoutRating(limit: Int): List<ArchivedArticle> {
+        val result = mutableListOf<ArchivedArticle>()
+        readableDatabase.rawQuery(
+            """
+            SELECT a.title, a.link, a.published_at, a.summary, a.publisher, a.content_compressed
+            FROM articles a
+            LEFT JOIN article_ratings r ON r.link = a.link
+            WHERE r.link IS NULL
+            ORDER BY a.published_at_epoch DESC, a.saved_at DESC
+            LIMIT ?
+            """.trimIndent(),
+            arrayOf(limit.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result += ArchivedArticle(
+                    title = cursor.getString(0),
+                    link = cursor.getString(1),
+                    publishedAt = cursor.getString(2),
+                    summary = cursor.getString(3),
+                    categories = emptyList(),
+                    publisher = cursor.getString(4).orEmpty(),
+                    content = if (cursor.isNull(5)) "" else ArticleContentCompression.decompress(cursor.getBlob(5))
+                )
+            }
+        }
+        return result
+    }
+
     fun getPendingQwenRatings(limit: Int): List<ArchivedArticle> {
         val result = mutableListOf<ArchivedArticle>()
         readableDatabase.rawQuery(
