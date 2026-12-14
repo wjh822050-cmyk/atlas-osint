@@ -553,7 +553,7 @@ class MainActivity : Activity() {
         }
         if (qwenModelManager.hasModelFile()) {
             refreshModelAction()
-            Toast.makeText(this, "本地模型已就绪；打开新闻类别即可进行 AI 评级。", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "本地模型已就绪；新报道将在入库后后台评级。", Toast.LENGTH_LONG).show()
             return
         }
 
@@ -582,6 +582,7 @@ class MainActivity : Activity() {
                     statusView.text = "Qwen 模型下载完成；正在后台初始化 AI 引擎…"
                     qwenNewsRater.prepare { ready ->
                         articleProcessingExecutor.execute {
+                            archiveDb.markRecentFallbackRatingsPending(12)
                             val pending = prepareUnratedArticlesForAi(12)
                             mainHandler.post {
                                 if (isDestroyed) return@post
