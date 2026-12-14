@@ -277,7 +277,7 @@ class MainActivity : Activity() {
                     aiPending = true
                 )
             }
-            val newRatingTasks = if (modelAvailable) classifiedArticles.map { article ->
+            val newRatingTasks = if (modelAvailable) classifiedArticles.sortedByDescending { it.publishedAt }.map { article ->
                 ArchivedArticle(
                     title = article.title,
                     link = article.link,
@@ -479,6 +479,9 @@ class MainActivity : Activity() {
                         usedFallback = false
                     )
                     showQwenRating(ratingView, displayRating)
+                    if (displayRating.label == "AI 待评级" || displayRating.label == "AI 评级中") {
+                        enqueueQwenRating(article)
+                    }
                     titleLine.addView(ratingView)
                     row.addView(titleLine)
                     row.addView(TextView(this).apply {
@@ -625,7 +628,7 @@ class MainActivity : Activity() {
                 article.link,
                 QwenNewsRater.Result(
                     level = 0,
-                    label = "AI 评级中",
+                    label = "AI 待评级",
                     summary = "",
                     rationale = "等待 Qwen 模型完成事件影响评估。",
                     facts = "",
@@ -645,7 +648,12 @@ class MainActivity : Activity() {
         if (activeQwenRatingLink == article.link ||
             qwenRatingQueue.any { it.link == article.link }
         ) return
-        qwenRatingQueue.addLast(article)
+        // A visible article should jump ahead of background backlog.
+        if (qwenRatingViews.containsKey(article.link)) {
+            qwenRatingQueue.addFirst(article)
+        } else {
+            qwenRatingQueue.addLast(article)
+        }
         processNextQwenRating()
     }
 
@@ -690,6 +698,7 @@ class MainActivity : Activity() {
         view.text = when {
             result.level in 1..5 -> "AI：${result.label}"
             result.label == "AI 评级中" -> "AI 评级中"
+            result.label == "AI 待评级" -> "AI 待评级"
             else -> "AI 评级失败"
         }
         view.setTextColor(when (result.level) {
