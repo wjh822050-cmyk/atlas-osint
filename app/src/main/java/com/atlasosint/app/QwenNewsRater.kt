@@ -226,7 +226,7 @@ class QwenNewsRater(
     companion object {
         private const val MAX_PROMPT_CONTENT_CHARS = 12_000
         // Prevent one stalled native inference from blocking every queued article forever.
-        private const val INFERENCE_TIMEOUT_SECONDS = 180L
+        private const val INFERENCE_TIMEOUT_SECONDS = 90L
         private val inferenceTimeout = Executors.newSingleThreadScheduledExecutor { runnable ->
             Thread(runnable, "qwen-inference-timeout").apply { isDaemon = true }
         }
