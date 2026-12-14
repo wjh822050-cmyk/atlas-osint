@@ -389,6 +389,7 @@ class MainActivity : Activity() {
                     return@post
                 }
 
+                val qwenModelInstalled = qwenModelManager.installedModel() != null
                 matches.forEachIndexed { index, article ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
@@ -414,7 +415,7 @@ class MainActivity : Activity() {
                     val cachedRating = qwenRatingCache[article.link]
                     if (cachedRating != null) {
                         showQwenRating(ratingView, cachedRating)
-                    } else if (qwenModelManager.installedModel() != null) {
+                    } else if (qwenModelInstalled) {
                         ratingView.text = "AI评级中…"
                         ratingView.setTextColor(Color.rgb(29, 78, 216))
                         enqueueQwenRating(article, ratingView)
@@ -494,7 +495,6 @@ class MainActivity : Activity() {
     private fun handleModelAction() {
         if (modelDownloadTask != null) {
             modelDownloadTask?.cancel()
-            modelDownloadTask = null
             modelActionView.isEnabled = false
             modelActionView.text = "正在取消模型下载…"
             return
@@ -508,8 +508,12 @@ class MainActivity : Activity() {
         modelActionView.isEnabled = false
         modelActionView.text = "正在准备下载 Qwen 模型…"
         modelDownloadTask = qwenModelManager.download(object : QwenModelManager.Callback {
+            private var lastReportedPercent = -1
+
             override fun onProgress(downloadedBytes: Long, totalBytes: Long) {
                 val percent = if (totalBytes > 0) (downloadedBytes * 100 / totalBytes).toInt() else 0
+                if (percent == lastReportedPercent) return
+                lastReportedPercent = percent
                 mainHandler.post {
                     if (isDestroyed) return@post
                     modelActionView.text = "正在下载本地 AI 模型：$percent%（点击可取消）"
