@@ -715,6 +715,15 @@ class MainActivity : Activity() {
                 article.summary,
                 article.content,
                 object : QwenNewsRater.Callback {
+                    override fun onProgress(level: Int) {
+                        mainHandler.post {
+                            if (isDestroyed || requestId != qwenRatingRequestId) return@post
+                            qwenRatingViews[article.link]?.let {
+                                showQwenProvisionalRating(it, level)
+                            }
+                        }
+                    }
+
                     override fun onResult(result: QwenNewsRater.Result) {
                         completeQwenRating(article, requestId, result, completed, watchdog)
                     }
@@ -768,6 +777,30 @@ class MainActivity : Activity() {
             activeQwenRatingLink = null
             processNextQwenRating()
         }
+    }
+
+    private fun showQwenProvisionalRating(view: TextView, level: Int) {
+        val label = when (level) {
+            5 -> "极高"
+            4 -> "高"
+            3 -> "中等"
+            2 -> "低"
+            else -> "极低"
+        }
+        view.text = "AI 初判：$label"
+        view.setTextColor(when (level) {
+            5 -> Color.rgb(180, 35, 24)
+            4 -> Color.rgb(194, 65, 12)
+            3 -> Color.rgb(29, 78, 216)
+            else -> Color.rgb(102, 112, 133)
+        })
+        view.setBackgroundColor(when (level) {
+            5 -> Color.rgb(254, 226, 226)
+            4 -> Color.rgb(255, 237, 213)
+            3 -> Color.rgb(219, 234, 254)
+            else -> Color.rgb(242, 244, 247)
+        })
+        view.contentDescription = "Qwen 模型已输出初步等级，正在完成评级依据和不确定性分析。"
     }
 
     private fun showQwenSaveFailure(view: TextView) {
