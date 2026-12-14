@@ -265,7 +265,7 @@ class MainActivity : Activity() {
                     article.link,
                     QwenNewsRater.Result(
                         level = 0,
-                        label = "AI 评级中",
+                        label = "AI 待评级",
                         summary = "",
                         rationale = "等待 Qwen 模型完成事件影响评估。",
                         facts = "",
