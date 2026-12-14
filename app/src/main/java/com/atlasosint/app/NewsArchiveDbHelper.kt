@@ -314,18 +314,25 @@ class NewsArchiveDbHelper(context: Context) :
 
     fun markRecentFallbackRatingsPending(limit: Int) {
         if (limit <= 0) return
+        // Historical rule-based grades are not AI results. Re-queue them for genuine
+        // model inference and clear the displayed grade until inference succeeds.
         writableDatabase.execSQL(
             """
-            UPDATE article_ratings SET ai_pending = 1
-            WHERE link IN (
-                SELECT r.link FROM article_ratings r
-                INNER JOIN articles a ON a.link = r.link
-                WHERE r.used_fallback = 1
-                ORDER BY a.published_at_epoch DESC, a.saved_at DESC
-                LIMIT ?
-            )
+            UPDATE article_ratings
+            SET level = 0,
+                label = 'AI 评级中',
+                summary = '',
+                rationale = '等待 Qwen 模型完成事件影响评估。',
+                facts = '',
+                inferences = '',
+                uncertainties = '',
+                confidence = 0,
+                used_fallback = 0,
+                ai_pending = 1,
+                rated_at = ?
+            WHERE used_fallback = 1 OR level = 0
             """.trimIndent(),
-            arrayOf(limit)
+            arrayOf(System.currentTimeMillis())
         )
     }
 
