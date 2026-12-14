@@ -655,7 +655,17 @@ class MainActivity : Activity() {
     }
 
     private fun processNextQwenRating() {
-        if (qwenRatingActive || qwenRatingQueue.isEmpty() || isDestroyed) return
+        if (qwenRatingActive || isDestroyed) return
+        if (qwenRatingQueue.isEmpty()) {
+            // Recover pending work in bounded batches after interrupted sessions.
+            articleProcessingExecutor.execute {
+                val pending = archiveDb.getPendingQwenRatings(8)
+                if (pending.isNotEmpty()) {
+                    mainHandler.post { pending.forEach(::enqueueQwenRating) }
+                }
+            }
+            return
+        }
         val article = qwenRatingQueue.removeFirst()
         qwenRatingActive = true
         activeQwenRatingLink = article.link
@@ -682,7 +692,7 @@ class MainActivity : Activity() {
     }
 
     private fun showQwenRating(view: TextView, result: QwenNewsRater.Result) {
-        view.text = if (result.usedFallback) "规则回退：${result.label}" else "AI：${result.label}"
+        view.text = if (result.usedFallback) "本地规则：${result.label}" else "AI：${result.label}"
         view.setTextColor(when (result.level) {
             5 -> Color.rgb(180, 35, 24)
             4 -> Color.rgb(194, 65, 12)
