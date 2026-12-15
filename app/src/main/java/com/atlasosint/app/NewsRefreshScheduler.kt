@@ -24,6 +24,7 @@ object NewsRefreshScheduler {
         val appContext = context.applicationContext
         val workManager = WorkManager.getInstance(appContext)
         workManager.cancelUniqueWork(LEGACY_CHAIN_WORK_NAME)
+        workManager.cancelUniqueWork(LEGACY_PERIODIC_WORK_NAME)
         workManager.enqueueUniquePeriodicWork(
             UNIQUE_WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
