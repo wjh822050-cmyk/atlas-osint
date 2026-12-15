@@ -232,16 +232,19 @@ class MainActivity : Activity() {
             ArchivedArticle(title = article.title, link = article.link, publishedAt = article.publishedAt, summary = article.summary, categories = article.categories, classificationVersion = RULE_CLASSIFICATION_VERSION, content = article.content, publisher = article.publisher, contentCoverage = article.contentCoverage)
         })
         if (savedCount > 0) {
-            val counts = archiveDb.getCategoryCounts()
-            val totalArchived = archiveDb.getTotalArticleCount()
-            cacheCategoryCounts(counts)
-            mainHandler.post {
-                if (isFinishing || isDestroyed || !appIsForeground) return@post
-                categoryCounts = counts
-                statusView.text = "已入库 $savedCount 条新报道；本机累计保存 $totalArchived 条。"
-                pendingScrollRestore = captureReaderScrollPosition()
-                renderCurrentScreen()
-                if (selectedCategory == null) newsScrollView.post { restorePendingScrollPosition() }
+            // The insert count is the stop/continue decision; UI refresh failures must not undo it.
+            runCatching {
+                val counts = archiveDb.getCategoryCounts()
+                val totalArchived = archiveDb.getTotalArticleCount()
+                cacheCategoryCounts(counts)
+                mainHandler.post {
+                    if (isFinishing || isDestroyed || !appIsForeground) return@post
+                    categoryCounts = counts
+                    statusView.text = "已入库 $savedCount 条新报道；本机累计保存 $totalArchived 条。"
+                    pendingScrollRestore = captureReaderScrollPosition()
+                    renderCurrentScreen()
+                    if (selectedCategory == null) newsScrollView.post { restorePendingScrollPosition() }
+                }
             }
         }
         return savedCount
