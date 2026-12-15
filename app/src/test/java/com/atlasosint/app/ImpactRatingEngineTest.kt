@@ -105,6 +105,19 @@ class ImpactRatingEngineTest {
     }
 
     @Test
+    fun genericReportingActionsDoNotEstablishARealizedImpact() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "政府公布公告并举行会议",
+                content = "部门发布计划、调整日程并宣布后续安排，但没有说明任何已发生的实际后果。"
+            )
+        )
+
+        assertEquals(ImpactRatingStatus.INSUFFICIENT_EVIDENCE, result.ratingStatus)
+        assertNull(result.level)
+    }
+
+    @Test
     fun emptyArticleIsNotSilentlyDowngradedToLevelOne() {
         val result = ImpactRatingEngine.rate(ImpactArticle(title = "", content = ""))
 

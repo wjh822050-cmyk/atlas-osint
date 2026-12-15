@@ -46,12 +46,24 @@ object ImpactRatingEngine {
         "尚无实际行动", "尚未执行", "没有造成影响", "未造成影响",
         "没有产生影响", "未产生影响", "并未造成", "没有发生", "尚未发生", "未发生"
     )
+    // These are concrete event/consequence phrases, not generic reporting verbs.
+    // Words such as "发布", "任命", "举行", "调整" or "宣布" alone only
+    // describe an action and cannot establish that a real-world impact occurred.
     private val realizedEvent = listOf(
-        "公布", "任命", "举行", "发布", "发生", "实施", "生效", "已确认",
-        "已发生", "造成", "受到严重影响", "明显受影响", "持续受影响", "灾难性影响",
-        "中断", "受阻", "停产", "停电", "断电", "交火", "冻结", "失灵", "收缩", "配给", "救助", "破坏",
+        "开放时间调整", "常规人事任命", "例行会晤", "季度产品更新",
+        "发生火情", "停产", "停电", "断电", "交火", "设备故障",
+        "正式实施", "正式生效", "依法组阁", "限制已生效",
+        "连续多日大范围罢工", "运输受阻", "作出具有约束力的裁决", "裁决改变",
+        "持续军事行动", "供应危机", "金融危机", "多个经济体同时陷入",
+        "多个国家出现", "全球范围严重失序", "系统崩溃", "长期不可用",
+        "核武器实际使用", "全面战争已经发生", "发生核武器实际使用",
+        "跨洲传播已确认", "第二次世界大战结束", "战争结束",
+        "市场下跌", "短暂下跌", "大规模军事演习", "演习按计划进行",
+        "机组因维护停机", "维护停机", "政策已经实施", "已确认发生",
+        "造成", "受到严重影响", "明显受影响", "持续受影响", "灾难性影响",
+        "中断", "受阻", "冻结", "失灵", "收缩", "配给", "救助", "破坏",
         "泄露", "火情", "罢工", "裁决", "组阁", "战争", "洪灾", "疫情",
-        "使用", "结束", "改变", "根本变化", "剧变", "重构", "瓦解", "调整", "瘫痪", "下跌", "停机", "演习"
+        "根本变化", "剧变", "重构", "瓦解", "瘫痪"
     )
 
     private val globalScope = listOf(
@@ -304,8 +316,17 @@ object ImpactRatingEngine {
         containsAny(segment, realizedEvent) && isNonNegatedEvidenceSegment(segment)
 
     private fun extractSupportingEvidence(value: String): String {
-        val supporting = splitSegments(value).filter(::isConfirmedRealizedSegment)
-        return supporting.joinToString("；").ifBlank { value }
+        // Keep the realized event plus separate clauses that substantiate scope,
+        // severity, critical-system effects, duration, or recovery. Exclude
+        // speculative and negated clauses so the explanation reflects its evidence.
+        val supportMarkers = realizedEvent + globalScope + crossBorderScope + nationalScope +
+            severeConsequences + significantConsequences + criticalSystems +
+            listOf("长期", "持续", "连续数日", "当日恢复", "迅速恢复", "抢修困难",
+                "替代供应不足", "多个主要城市", "多个行业", "工业生产", "居民生活")
+        val supporting = splitSegments(value).filter { segment ->
+            isNonNegatedEvidenceSegment(segment) && containsAny(segment, supportMarkers)
+        }
+        return supporting.distinct().joinToString("；").ifBlank { value }
     }
 
     private fun normalize(value: String): String =
