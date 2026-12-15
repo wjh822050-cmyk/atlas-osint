@@ -301,7 +301,7 @@ class ImpactRatingEngineTest {
     fun sharedFinanceDomainDoesNotJoinSeparateMarketAndCourtEvents() {
         val result = ImpactRatingEngine.rate(
             ImpactArticle(
-                title = "金融市场短暂下跌",
+                title = "金融机构支付系统中断",
                 content = "另一案件由法院作出裁决，金融监管政策随后调整。"
             )
         )
