@@ -136,7 +136,6 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         appIsForeground = false
-        mainHandler.removeCallbacks(failureRetryRunnable)
         mainHandler.removeCallbacks(autoRefreshRunnable)
         NewsRefreshGate.cancelPending(pendingRefreshCallback)
         activeFeedTasks.forEach { task -> task.cancel(true) }
@@ -768,7 +767,6 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         // Keep the shared lease until the cancelled collection exits its finally block.
         appIsForeground = false
-        mainHandler.removeCallbacks(failureRetryRunnable)
         mainHandler.removeCallbacks(autoRefreshRunnable)
         NewsRefreshGate.cancelPending(pendingRefreshCallback)
         activeFeedTasks.forEach { task -> task.cancel(true) }
