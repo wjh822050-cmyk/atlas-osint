@@ -3,7 +3,7 @@ package com.atlasosint.app
 /** Pure policy for deciding what happens after a complete source-collection round. */
 internal enum class NewsRefreshDecision {
     STOP_AFTER_NEW_ARTICLES,
-    CONTINUE_IMMEDIATELY,
+    CONTINUE_ON_NEXT_INTERVAL,
     RETRY_AFTER_SOURCE_FAILURE;
 
     companion object {
