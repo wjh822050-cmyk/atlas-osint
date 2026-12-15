@@ -77,14 +77,13 @@ class NewsRefreshWorker(
                     NewsRefreshScheduler.markAutoRefreshStopped(applicationContext)
                     Result.success()
                 }
-                NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE -> Result.retry()
+                NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL -> Result.success()
                 NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL -> Result.success()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            if (foundNewArticles) Result.success()
-            else if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
+            Result.success()
         } finally {
             archiveDb?.close()
             // A foreground request that arrived during this worker must not trigger an
@@ -271,7 +270,6 @@ class NewsRefreshWorker(
         private const val CLASSIFICATION_VERSION = 11
         private const val MAX_SUMMARY_LENGTH = 400
         private const val MAX_CONTENT_LENGTH = 100_000
-        private const val MAX_RETRIES = 5
         private const val MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH = 3
         private const val CONTENT_FETCH_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000L
         private const val LINK_RECHECK_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000L
