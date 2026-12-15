@@ -26,6 +26,7 @@ class NewsRefreshWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val gateToken = NewsRefreshGate.tryAcquire() ?: return@withContext Result.retry()
         var archiveDb: NewsArchiveDbHelper? = null
+        var foundNewArticles = false
         try {
             val db = NewsArchiveDbHelper(applicationContext)
             archiveDb = db
@@ -67,7 +68,10 @@ class NewsRefreshWorker(
                 })
             }
             when (NewsRefreshDecision.decide(insertedCount, round.succeededSources, round.failedSources, NewsSourceCatalog.all.size)) {
-                NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> Result.success()
+                NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> {
+                    foundNewArticles = true
+                    Result.success()
+                }
                 NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE -> Result.retry()
                 NewsRefreshDecision.CONTINUE_IMMEDIATELY -> {
                     // A successful empty round immediately queues the next one-time collection.
@@ -81,7 +85,7 @@ class NewsRefreshWorker(
             if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
         } finally {
             archiveDb?.close()
-            NewsRefreshGate.release(gateToken)
+            NewsRefreshGate.release(gateToken, resumePending = !foundNewArticles)
         }
     }
 
