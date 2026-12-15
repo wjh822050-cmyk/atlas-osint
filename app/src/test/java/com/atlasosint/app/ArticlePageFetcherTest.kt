@@ -74,7 +74,9 @@ class ArticlePageFetcherTest {
             if (opened == 1) FakeConnection(url, 302, location = "https://www.bbc.com/zhongwen/articles/final")
             else FakeConnection(url, 200, body = body)
         }
-        assertNotNull(fetcher.fetch(validLink))
+        val result = fetcher.fetchDetailed(validLink)
+        assertEquals(ArticlePageFetchStatus.AVAILABLE, result.status)
+        assertNotNull(result.content)
         assertEquals(2, opened)
     }
 
