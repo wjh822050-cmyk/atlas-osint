@@ -143,8 +143,12 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
-    private val pendingRefreshCallback: () -> Unit = {
-        mainHandler.post { if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds() }
+    private val pendingRefreshCallback: (Boolean) -> Unit = { shouldStartRefresh ->
+        mainHandler.post {
+            if (appIsForeground && !isFinishing && !isDestroyed) {
+                if (shouldStartRefresh) loadNewsFeeds() else refreshCategoryCountsFromArchive()
+            }
+        }
     }
 
     private val failureRetryRunnable = Runnable {
@@ -200,6 +204,19 @@ class MainActivity : Activity() {
     private fun releaseRefreshGate(token: Long) {
         NewsRefreshGate.release(token)
         if (refreshGateToken == token) refreshGateToken = null
+    }
+
+    private fun refreshCategoryCountsFromArchive() {
+        executor.execute {
+            val counts = archiveDb.getCategoryCounts()
+            cacheCategoryCounts(counts)
+            mainHandler.post {
+                if (isFinishing || isDestroyed || !appIsForeground) return@post
+                categoryCounts = counts
+                statusView.text = "后台采集已保存新报道；自动采集已停止。"
+                renderCurrentScreen()
+            }
+        }
     }
 
     private fun processFetchedArticles(articles: List<NewsFeedArticle>): Int {
