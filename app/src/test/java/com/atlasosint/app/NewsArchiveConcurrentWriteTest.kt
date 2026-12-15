@@ -9,6 +9,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -40,14 +41,14 @@ class NewsArchiveConcurrentWriteTest {
         val start = CountDownLatch(1)
         val writers = Executors.newFixedThreadPool(2)
         try {
-            val first = writers.submit {
+            val first = writers.submit(Callable {
                 start.await()
                 firstDb.saveArticles(articles("foreground", 40))
-            }
-            val second = writers.submit {
+            })
+            val second = writers.submit(Callable {
                 start.await()
                 secondDb.saveArticles(articles("worker", 40))
-            }
+            })
 
             start.countDown()
             assertEquals(40, first.get(30, TimeUnit.SECONDS))
