@@ -162,7 +162,13 @@ class MainActivity : Activity() {
     private val pendingRefreshCallback: (Boolean) -> Unit = { shouldRefresh ->
         mainHandler.post {
             if (appIsForeground && !isFinishing && !isDestroyed) {
-                if (shouldRefresh) loadNewsFeeds() else refreshCategoryCountsFromArchive()
+                if (shouldRefresh) {
+                    loadNewsFeeds()
+                } else {
+                    // A complete background round already fetched and archived the news.
+                    // Refresh the visible archive instead of issuing a duplicate network round.
+                    refreshCategoryCountsFromArchive()
+                }
             }
         }
     }
