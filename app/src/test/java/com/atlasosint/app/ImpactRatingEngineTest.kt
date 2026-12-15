@@ -270,8 +270,8 @@ class ImpactRatingEngineTest {
     fun unrelatedGenericConsequenceCannotBeAttachedToHeadlineEvent() {
         val result = ImpactRatingEngine.rate(
             ImpactArticle(
-                title = "某地区发生局部火灾",
-                content = "工业生产受到严重影响，多个行业持续收缩。"
+                title = "多个国家举行例行会晤",
+                content = "工业生产和电网受到严重影响，多个行业持续收缩。"
             )
         )
 
