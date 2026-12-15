@@ -38,7 +38,8 @@ class NewsArchiveDbHelper(context: Context) :
                 classification_version INTEGER NOT NULL DEFAULT 0,
                 content_compressed BLOB,
                 publisher TEXT NOT NULL DEFAULT '',
-                content_coverage TEXT NOT NULL DEFAULT 'unknown'
+                content_coverage TEXT NOT NULL DEFAULT 'unknown',
+                content_fetch_attempted_at INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -159,6 +160,10 @@ class NewsArchiveDbHelper(context: Context) :
             // Legacy RSS text mixed summaries and body fields; completeness cannot be inferred.
             db.execSQL("ALTER TABLE articles ADD COLUMN content_coverage TEXT NOT NULL DEFAULT 'unknown'")
         }
+        if (oldVersion < 12) {
+            // Track bounded full-text fetch attempts so failed pages do not retry every refresh.
+            db.execSQL("ALTER TABLE articles ADD COLUMN content_fetch_attempted_at INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     fun saveArticles(articles: List<ArchivedArticle>) {
@@ -170,16 +175,18 @@ class NewsArchiveDbHelper(context: Context) :
                     .map { it.trim() }
                     .filter { it.isNotBlank() }
                     .distinct()
-                val existingBody = if (article.content.isBlank()) {
-                    db.rawQuery(
-                        "SELECT content_compressed, content_coverage FROM articles WHERE link = ?",
-                        arrayOf(article.link)
-                    ).use { cursor ->
-                        if (cursor.moveToFirst() && !cursor.isNull(0)) {
-                            cursor.getBlob(0) to cursor.getString(1).orEmpty()
-                        } else null
-                    }
-                } else null
+                val existingMetadata = db.rawQuery(
+                    "SELECT content_compressed, content_coverage, content_fetch_attempted_at FROM articles WHERE link = ?",
+                    arrayOf(article.link)
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        Triple(
+                            if (cursor.isNull(0)) null else cursor.getBlob(0),
+                            cursor.getString(1).orEmpty(),
+                            cursor.getLong(2)
+                        )
+                    } else null
+                }
                 val values = ContentValues().apply {
                     put("link", article.link)
                     put("title", article.title)
@@ -189,12 +196,20 @@ class NewsArchiveDbHelper(context: Context) :
                     if (article.content.isNotBlank()) {
                         put("content_compressed", ArticleContentCompression.compress(article.content))
                         put("content_coverage", article.contentCoverage.dbValue)
-                    } else if (existingBody != null) {
-                        put("content_compressed", existingBody.first)
-                        put("content_coverage", existingBody.second)
+                    } else if (existingMetadata?.first != null) {
+                        put("content_compressed", existingMetadata.first)
+                        put("content_coverage", existingMetadata.second)
                     } else {
                         put("content_coverage", article.contentCoverage.dbValue)
                     }
+                    put(
+                        "content_fetch_attempted_at",
+                        if (article.contentCoverage == ArticleContentCoverage.WEBPAGE_FULL_TEXT) {
+                            System.currentTimeMillis()
+                        } else {
+                            existingMetadata?.third ?: 0L
+                        }
+                    )
                     put("saved_at", System.currentTimeMillis())
                     put("classification_version", article.classificationVersion)
                     put("publisher", "")
@@ -352,6 +367,55 @@ class NewsArchiveDbHelper(context: Context) :
         return result
     }
 
+    fun getArticlesNeedingContentFetch(limit: Int, retryBefore: Long): List<ArchivedArticle> {
+        val result = mutableListOf<ArchivedArticle>()
+        readableDatabase.rawQuery(
+            """
+            SELECT title, link, published_at, summary, content_compressed, content_coverage
+            FROM articles
+            WHERE content_coverage != ?
+              AND content_fetch_attempted_at < ?
+            ORDER BY content_fetch_attempted_at ASC, saved_at DESC
+            LIMIT ?
+            """.trimIndent(),
+            arrayOf(
+                ArticleContentCoverage.WEBPAGE_FULL_TEXT.dbValue,
+                retryBefore.toString(),
+                limit.toString()
+            )
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result += ArchivedArticle(
+                    title = cursor.getString(0),
+                    link = cursor.getString(1),
+                    publishedAt = cursor.getString(2),
+                    summary = cursor.getString(3),
+                    categories = emptyList(),
+                    content = if (cursor.isNull(4)) "" else
+                        ArticleContentCompression.decompress(cursor.getBlob(4)),
+                    contentCoverage = ArticleContentCoverage.fromDb(cursor.getString(5))
+                )
+            }
+        }
+        return result
+    }
+
+    fun markContentFetchAttempted(link: String, attemptedAt: Long = System.currentTimeMillis()) {
+        val values = ContentValues().apply { put("content_fetch_attempted_at", attemptedAt) }
+        writableDatabase.update("articles", values, "link = ?", arrayOf(link))
+    }
+
+    fun updateArticleContent(link: String, content: String) {
+        if (content.isBlank()) return
+        val values = ContentValues().apply {
+            put("content_compressed", ArticleContentCompression.compress(content.take(MAX_CONTENT_LENGTH)))
+            put("content_coverage", ArticleContentCoverage.WEBPAGE_FULL_TEXT.dbValue)
+            put("content_fetch_attempted_at", System.currentTimeMillis())
+            put("classification_version", 0)
+        }
+        writableDatabase.update("articles", values, "link = ?", arrayOf(link))
+    }
+
     fun getArticleContent(link: String): String? {
         readableDatabase.rawQuery("SELECT content_compressed FROM articles WHERE link = ?", arrayOf(link)).use { cursor ->
             if (!cursor.moveToFirst() || cursor.isNull(0)) return null
@@ -367,9 +431,10 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 11
+        private const val DATABASE_VERSION = 12
         private const val MAX_SQLITE_BIND_PARAMETERS = 400
         private const val MAX_SUMMARY_LENGTH = 400
+        private const val MAX_CONTENT_LENGTH = 100_000
 
         internal fun chunkArticleLinks(links: List<String>): List<List<String>> =
             links.chunked(MAX_SQLITE_BIND_PARAMETERS)
