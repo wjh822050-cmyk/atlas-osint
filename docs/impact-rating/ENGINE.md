@@ -17,9 +17,9 @@
 
 - 前台刷新和 WorkManager 后台刷新共用 `NewsRssArticleParser`，避免两套 RSS 正文提取规则漂移。
 - `description` / Atom `summary` 作为摘要；RSS `content:encoded` / Atom `content` 作为独立的订阅源内容字段。
-- `ArticleContentCoverage` 标记材料来源：`summary_only`、`rss_syndicated`、`unknown`。这些状态都不等同于已验证的网页全文。
-- 数据库压缩保存内容并持久化覆盖状态；分类分页读取时解压正文后再评级。评级详情会提示材料覆盖限制。
-- 历史数据库升级前的正文完整性无法反推，迁移后标记为 `unknown`，不伪造完整性结论。
+- `ArticleContentCoverage` 标记材料来源：`summary_only`、`rss_syndicated`、`unknown`、`webpage_full_text`。只有网页正文经过来源、重定向、大小、内容类型和文本质量检查后才标记为 `webpage_full_text`。
+- 数据库压缩保存内容并持久化覆盖状态；分类分页读取时解压正文后再评级。评级详情会区分已验证网页正文、RSS 供稿内容和摘要。
+- 网页提取仅允许已登记来源的 HTTPS 原文文章 URL；每次重定向重新校验白名单，限制连接/读取超时、最多 2 次重定向和 1 MiB 响应体。正文不足、非 HTML、HTTP 错误或超时均回退保留 RSS 内容。每轮最多尝试 3 篇待补正文报道，失败后 24 小时再试。
 - 当前 RSS 实测发现 BBC 中文、德国之声中文和中央社抽样订阅源只提供 `description`，没有 `content:encoded` / Atom `content`；这些报道目前只能以摘要评级。详见 `RSS-CONTENT-COVERAGE.md`。
 
 ## 判定顺序
@@ -45,6 +45,6 @@
 
 ## 验收
 
-`ImpactRatingEngineTest` 直接读取冻结的 JSON fixture，逐项核对全部34个样本的 `ratingStatus` 和 `expectedLevel`，并检查解释字段完整。另有反例测试，防止核威胁、未来风险预测被提前升为高等级，以及防止已发生的严重影响被同一报道中的未来预测语句压低。Robolectric 集成测试覆盖 RSS XML 解析、压缩归档保存、分类读取、正文解压、评级调用，以及数据库 v10 升级到 v11 时保留正文和分类。
+`ImpactRatingEngineTest` 直接读取冻结的 JSON fixture，逐项核对全部34个样本的 `ratingStatus` 和 `expectedLevel`，并检查解释字段完整。另有反例测试，防止核威胁、未来风险预测被提前升为高等级，以及防止已发生的严重影响被同一报道中的未来预测语句压低。Robolectric 集成测试覆盖 RSS XML 解析、压缩归档保存、分类读取、正文解压、评级调用、网页正文补充队列冷却，以及数据库 v10 升级到 v12 时保留正文和分类。
 
-样本通过只证明规则符合当前冻结样本，不等于真实新闻的准确率已经得到证明。真实报道评估和正文完整性验证仍是后续工作。
+样本通过只证明规则符合当前冻结样本，不等于真实新闻的准确率已经得到证明。真实新闻人工标注校准仍未完成；网页提取目前是限量、尽力而为的补充，不保证每篇报道都能获得全文。
