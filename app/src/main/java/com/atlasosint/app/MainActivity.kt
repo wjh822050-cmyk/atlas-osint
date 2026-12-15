@@ -157,20 +157,20 @@ class MainActivity : Activity() {
                     val round = fetchAllNewsArticles()
                     if (!appIsForeground) return@execute
                     val savedCount = articleProcessingExecutor.submit<Int> { processFetchedArticles(round.articles) }.get()
-                    when {
-                        savedCount > 0 -> {
+                    when (NewsRefreshDecision.decide(savedCount, round.succeededSources, round.failedSources, round.totalSources)) {
+                        NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> {
                             mainHandler.post { if (appIsForeground) statusView.text = "发现并保存 $savedCount 条新报道，自动采集已停止。" }
                             articleProcessingExecutor.execute { runCatching { enrichPendingArticleBodies() }; if (appIsForeground) reclassificationExecutor.execute { reclassifyArchive() } }
                         }
-                        round.failedSources > 0 -> {
+                        NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE -> {
                             retryAfterFailure = true
                             mainHandler.post { if (appIsForeground) statusView.text = "本轮有 ${round.failedSources}/${round.totalSources} 个来源失败；稍后重试。" }
                         }
-                        round.succeededSources == round.totalSources -> {
+                        NewsRefreshDecision.CONTINUE_IMMEDIATELY -> {
                             repeatImmediately = true
                             mainHandler.post { if (appIsForeground) statusView.text = "全部 ${round.totalSources} 个新闻源均已完成，没有新报道；立即开始下一轮。" }
                         }
-                    }
+                    }              }
                 } catch (error: Exception) {
                     retryAfterFailure = true
                     if (appIsForeground) showRefreshFailure(error)
