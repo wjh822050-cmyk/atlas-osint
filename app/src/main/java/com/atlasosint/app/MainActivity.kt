@@ -170,7 +170,7 @@ class MainActivity : Activity() {
                             repeatImmediately = true
                             mainHandler.post { if (appIsForeground) statusView.text = "全部 ${round.totalSources} 个新闻源均已完成，没有新报道；立即开始下一轮。" }
                         }
-                    }              }
+                    }
                 } catch (error: Exception) {
                     retryAfterFailure = true
                     if (appIsForeground) showRefreshFailure(error)
