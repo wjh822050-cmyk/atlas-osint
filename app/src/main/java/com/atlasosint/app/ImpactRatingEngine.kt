@@ -133,7 +133,7 @@ object ImpactRatingEngine {
             addAll(realizedSegments)
             realizedTitleSegments.forEach { headline ->
                 bodySegments.forEach { bodyFact ->
-                    if (sharesRealizedEvent(headline, bodyFact) || isFollowOnConsequence(bodyFact)) {
+                    if (sharesRealizedEvent(headline, bodyFact) || isExplicitlyLinkedConsequence(bodyFact)) {
                         add("$headline。$bodyFact")
                     }
                 }
@@ -379,20 +379,32 @@ object ImpactRatingEngine {
         "支付系统", "劳动法", "供应链", "边境", "产业", "政策"
     )
 
-    private fun isFollowOnConsequence(segment: String): Boolean {
-        val introducesNewEvent = listOf(
-            "某地区", "另一个地区", "另一地区", "另一个国家", "另一国家",
-            "某国", "某公司", "某机构", "另一起事件", "另一事件", "另一个城市"
-        ).any { segment.startsWith(normalize(it)) }
-        return !introducesNewEvent &&
-            containsAny(segment, listOf(
-                "工业", "居民生活", "居民用电", "医院", "交通", "供水", "物流",
-                "企业生产", "工业生产", "公共服务", "商业活动", "金融机构",
-                "难民", "区域安全"
-            )) &&
-            containsAny(segment, listOf(
-                "受到", "遭受", "影响", "中断", "受阻", "停摆", "瘫痪", "无法", "抢修困难"
-            ))
+    /**
+     * A consequence without a repeated event marker may only be joined when the
+     * sentence explicitly refers back to the already identified event. Generic
+     * impact phrases (for example, "industry was severely affected") are not
+     * sufficient: they may describe an unrelated event elsewhere in the article.
+     */
+    private fun isExplicitlyLinkedConsequence(segment: String): Boolean {
+        val explicitReferences = listOf(
+            "该事故", "此次事故", "这起事故", "事故导致", "事故造成",
+            "该事件", "此次事件", "这一事件", "事件导致", "事件造成",
+            "受此影响", "因此导致", "由此导致", "该中断", "此次中断",
+            "其影响", "上述事件"
+        )
+        val impactEvidence = listOf(
+            "工业", "居民生活", "居民用电", "医院", "交通", "供水", "物流",
+            "企业生产", "工业生产", "公共服务", "商业活动", "金融机构",
+            "难民", "区域安全"
+        )
+        val consequence = listOf(
+            "受到", "遭受", "影响", "中断", "受阻", "停摆", "瘫痪",
+            "无法", "抢修困难", "严重"
+        )
+        return containsAny(segment, explicitReferences) &&
+            containsAny(segment, impactEvidence) &&
+            containsAny(segment, consequence) &&
+            isNonNegatedEvidenceSegment(segment)
     }
 
     private fun sharesRealizedEvent(first: String, second: String): Boolean {
