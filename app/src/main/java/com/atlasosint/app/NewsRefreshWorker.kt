@@ -131,7 +131,7 @@ class NewsRefreshWorker(
             connectTimeout = 8_000
             readTimeout = 12_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.19.0")
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.19.1")
             setRequestProperty("Accept", "text/html,application/xhtml+xml")
         }
         try {
@@ -166,7 +166,7 @@ class NewsRefreshWorker(
             connectTimeout = 8_000
             readTimeout = 12_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.19.0")
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.19.1")
             setRequestProperty("Accept", "text/html,application/xhtml+xml")
         }
         try {
@@ -197,7 +197,7 @@ class NewsRefreshWorker(
             connectTimeout = 12_000
             readTimeout = 15_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.19.0")
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.19.1")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
         }
         try {
