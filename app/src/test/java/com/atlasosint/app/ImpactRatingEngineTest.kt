@@ -112,4 +112,60 @@ class ImpactRatingEngineTest {
         assertNull(result.level)
         assertNotNull(result.reason)
     }
+
+    @Test
+    fun unrelatedNoImpactClauseDoesNotCancelConfirmedCrossBorderImpact() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "多个国家能源供应中断",
+                content = "多个国家出现持续能源供应中断，工业和居民生活受到严重影响；另一个地区目前没有实际影响。"
+            )
+        )
+
+        assertEquals(ImpactRatingStatus.RATED, result.ratingStatus)
+        assertEquals(4, result.level ?: -1)
+        assertTrue(result.evidence.contains("多个国家出现持续能源供应中断"))
+        assertFalse(result.evidence.contains("另一个地区目前没有实际影响"))
+    }
+
+    @Test
+    fun negatedGlobalBreakdownDoesNotCreateLevelFiveEvidence() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "全球范围内多个行业受到严重冲击",
+                content = "全球范围内多个行业受到严重冲击；全球社会运行没有受到灾难性影响，全球贸易和安全机制没有瓦解。"
+            )
+        )
+
+        assertFalse(result.level == 5)
+    }
+
+    @Test
+    fun futurePossibilityInSeparateClauseIsNotRealizedEvidence() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "专家评估未来可能发生重大供应中断",
+                content = "专家预测未来可能造成严重影响，目前供应稳定，没有实际短缺。"
+            )
+        )
+
+        assertEquals(ImpactRatingStatus.NOT_YET_REALIZED, result.ratingStatus)
+        assertNull(result.level)
+    }
+
+    @Test
+    fun ratedEvidenceContainsSupportingFactInsteadOfArticlePrefix() {
+        val filler = "背景资料没有提供影响证据。".repeat(90)
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "城市电力事故",
+                content = filler + "一座城市发生停电，部分街区供电中断数小时。"
+            )
+        )
+
+        assertEquals(ImpactRatingStatus.RATED, result.ratingStatus)
+        assertTrue(result.evidence.contains("一座城市发生停电"))
+        assertFalse(result.evidence.contains("背景资料"))
+    }
+
 }
