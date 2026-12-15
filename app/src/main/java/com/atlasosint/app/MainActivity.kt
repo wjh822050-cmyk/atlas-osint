@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var statusView: TextView
     private lateinit var contentContainer: LinearLayout
+    private lateinit var newsScrollView: ScrollView
     private lateinit var archiveDb: NewsArchiveDbHelper
     @Volatile private var appIsForeground = false
     private val refreshCoordinator = Executors.newSingleThreadExecutor()
@@ -37,6 +38,7 @@ class MainActivity : Activity() {
         java.util.concurrent.ConcurrentHashMap.newKeySet<HttpsURLConnection>()
     private val activeFeedTasks =
         java.util.concurrent.ConcurrentHashMap.newKeySet<java.util.concurrent.Future<*>>()
+    private var pendingScrollRestore: ReaderScrollPosition? = null
     private var categoryCounts: Map<String, Int> = emptyMap()
     private var selectedCategory: String? = null
     private var categoryOffset = 0
@@ -87,8 +89,8 @@ class MainActivity : Activity() {
         root.addView(statusView)
 
         contentContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scrollView = ScrollView(this).apply { addView(contentContainer) }
-        root.addView(scrollView, LinearLayout.LayoutParams(
+        newsScrollView = ScrollView(this).apply { addView(contentContainer) }
+        root.addView(newsScrollView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         setContentView(root)
@@ -197,7 +199,7 @@ class MainActivity : Activity() {
             if (!appIsForeground) return
             val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
             val candidates = articles.filterNot { it.link in knownLinks }
-            // Persist every source-validated article; never discard history because a publisher is temporarily unreachable.
+            if (candidates.isEmpty()) return
             val newArticles = candidates
             val knownCategories = archiveDb.getCategoryCounts().keys
             val classifiedArticles = newArticles.map { article ->
@@ -230,7 +232,9 @@ class MainActivity : Activity() {
                 categoryCounts = counts
                 statusView.text =
                     "已入库 ${newArticles.size} 条新报道；本机累计保存 ${totalArchived} 条（${updatedAt}），其余新闻源继续加载…"
+                pendingScrollRestore = captureReaderScrollPosition()
                 renderCurrentScreen()
+                if (selectedCategory == null) newsScrollView.post { restorePendingScrollPosition() }
             }
 
         } catch (error: Exception) {
@@ -289,6 +293,40 @@ class MainActivity : Activity() {
             .putString(CATEGORY_CACHE_KEY, snapshot)
             .apply()
     }
+    private data class ReaderScrollPosition(
+        val articleLink: String?,
+        val offsetFromViewportTop: Int,
+        val fallbackScrollY: Int
+    )
+
+    private fun captureReaderScrollPosition(): ReaderScrollPosition {
+        val currentScrollY = newsScrollView.scrollY
+        for (index in 0 until contentContainer.childCount) {
+            val child = contentContainer.getChildAt(index)
+            val link = child.tag as? String
+            if (link != null && child.bottom > currentScrollY) {
+                return ReaderScrollPosition(link, child.top - currentScrollY, currentScrollY)
+            }
+        }
+        return ReaderScrollPosition(null, 0, currentScrollY)
+    }
+
+    private fun restorePendingScrollPosition() {
+        val position = pendingScrollRestore ?: return
+        val anchorIndex = position.articleLink?.let { link ->
+            (0 until contentContainer.childCount).firstOrNull {
+                contentContainer.getChildAt(it).tag == link
+            }
+        }
+        if (anchorIndex != null) {
+            val anchor = contentContainer.getChildAt(anchorIndex)
+            newsScrollView.scrollTo(0, (anchor.top - position.offsetFromViewportTop).coerceAtLeast(0))
+        } else {
+            newsScrollView.scrollTo(0, position.fallbackScrollY)
+        }
+        pendingScrollRestore = null
+    }
+
     private fun renderCurrentScreen() {
         contentContainer.removeAllViews()
         val category = selectedCategory
@@ -313,7 +351,7 @@ class MainActivity : Activity() {
                 text = "$category     $count 篇报道   ›"; textSize = 18f
                 setTextColor(categoryColor(category))
                 setPadding(14, 18, 14, 18); isClickable = true
-                setOnClickListener { selectedCategory = category; renderCurrentScreen() }
+                setOnClickListener { pendingScrollRestore = null; selectedCategory = category; renderCurrentScreen() }
             })
             contentContainer.addView(TextView(this).apply { text = "────────────────────────"; textSize = 10f })
         }
@@ -327,7 +365,7 @@ class MainActivity : Activity() {
             text = "‹ 返回全部类别"; textSize = 16f
             setTextColor(Color.rgb(30, 112, 170))
             setPadding(0, 8, 0, 18); isClickable = true
-            setOnClickListener { selectedCategory = null; renderCurrentScreen() }
+            setOnClickListener { pendingScrollRestore = null; selectedCategory = null; renderCurrentScreen() }
         })
         contentContainer.addView(TextView(this).apply {
             text = category; textSize = 22f
@@ -380,6 +418,7 @@ class MainActivity : Activity() {
                         textSize = 15f
                         setPadding(0, 18, 0, 18)
                     })
+                    restorePendingScrollPosition()
                     return@post
                 }
 
@@ -438,6 +477,7 @@ class MainActivity : Activity() {
                     }
                     loadMoreView?.let { contentContainer.addView(it) }
                 }
+                restorePendingScrollPosition()
             }
 
         }
