@@ -5,6 +5,11 @@ import org.junit.Test
 
 class NewsRefreshDecisionTest {
     @Test
+    fun foregroundAndBackgroundRefreshShareFifteenMinuteInterval() {
+        assertEquals(15L, NewsRefreshScheduler.REFRESH_INTERVAL_MINUTES)
+    }
+
+    @Test
     fun anyActuallySavedNewArticleStopsEvenWhenAnotherSourceFailed() {
         assertEquals(
             NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES,
