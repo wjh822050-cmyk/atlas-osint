@@ -35,6 +35,7 @@ internal object NewsRssArticleParser {
         var insideEntry = false
         var title = ""
         var link = ""
+        val atomLinkCandidates = mutableListOf<AtomLinkCandidate>()
         var publishedAt = ""
         var summary = ""
         var syndicatedBody = ""
@@ -49,6 +50,7 @@ internal object NewsRssArticleParser {
                         insideEntry = true
                         title = ""
                         link = ""
+                        atomLinkCandidates.clear()
                         publishedAt = ""
                         summary = ""
                         syndicatedBody = ""
@@ -60,8 +62,20 @@ internal object NewsRssArticleParser {
                                 sourceUrl = parser.getAttributeValue(null, "url").orEmpty()
                                 parser.nextText()
                             }
-                            "link" -> link = parser.getAttributeValue(null, "href")
-                                ?: parser.nextText().trim()
+                            "link" -> {
+                                val href = parser.getAttributeValue(null, "href")
+                                if (namespace == ATOM_NAMESPACE || href != null) {
+                                    if (!href.isNullOrBlank()) {
+                                        atomLinkCandidates += AtomLinkCandidate(
+                                            href = href.trim(),
+                                            rel = parser.getAttributeValue(null, "rel")?.trim()?.lowercase(Locale.ROOT),
+                                            type = parser.getAttributeValue(null, "type")?.trim()?.lowercase(Locale.ROOT)
+                                        )
+                                    }
+                                } else {
+                                    link = parser.nextText().trim()
+                                }
+                            }
                             "pubdate", "published", "updated" -> publishedAt = parser.nextText().trim()
                             "description", "summary" -> {
                                 val value = cleanArticleText(readElementText(parser))
@@ -85,7 +99,8 @@ internal object NewsRssArticleParser {
                 XmlPullParser.END_TAG -> {
                     val tag = parser.name.substringAfter(':').lowercase(Locale.ROOT)
                     if (insideEntry && (tag == "item" || tag == "entry")) {
-                        val canonicalLink = feed.canonicalizeArticleLink(link)
+                        val selectedLink = selectAtomAlternateLink(atomLinkCandidates) ?: link
+                        val canonicalLink = feed.canonicalizeArticleLink(selectedLink)
                         if (title.isNotBlank() && feed.acceptsArticleLink(canonicalLink, sourceUrl)) {
                             val hasBodyField = syndicatedBody.isNotBlank()
                             val availableText = if (hasBodyField) syndicatedBody else summary
@@ -111,6 +126,25 @@ internal object NewsRssArticleParser {
         }
         if (articles.isEmpty()) throw IOException("RSS 中没有解析到有效新闻条目")
         return articles
+    }
+
+
+    private data class AtomLinkCandidate(
+        val href: String,
+        val rel: String?,
+        val type: String?
+    )
+
+    /**
+     * Atom defaults an omitted rel to alternate. Prefer an explicit HTML alternate,
+     * then an alternate with unspecified media type. Never let self/enclosure/related
+     * links or non-HTML representations replace the article URL.
+     */
+    private fun selectAtomAlternateLink(candidates: List<AtomLinkCandidate>): String? {
+        val alternates = candidates.filter { it.rel.isNullOrBlank() || it.rel == "alternate" }
+        return alternates.firstOrNull { it.type == "text/html" }?.href
+            ?: alternates.firstOrNull { it.type.isNullOrBlank() }?.href
+            ?: alternates.firstOrNull { it.type == "application/xhtml+xml" }?.href
     }
 
     /**
