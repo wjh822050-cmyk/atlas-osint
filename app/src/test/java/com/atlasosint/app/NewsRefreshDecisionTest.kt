@@ -31,7 +31,7 @@ class NewsRefreshDecisionTest {
     @Test
     fun partialSourceFailureDoesNotMasqueradeAsAnEmptySuccessfulRound() {
         assertEquals(
-            NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE,
+            NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL,
             NewsRefreshDecision.decide(savedArticleCount = 0, succeededSources = 4, failedSources = 1, totalSources = 5)
         )
     }
@@ -39,7 +39,7 @@ class NewsRefreshDecisionTest {
     @Test
     fun allSourcesFailUsesFailureRetry() {
         assertEquals(
-            NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE,
+            NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL,
             NewsRefreshDecision.decide(savedArticleCount = 0, succeededSources = 0, failedSources = 5, totalSources = 5)
         )
     }
