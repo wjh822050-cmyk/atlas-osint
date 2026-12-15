@@ -372,11 +372,14 @@ object ImpactRatingEngine {
         "剧变", "重构", "瓦解", "瘫痪"
     )
 
-    private val eventContextMarkers = listOf(
-        "图书馆", "住房条例", "汽车工厂", "地区性银行", "电网", "能源供应",
-        "能源出口通道", "金融", "铁路", "法院", "执政联盟", "大选",
-        "核武器", "全球疫情", "洪灾", "仓库", "市场", "通信系统",
-        "支付系统", "劳动法", "供应链", "边境", "产业", "政策"
+    // Only concrete event phrases may establish identity across title/body segments.
+    // Broad domains (energy, finance, rail, courts, policy, power grid) are context,
+    // not proof that two statements describe the same event.
+    private val eventIdentityMarkers = listOf(
+        "能源供应中断", "能源出口通道中断", "电网中断", "城市停电", "全国停电",
+        "铁路运输中断", "全国铁路中断", "通信系统中断", "支付系统中断",
+        "金融结算系统中断", "供水系统中断", "供应链中断",
+        "多个国家能源供应中断", "跨境能源供应中断"
     )
 
     /**
@@ -418,12 +421,9 @@ object ImpactRatingEngine {
     }
 
     private fun sharesRealizedEvent(first: String, second: String): Boolean {
-        val sharedSpecificEvent = realizedEvent
+        val sharedSpecificEvent = (realizedEvent + eventIdentityMarkers)
             .filterNot { it in genericEventLinkMarkers }
             .any { marker -> first.contains(normalize(marker)) && second.contains(normalize(marker)) }
-        val sharedContext = eventContextMarkers.any { marker ->
-            first.contains(normalize(marker)) && second.contains(normalize(marker))
-        }
         val politicalTransition = (
             first.contains("执政联盟更替") && second.contains("依法组阁")
         ) || (
@@ -434,7 +434,8 @@ object ImpactRatingEngine {
         ) || (
             second.contains("核武器使用") && first.contains("严重局部破坏")
         )
-        return sharedSpecificEvent || sharedContext || politicalTransition || confirmedNuclearUseConsequences
+        // Never join on shared domain vocabulary alone.
+        return sharedSpecificEvent || politicalTransition || confirmedNuclearUseConsequences
     }
 
     private val negationMarkers = listOf(
