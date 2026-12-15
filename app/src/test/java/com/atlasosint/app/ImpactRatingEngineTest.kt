@@ -132,8 +132,8 @@ class ImpactRatingEngineTest {
     fun negatedGlobalBreakdownDoesNotCreateLevelFiveEvidence() {
         val result = ImpactRatingEngine.rate(
             ImpactArticle(
-                title = "全球范围内多个行业受到严重冲击",
-                content = "全球范围内多个行业受到严重冲击；全球社会运行没有受到灾难性影响，全球贸易和安全机制没有瓦解。"
+                title = "全球范围内多个行业持续严重中断",
+                content = "全球社会运行没有受到灾难性影响，全球贸易和安全机制没有瓦解。"
             )
         )
 
