@@ -129,7 +129,6 @@ class MainActivity : Activity() {
 
         // A foreground session starts one immediate round, then checks at fixed intervals.
         NewsRefreshScheduler.resumeAutoRefresh(this)
-        mainHandler.removeCallbacks(failureRetryRunnable)
         loadNewsFeeds()
         mainHandler.removeCallbacks(autoRefreshRunnable)
         mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
@@ -146,16 +145,12 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
-    private val pendingRefreshCallback: (Boolean) -> Unit = { shouldStartRefresh ->
+    private val pendingRefreshCallback: (Boolean) -> Unit = { _ ->
         mainHandler.post {
             if (appIsForeground && !isFinishing && !isDestroyed) {
                 refreshCategoryCountsFromArchive()
             }
         }
-    }
-
-    private val failureRetryRunnable = Runnable {
-        if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds()
     }
 
     private val autoRefreshRunnable = object : Runnable {
@@ -180,15 +175,12 @@ class MainActivity : Activity() {
         try {
             refreshCoordinator.execute {
                 var retryAfterFailure = false
-                var foundNewArticles = false
                 try {
                     val round = fetchAllNewsArticles()
                     if (!appIsForeground) return@execute
                     val savedCount = articleProcessingExecutor.submit<Int> { processFetchedArticles(round.articles) }.get()
-                    foundNewArticles = savedCount > 0
                     when (NewsRefreshDecision.decide(savedCount, round.succeededSources, round.failedSources, round.totalSources)) {
                         NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> {
-                            mainHandler.removeCallbacks(failureRetryRunnable)
                             mainHandler.removeCallbacks(autoRefreshRunnable)
                             NewsRefreshScheduler.stopBackgroundRefresh(applicationContext)
                             mainHandler.post { if (appIsForeground) statusView.text = "发现并保存 $savedCount 条新报道，自动采集已停止。" }
