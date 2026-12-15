@@ -1,6 +1,7 @@
 package com.atlasosint.app
 
 import android.content.Context
+import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import java.io.IOException
@@ -81,6 +82,7 @@ class NewsRefreshWorker(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            Log.w(TAG, "Background news refresh failed; waiting for the next fixed interval", error)
             Result.success()
         } finally {
             archiveDb?.close()
@@ -265,6 +267,7 @@ class NewsRefreshWorker(
     )
 
     companion object {
+        private const val TAG = "NewsRefreshWorker"
         private const val CLASSIFICATION_VERSION = 11
         private const val MAX_SUMMARY_LENGTH = 400
         private const val MAX_CONTENT_LENGTH = 100_000
