@@ -169,7 +169,7 @@ class NewsArchiveRatingIntegrationTest {
     @Test
     fun confirmedMissingArticleIsHiddenButRetainedAndCanBeRestored() {
         val link = "https://example.com/article/temporarily-missing"
-        database.saveArticles(listOf(ArchivedArticle(
+        val article = ArchivedArticle(
             title = "原文暂时不可用的报道",
             link = link,
             publishedAt = "2026-12-15T08:00:00Z",
@@ -177,12 +177,18 @@ class NewsArchiveRatingIntegrationTest {
             categories = listOf("国际关系"),
             classificationVersion = 11,
             contentCoverage = ArticleContentCoverage.SUMMARY_ONLY
-        )))
+        )
+        database.saveArticles(listOf(article))
 
         val now = System.currentTimeMillis()
         database.recordArticleLinkCheck(link, ArticlePageFetchStatus.GONE, now)
         assertTrue(database.getArticlesByCategory("国际关系", 10, 0).isEmpty())
         assertEquals(0, database.getCategoryCounts()["国际关系"] ?: 0)
+        assertEquals(1, database.getTotalArticleCount())
+
+        // Reclassification/save must preserve the hidden status and original record.
+        database.saveArticles(listOf(article.copy(classificationVersion = 12)))
+        assertTrue(database.getArticlesByCategory("国际关系", 10, 0).isEmpty())
         assertEquals(1, database.getTotalArticleCount())
 
         val oldCheck = now - 8 * 24 * 60 * 60 * 1000L
