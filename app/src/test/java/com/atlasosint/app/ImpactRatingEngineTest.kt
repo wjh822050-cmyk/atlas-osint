@@ -54,7 +54,7 @@ class ImpactRatingEngineTest {
                 assertNull("$id unrated status must have null level", result.level)
             }
         }
-        assertTrue("Frozen acceptance mismatches: ${frozenMismatches.joinToString(\"; \" )}", frozenMismatches.isEmpty())
+        assertTrue("Frozen acceptance mismatches: ${frozenMismatches.joinToString()}", frozenMismatches.isEmpty())
     }
 
     @Test
