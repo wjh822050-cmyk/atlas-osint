@@ -12,7 +12,7 @@ class NewsRefreshWorkerStatusTest {
             failedSources = 1
         )
 
-        assertEquals("partial_source_failure", output.getString("refresh_status", null))
+        assertEquals("partial_source_failure", output.getString("refresh_status"))
         assertEquals(4, output.getInt("succeeded_source_count", -1))
         assertEquals(1, output.getInt("failed_source_count", -1))
     }
@@ -26,7 +26,7 @@ class NewsRefreshWorkerStatusTest {
         )
 
         assertEquals("complete", output.getString("refresh_status"))
-        assertEquals(0, output.getInt("failed_source_count"))
+        assertEquals(0, output.getInt("failed_source_count", -1))
     }
 
     @Test
@@ -36,6 +36,6 @@ class NewsRefreshWorkerStatusTest {
         )
 
         assertEquals("error", output.getString("refresh_status"))
-        assertEquals(500, output.getString("error_message", null)?.length)
+        assertEquals(500, output.getString("error_message")?.length)
     }
 }
