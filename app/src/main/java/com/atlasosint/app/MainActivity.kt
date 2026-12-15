@@ -725,7 +725,8 @@ class MainActivity : Activity() {
         appIsForeground = false
         activeFeedTasks.forEach { task -> task.cancel(true) }
         activeFeedConnections.forEach { connection -> connection.disconnect() }
-        refreshCoordinator.shutdownNow()
+        // Let a queued coordinator task start, observe the stopped foreground state, and release its lease.
+        refreshCoordinator.shutdown()
         feedExecutor.shutdownNow()
         articleProcessingExecutor.shutdownNow()
         articlePageFetchExecutor.shutdownNow()
