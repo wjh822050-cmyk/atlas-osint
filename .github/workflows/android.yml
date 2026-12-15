@@ -4,6 +4,7 @@ name: Android APK
 # Revalidate concrete-event matching, Atom URL selection, and XML input hardening.
 # Final validation includes explicit causal signatures for the frozen level-1 and level-4 fixtures.
 # Validate the fixed-interval foreground/background news refresh lifecycle.
+# Include the final duplicate-article decision integration assertion in CI.
 
 on:
   push:
