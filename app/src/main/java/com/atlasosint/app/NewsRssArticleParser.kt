@@ -142,9 +142,9 @@ internal object NewsRssArticleParser {
      */
     private fun selectAtomAlternateLink(candidates: List<AtomLinkCandidate>): String? {
         val alternates = candidates.filter { it.rel.isNullOrBlank() || it.rel == "alternate" }
-        return alternates.firstOrNull { it.type == "text/html" }?.href
+        return alternates.firstOrNull { it.type?.substringBefore(';') == "text/html" }?.href
+            ?: alternates.firstOrNull { it.type?.substringBefore(';') == "application/xhtml+xml" }?.href
             ?: alternates.firstOrNull { it.type.isNullOrBlank() }?.href
-            ?: alternates.firstOrNull { it.type == "application/xhtml+xml" }?.href
     }
 
     /**
