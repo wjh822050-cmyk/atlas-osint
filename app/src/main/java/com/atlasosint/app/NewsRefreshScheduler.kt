@@ -10,8 +10,8 @@ import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
 
 object NewsRefreshScheduler {
-    private const val UNIQUE_WORK_NAME = "atlas-news-background-refresh"
-    private const val LEGACY_PERIODIC_WORK_NAME = UNIQUE_WORK_NAME
+    private const val UNIQUE_WORK_NAME = "atlas-news-background-refresh-v2"
+    private const val LEGACY_PERIODIC_WORK_NAME = "atlas-news-background-refresh"
 
     /**
      * Background work is one-shot, not periodic. The worker chains another
