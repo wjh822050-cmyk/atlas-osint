@@ -29,10 +29,11 @@ class NewsRefreshWorker(
         try {
             val db = NewsArchiveDbHelper(applicationContext)
             archiveDb = db
-            val articles = fetchFeed()
+            val round = fetchFeed()
+            val articles = round.articles
             val knownLinks = db.getKnownArticleLinks(articles.map { it.link })
             val knownCategories = db.getCategoryCounts().keys
-            val newArticles = articles.filterNot { it.link in knownLinks }
+            val newArticles = articles.distinctBy { it.link }.filterNot { it.link in knownLinks }
             val classified = newArticles.map { article ->
                 ArchivedArticle(
                     title = article.title,
@@ -48,7 +49,7 @@ class NewsRefreshWorker(
                     contentCoverage = article.contentCoverage
                 )
             }
-            if (classified.isNotEmpty()) db.saveArticles(classified)
+            val insertedCount = if (classified.isNotEmpty()) db.saveArticles(classified) else 0
             enrichPendingArticleBodies(db)
 
             // Keep existing saved reports on the current deterministic rules as well.
@@ -65,7 +66,15 @@ class NewsRefreshWorker(
                     )
                 })
             }
-            Result.success()
+            when {
+                round.failedSources > 0 -> Result.retry()
+                insertedCount > 0 -> Result.success()
+                else -> {
+                    // A successful empty round must immediately enqueue the next collection round.
+                    NewsRefreshScheduler.scheduleNextRound(applicationContext)
+                    Result.success()
+                }
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -105,31 +114,36 @@ class NewsRefreshWorker(
         }
     }
 
-    private suspend fun fetchFeed(): List<FeedArticle> = coroutineScope {
+    private data class FeedRound(
+        val articles: List<FeedArticle>,
+        val succeededSources: Int,
+        val failedSources: Int
+    )
+
+    private suspend fun fetchFeed(): FeedRound = coroutineScope {
+        val sources = NewsSourceCatalog.all
         val semaphore = Semaphore(6)
-        val results = NewsSourceCatalog.all.map { source ->
+        val results = sources.map { source ->
             async(Dispatchers.IO) {
                 semaphore.withPermit {
                     try {
-                        fetchNewsSource(source) to false
+                        fetchNewsSource(source) to null
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (_: Exception) {
-                        emptyList<FeedArticle>() to true
+                    } catch (error: Exception) {
+                        emptyList<FeedArticle>() to error
                     }
                 }
             }
         }.awaitAll()
 
         val combined = results.flatMap { it.first }
-        val failedFeeds = results.count { it.second }
-        val uniqueArticles = combined.distinctBy { it.link }
-        if (uniqueArticles.isEmpty()) {
-            throw IOException(
-                "All configured news sources failed: $failedFeeds/${NewsSourceCatalog.all.size}"
-            )
+        val failedFeeds = results.count { it.second != null }
+        val succeededFeeds = sources.size - failedFeeds
+        if (succeededFeeds == 0) {
+            throw IOException("All configured news sources failed: $failedFeeds/${sources.size}")
         }
-        uniqueArticles
+        FeedRound(combined.distinctBy { it.link }, succeededFeeds, failedFeeds)
     }
 
     private fun fetchNewsSource(source: NewsSource): List<FeedArticle> = when (source) {
