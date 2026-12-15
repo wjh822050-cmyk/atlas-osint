@@ -1,4 +1,4 @@
-# RSS 正文覆盖检查（2026-12-15）
+# RSS 正文覆盖与网页正文补充（2026-12-15）
 
 ## 实测结论
 前台 MainActivity 和后台 NewsRefreshWorker 都直接解析订阅源 XML；它们不会跟随每条新闻链接下载正文网页。旧解析器把 description、summary、content 和 content:encoded 混为同一字段，并把最长的一段同时作为正文候选和摘要。因此 RSS 摘要可能被误当成全文。
@@ -10,12 +10,18 @@
 
 三个实测样本都不能作为“已取得全文”的证据。RSS 字段即使叫 content:encoded，也只能标记为订阅源提供的内容，不能据此认定完整。
 
-## 本次代码调整
-- 前台与 WorkManager 统一使用同一 RSS 解析器。
-- description / summary 只作为摘要来源；content:encoded / Atom content 才作为独立的订阅源正文候选。
-- 增加 contentCoverage：summary_only、rss_syndicated、unknown。没有网页全文抓取与验证流程，因此不会标记为已验证全文。
-- 数据库版本升级到 11，持久化覆盖状态；旧数据迁移为 unknown，不猜测其完整性。
-- 增加真实 SQLiteOpenHelper 的 Robolectric 集成测试：压缩保存 → 分类读取 → 正文还原 → 本地评级。
+## 当前实现
+- 前台和 WorkManager 共用 `NewsRssArticleParser`，并共用 `NewsSourceCatalog` 新闻来源目录。
+- description / summary 只作为摘要；content:encoded / Atom content 标记为 RSS syndicated 内容，不自动认定为网页全文。
+- `ArticlePageFetcher` 只接受已登记来源的 HTTPS 原文文章 URL；VOA、BBC、DW、中央社、央视、新华社、朝鲜日报等来源按各自文章 URL 规则校验。
+- 自动重定向关闭；每次读取 Location 后重新校验 HTTPS、域名和文章路径。最多跟随 2 次重定向。
+- 连接超时 4 秒、读取超时 6 秒、响应体上限 1 MiB；只处理 HTML/XHTML。
+- 使用 jsoup 从文章正文区域提取文本，移除脚本、导航、页脚、广告和推荐区；正文至少 180 字符且包含至少两个句末标点，否则判定提取失败。
+- 每轮最多补充 3 篇待处理报道，失败后 24 小时再尝试；失败时保留 RSS 摘要/供稿内容，不覆盖为“全文”。
+- 数据库升级到 v12，持久化 `content_fetch_attempted_at` 和 `content_coverage`；成功正文标记 `webpage_full_text`，原文 URL 同时作为正文来源地址保存。
+- 新增测试覆盖白名单、越权重定向、允许重定向、HTTP 错误、超时、非 HTML、超大响应、空/低质量正文和数据库队列冷却。
 
-## 仍未实现
-订阅源没有提供正文时，应用仍只拥有摘要。真正获取全文需要后续增加受限、可取消、带超时和来源白名单的网页正文提取流程，并保留 RSS 摘要作为回退；本次没有擅自增加网络抓取行为。
+## 当前限制
+- 这是受限的最佳努力正文补充，不保证每条报道都能取得网页全文；付费墙、反爬、地区限制、JS 动态加载或源站改版都可能导致回退到 RSS 内容。
+- 每轮最多处理 3 篇，历史归档会逐批补充；失败项至少间隔 24 小时才会再次尝试。
+- 正文质量规则是确定性启发式，仍需通过真实来源抽样持续校准。
