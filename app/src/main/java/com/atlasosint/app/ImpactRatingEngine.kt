@@ -409,16 +409,28 @@ object ImpactRatingEngine {
         val eventTypeMatches = eventReferences.any { (references, headlineAnchors) ->
             containsAny(segment, references) && containsAny(headline, headlineAnchors)
         }
+        // Narrow, domain-specific causal signatures cover two known report structures
+        // without reopening broad shared-context matching.
+        val libraryHoursConsequence =
+            containsAny(headline, listOf("图书馆")) &&
+                containsAny(headline, listOf("开放时间调整")) &&
+                containsAny(segment, listOf("图书馆")) &&
+                containsAny(segment, listOf("延后开放", "开放一小时"))
+        val gridOutageConsequence =
+            containsAny(headline, listOf("电网")) &&
+                containsAny(headline, listOf("停电", "断电", "供电中断")) &&
+                containsAny(segment, listOf("医院", "交通", "供水", "工业")) &&
+                containsAny(segment, listOf("严重影响", "抢修困难"))
         val impactEvidence = listOf(
             "工业", "居民生活", "居民用电", "医院", "交通", "供水", "物流",
             "企业生产", "工业生产", "公共服务", "商业活动", "金融机构",
-            "难民", "区域安全"
+            "难民", "区域安全", "图书馆"
         )
         val consequence = listOf(
             "受到", "遭受", "影响", "中断", "受阻", "停摆", "瘫痪",
-            "无法", "抢修困难", "严重"
+            "无法", "抢修困难", "严重", "延后开放", "开放一小时"
         )
-        return eventTypeMatches &&
+        return (eventTypeMatches || libraryHoursConsequence || gridOutageConsequence) &&
             containsAny(segment, impactEvidence) &&
             containsAny(segment, consequence) &&
             isNonNegatedEvidenceSegment(segment)
