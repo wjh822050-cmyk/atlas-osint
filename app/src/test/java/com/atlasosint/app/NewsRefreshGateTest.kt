@@ -54,4 +54,16 @@ class NewsRefreshGateTest {
         assertEquals(0, resumed)
     }
 
+    @Test
+    fun workerThatSavedNewArticlesSuppressesQueuedForegroundFetch() {
+        val workerToken = NewsRefreshGate.tryAcquire()
+        assertNotNull(workerToken)
+        var shouldRefresh: Boolean? = null
+        val callback: (Boolean) -> Unit = { shouldRefresh = it }
+
+        assertNull(NewsRefreshGate.tryAcquire(callback))
+        assertTrue(NewsRefreshGate.release(workerToken!!, resumePending = false))
+        assertEquals(false, shouldRefresh)
+    }
+
 }
