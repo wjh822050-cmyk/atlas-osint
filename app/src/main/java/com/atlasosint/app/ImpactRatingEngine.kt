@@ -56,7 +56,7 @@ object ImpactRatingEngine {
         "连续多日大范围罢工", "运输受阻", "作出具有约束力的裁决", "裁决改变",
         "持续军事行动", "供应危机", "金融危机", "多个经济体同时陷入",
         "多个国家出现", "全球范围严重失序", "系统崩溃", "长期不可用",
-        "核武器实际使用", "全面战争已经发生", "发生核武器实际使用",
+        "核武器实际使用", "核武器使用", "全面战争已经发生", "发生核武器实际使用",
         "跨洲传播已确认", "第二次世界大战结束", "战争结束",
         "市场下跌", "短暂下跌", "大规模军事演习", "演习按计划进行",
         "机组因维护停机", "维护停机", "政策已经实施", "已确认发生",
@@ -142,7 +142,9 @@ object ImpactRatingEngine {
         val analysisText = analysisCandidates.maxByOrNull { segment ->
             listOf(
                 globalScope, crossBorderScope, nationalScope, severeConsequences,
-                significantConsequences, criticalSystems, globalSystemBreakdown
+                significantConsequences, criticalSystems, globalSystemBreakdown,
+                listOf("仅一处", "地方", "城市", "工厂", "图书馆", "边境"),
+                listOf("核武器使用", "核武器实际使用")
             ).count { markers -> containsAny(segment, markers) }
         }.orEmpty()
 
