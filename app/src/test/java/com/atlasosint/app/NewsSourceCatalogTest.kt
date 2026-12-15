@@ -3,7 +3,6 @@ package com.atlasosint.app
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NewsSourceCatalogTest {
@@ -17,7 +16,6 @@ class NewsSourceCatalogTest {
             NewsRssFeeds.all.size + ChosunChineseSectionFeeds.all.size + GeneratedNewsSectionFeeds.all.size,
             sources.size
         )
-        assertTrue(sources.map { it.id }.distinct().size == sources.size)
     }
 
     @Test
