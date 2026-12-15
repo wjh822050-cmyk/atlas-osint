@@ -312,6 +312,20 @@ class ImpactRatingEngineTest {
         assertEquals(ImpactRatingStatus.INSUFFICIENT_EVIDENCE, result.ratingStatus)
     }
 
+
+    @Test
+    fun twoIndependentPowerOutagesCannotBorrowEachOthersScopeAndSeverity() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "多个国家发生停电",
+                content = "另一地区电网停电，医院和公共服务持续受到严重影响，抢修困难。"
+            )
+        )
+
+        assertNull(result.level)
+        assertEquals(ImpactRatingStatus.INSUFFICIENT_EVIDENCE, result.ratingStatus)
+    }
+
     @Test
     fun explicitlyReferencedFollowOnConsequenceCanBeJoinedToHeadlineEvent() {
         val result = ImpactRatingEngine.rate(
