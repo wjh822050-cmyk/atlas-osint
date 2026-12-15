@@ -52,7 +52,7 @@ object ImpactRatingEngine {
     private val realizedEvent = listOf(
         "开放时间调整", "常规人事任命", "例行会晤", "季度产品更新",
         "发生火情", "停产", "停电", "断电", "交火", "设备故障",
-        "正式实施", "正式生效", "依法组阁", "限制已生效",
+        "正式实施", "正式生效", "依法组阁", "执政联盟更替", "政策持续生效", "已确认影响", "限制已生效",
         "连续多日大范围罢工", "运输受阻", "作出具有约束力的裁决", "裁决改变",
         "持续军事行动", "供应危机", "金融危机", "多个经济体同时陷入",
         "多个国家出现", "全球范围严重失序", "系统崩溃", "长期不可用",
@@ -91,7 +91,7 @@ object ImpactRatingEngine {
     private val criticalSystems = listOf(
         "电网", "金融结算", "支付系统", "通信系统", "供水", "医疗系统",
         "公共服务", "能源供应", "贸易结算", "银行流动性", "物流",
-        "医院", "交通", "基础设施"
+        "医院", "交通", "基础设施", "金融机构"
     )
     private val globalSystemBreakdown = listOf(
         "全球范围严重失序", "全球安全秩序发生根本变化",
@@ -120,17 +120,20 @@ object ImpactRatingEngine {
             .joinToString("。")
         val text = normalize(evidenceText)
 
-        val factSegments = splitSegments(evidenceText)
-        val realizedSegments = factSegments.filter(::isConfirmedRealizedSegment)
+        val titleSegments = splitSegments(rawTitle)
+        val bodySegments = splitSegments(rawBody)
+        val factSegments = titleSegments + bodySegments
+        val realizedTitleSegments = titleSegments.filter(::isConfirmedRealizedSegment)
+        val realizedBodySegments = bodySegments.filter(::isConfirmedRealizedSegment)
+        val realizedSegments = realizedTitleSegments + realizedBodySegments
         val hasRealizedEvidence = realizedSegments.isNotEmpty()
-        // Keep facts from separate clauses together only when they share an explicit
-        // realized-event marker. This lets a headline and its matching body substantiate
-        // one event without combining unrelated events that happen to share scope/severity.
+        // Keep a headline and body together only when their event subject/context matches.
+        // Never join unrelated body sentences to manufacture a larger impact.
         val analysisCandidates = buildList {
             addAll(realizedSegments)
-            realizedSegments.forEachIndexed { index, first ->
-                realizedSegments.drop(index + 1).forEach { second ->
-                    if (sharesRealizedEvent(first, second)) add("$first。$second")
+            realizedTitleSegments.forEach { headline ->
+                bodySegments.forEach { bodyFact ->
+                    if (sharesRealizedEvent(headline, bodyFact)) add("$headline。$bodyFact")
                 }
             }
         }
@@ -350,7 +353,7 @@ object ImpactRatingEngine {
         "图书馆", "住房条例", "汽车工厂", "地区性银行", "电网", "能源供应",
         "能源出口通道", "金融", "铁路", "法院", "执政联盟", "大选",
         "核武器", "全球疫情", "洪灾", "仓库", "市场", "通信系统",
-        "支付系统", "劳动法", "供应链", "边境", "产业"
+        "支付系统", "劳动法", "供应链", "边境", "产业", "政策"
     )
 
     private fun sharesRealizedEvent(first: String, second: String): Boolean {
