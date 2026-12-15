@@ -26,12 +26,19 @@ class NewsRefreshWorker(
         val articlePageExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_ARTICLE_PAGES)
         try {
             val db = NewsArchiveDbHelper.getInstance(applicationContext)
-            val round = runInterruptible {
-                NewsRefreshPipeline.collectFeeds(feedExecutor)
+            val (round, insertedCount) = runInterruptible {
+                val active = { !Thread.currentThread().isInterrupted }
+                val collected = NewsRefreshPipeline.collectFeeds(
+                    executor = feedExecutor,
+                    ensureActive = {
+                        if (!active()) throw InterruptedException("后台新闻采集已取消")
+                    }
+                )
+                val inserted = NewsRefreshPipeline.saveNewArticles(db, collected.articles, active)
+                NewsRefreshPipeline.enrichPendingArticleBodies(db, articlePageExecutor, active)
+                NewsRefreshPipeline.reclassifyArchive(db, active)
+                collected to inserted
             }
-            val insertedCount = NewsRefreshPipeline.saveNewArticles(db, round.articles)
-            NewsRefreshPipeline.enrichPendingArticleBodies(db, articlePageExecutor)
-            NewsRefreshPipeline.reclassifyArchive(db)
 
             val decision = NewsRefreshDecision.decide(
                 insertedCount,
