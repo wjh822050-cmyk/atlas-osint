@@ -64,12 +64,12 @@ internal object NewsRssArticleParser {
                                 ?: parser.nextText().trim()
                             "pubdate", "published", "updated" -> publishedAt = parser.nextText().trim()
                             "description", "summary" -> {
-                                val value = cleanArticleText(parser.nextText())
+                                val value = cleanArticleText(readElementText(parser))
                                 if (value.length > summary.length) summary = value
                             }
                             "encoded" -> {
                                 if (namespace == CONTENT_MODULE_NAMESPACE) {
-                                    val value = cleanArticleText(parser.nextText())
+                                    val value = cleanArticleText(readElementText(parser))
                                     if (value.length > syndicatedBody.length) syndicatedBody = value
                                 }
                             }
@@ -142,6 +142,24 @@ internal object NewsRssArticleParser {
             if (count > 0) bytesRead += count
             return count
         }
+    }
+
+    /**
+     * Reads text recursively until the matching end tag. Atom XHTML content may contain
+     * nested div/p/em elements, so nextText() is not valid for that mixed content.
+     * XmlPullParser.next() coalesces text/CDATA and exposes nested element boundaries.
+     */
+    private fun readElementText(parser: XmlPullParser): String {
+        val result = StringBuilder()
+        var depth = 1
+        while (depth > 0) {
+            when (parser.next()) {
+                XmlPullParser.START_TAG -> depth++
+                XmlPullParser.END_TAG -> depth--
+                XmlPullParser.TEXT -> if (depth > 0) result.append(parser.text)
+            }
+        }
+        return result.toString()
     }
 
     private fun cleanArticleText(raw: String): String =
