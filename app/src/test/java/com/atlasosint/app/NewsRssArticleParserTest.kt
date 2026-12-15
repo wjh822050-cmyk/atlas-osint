@@ -114,6 +114,58 @@ class NewsRssArticleParserTest {
         assertEquals(ArticleContentCoverage.RSS_SYNDICATED, article.contentCoverage)
     }
 
+
+    @Test
+    fun doctypeAndExternalDtdAreIgnored() {
+        val xml = """<!DOCTYPE rss SYSTEM "file:///etc/passwd">
+            <rss version="2.0"><channel><item><title>安全测试</title>
+            <link>https://example.com/article/doctype</link>
+            <description>安全摘要。</description>
+            </item></channel></rss>"""
+        val article = NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).single()
+
+        assertEquals("安全摘要。", article.summary)
+    }
+
+    @Test(expected = org.xmlpull.v1.XmlPullParserException::class)
+    fun malformedXmlIsRejected() {
+        val xml = """<rss version="2.0"><channel><item>
+            <title>不完整条目</item></channel></rss>"""
+        NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed)
+    }
+
+    @Test
+    fun exactlyMaximumSizedFeedIsAccepted() {
+        val prefix = """<rss version="2.0"><channel><item>
+            <title>边界测试</title><link>https://example.com/article/boundary</link>
+            <description>刚好达到字节上限。</description>
+            </item>"""
+        val suffix = """</channel></rss>"""
+        val paddingSize = NewsRssArticleParser.MAX_FEED_BYTES -
+            prefix.toByteArray(Charsets.UTF_8).size -
+            suffix.toByteArray(Charsets.UTF_8).size
+        assertTrue("Fixture must fit the configured feed limit", paddingSize >= 0)
+        val xml = prefix + " ".repeat(paddingSize) + suffix
+        val bytes = xml.toByteArray(Charsets.UTF_8)
+        assertEquals(NewsRssArticleParser.MAX_FEED_BYTES, bytes.size)
+
+        val article = NewsRssArticleParser.parse(ByteArrayInputStream(bytes), feed).single()
+        assertEquals("边界测试", article.title)
+    }
+
+    @Test
+    fun xmlDeclarationEncodingIsRespected() {
+        val xml = """<?xml version="1.0" encoding="ISO-8859-1"?>
+            <rss version="2.0"><channel><item><title>Encoding</title>
+            <link>https://example.com/article/encoding</link>
+            <description>café</description>
+            </item></channel></rss>"""
+        val bytes = xml.toByteArray(Charsets.ISO_8859_1)
+        val article = NewsRssArticleParser.parse(ByteArrayInputStream(bytes), feed).single()
+
+        assertEquals("café", article.summary)
+    }
+
     @Test(expected = IOException::class)
     fun oversizedFeedIsRejectedBeforeUnboundedXmlBuffering() {
         val oversizedText = "x".repeat(NewsRssArticleParser.MAX_FEED_BYTES + 1)
