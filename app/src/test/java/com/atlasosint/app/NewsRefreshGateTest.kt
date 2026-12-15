@@ -4,6 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NewsRefreshGateTest {
@@ -26,4 +27,31 @@ class NewsRefreshGateTest {
         assertNotNull(thirdToken)
         assertTrue(NewsRefreshGate.release(thirdToken!!))
     }
+    @Test
+    fun foregroundRequestWaitingForWorkerLeaseRunsWhenLeaseIsReleased() {
+        val workerToken = NewsRefreshGate.tryAcquire()
+        assertNotNull(workerToken)
+        var resumed = 0
+        val callback: () -> Unit = { resumed++ }
+
+        assertNull(NewsRefreshGate.tryAcquire(callback))
+        assertEquals(0, resumed)
+
+        assertTrue(NewsRefreshGate.release(workerToken!!))
+        assertEquals(1, resumed)
+    }
+
+    @Test
+    fun pendingForegroundRequestCanBeCancelledWhenActivityStops() {
+        val workerToken = NewsRefreshGate.tryAcquire()
+        assertNotNull(workerToken)
+        var resumed = 0
+        val callback: () -> Unit = { resumed++ }
+
+        assertNull(NewsRefreshGate.tryAcquire(callback))
+        NewsRefreshGate.cancelPending(callback)
+        assertTrue(NewsRefreshGate.release(workerToken!!))
+        assertEquals(0, resumed)
+    }
+
 }
