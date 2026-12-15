@@ -9,6 +9,7 @@ import android.os.Handler
 internal class ForegroundRefreshTicker(
     private val handler: Handler,
     private val intervalMillis: Long,
+    private val onTickFailure: (Exception) -> Unit = {},
     private val onTick: () -> Unit
 ) {
     private var running = false
@@ -16,8 +17,14 @@ internal class ForegroundRefreshTicker(
     private val callback = object : Runnable {
         override fun run() {
             if (!running) return
-            onTick()
-            if (running) handler.postDelayed(this, intervalMillis)
+            try {
+                onTick()
+            } catch (error: Exception) {
+                // A failed refresh must not permanently kill the repeating timer.
+                runCatching { onTickFailure(error) }
+            } finally {
+                if (running) handler.postDelayed(this, intervalMillis)
+            }
         }
     }
 
