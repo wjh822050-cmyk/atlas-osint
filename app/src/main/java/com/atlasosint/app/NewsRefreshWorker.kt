@@ -1,8 +1,6 @@
 package com.atlasosint.app
 
 import android.content.Context
-import android.text.Html
-import android.util.Xml
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import java.io.IOException
@@ -15,7 +13,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.xmlpull.v1.XmlPullParser
 
 /**
  * Background RSS refresh. WorkManager runs this only when a network is available.
@@ -44,7 +41,8 @@ class NewsRefreshWorker(
                     ),
                     classificationVersion = CLASSIFICATION_VERSION,
                     content = article.content,
-                    publisher = article.publisher
+                    publisher = article.publisher,
+                    contentCoverage = article.contentCoverage
                 )
             }
             if (classified.isNotEmpty()) db.saveArticles(classified)
@@ -211,72 +209,18 @@ class NewsRefreshWorker(
         }
     }
 
-    private fun parseFeed(input: java.io.InputStream, feed: NewsRssFeed): List<FeedArticle> {
-        val parser = Xml.newPullParser().apply {
-            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-            setInput(input, null)
+    private fun parseFeed(input: java.io.InputStream, feed: NewsRssFeed): List<FeedArticle> =
+        NewsRssArticleParser.parse(input, feed).map { parsed ->
+            FeedArticle(
+                title = parsed.title,
+                link = parsed.link,
+                publishedAt = parsed.publishedAt,
+                summary = parsed.summary,
+                content = parsed.content,
+                publisher = parsed.publisher,
+                contentCoverage = parsed.contentCoverage
+            )
         }
-        val articles = mutableListOf<FeedArticle>()
-        var insideEntry = false
-        var title = ""
-        var link = ""
-        var publishedAt = ""
-        var summary = ""
-        var content = ""
-        var sourceUrl = ""
-        while (parser.next() != XmlPullParser.END_DOCUMENT) {
-            when (parser.eventType) {
-                XmlPullParser.START_TAG -> {
-                    val tag = parser.name.substringAfter(':').lowercase()
-                    if (tag == "item" || tag == "entry") {
-                        insideEntry = true
-                        title = ""; link = ""; publishedAt = ""; summary = ""; content = ""; sourceUrl = ""
-                    } else if (insideEntry) {
-                        when (tag) {
-                            "title" -> title = parser.nextText().trim()
-                            "source" -> {
-                                sourceUrl = parser.getAttributeValue(null, "url").orEmpty()
-                                parser.nextText()
-                            }
-                            "link" -> link = parser.getAttributeValue(null, "href")
-                                ?: parser.nextText().trim()
-                            "pubdate", "published", "updated" -> publishedAt = parser.nextText().trim()
-                            "description", "summary", "content", "encoded" -> {
-                                val raw = parser.nextText().trim()
-                                if (raw.isNotBlank()) {
-                                    val body = cleanBody(raw)
-                                    if (body.length > content.length) content = body
-                                    if (body.length > summary.length) summary = body
-                                }
-                            }
-                        }
-                    }
-                }
-                XmlPullParser.END_TAG -> {
-                    val tag = parser.name.substringAfter(':').lowercase()
-                    if (insideEntry && (tag == "item" || tag == "entry")) {
-                        if (title.isNotBlank() && feed.acceptsArticleLink(link, sourceUrl)) {
-                            articles += FeedArticle(
-                                title = title,
-                                link = link,
-                                publishedAt = NewsPublicationTime.normalize(publishedAt),
-                                summary = summary.take(MAX_SUMMARY_LENGTH),
-                                content = content.take(MAX_CONTENT_LENGTH),
-                                publisher = feed.sourceName
-                            )
-                        }
-                        insideEntry = false
-                    }
-                }
-            }
-        }
-        if (articles.isEmpty()) throw IOException("RSS 中没有解析到有效新闻条目")
-        return articles
-    }
-
-    private fun cleanBody(raw: String): String =
-        Html.fromHtml(raw, Html.FROM_HTML_MODE_COMPACT).toString()
-            .replace(Regex("\\s+"), " ").trim().take(MAX_CONTENT_LENGTH)
 
     private data class FeedArticle(
         val title: String,
@@ -284,7 +228,8 @@ class NewsRefreshWorker(
         val publishedAt: String,
         val summary: String,
         val content: String,
-        val publisher: String
+        val publisher: String,
+        val contentCoverage: ArticleContentCoverage = ArticleContentCoverage.SUMMARY_ONLY
     )
 
     companion object {
