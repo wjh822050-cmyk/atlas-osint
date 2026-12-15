@@ -185,8 +185,9 @@ class NewsArchiveDbHelper(context: Context) :
         }
     }
 
-    fun saveArticles(articles: List<ArchivedArticle>) {
+    fun saveArticles(articles: List<ArchivedArticle>): Int {
         val db = writableDatabase
+        var insertedCount = 0
         db.beginTransaction()
         try {
             articles.forEach { article ->
@@ -237,9 +238,10 @@ class NewsArchiveDbHelper(context: Context) :
                     put("classification_version", article.classificationVersion)
                     put("publisher", "")
                 }
-                db.insertWithOnConflict(
+                val insertedRowId = db.insertWithOnConflict(
                     "articles", null, values, SQLiteDatabase.CONFLICT_REPLACE
                 )
+                if (insertedRowId != -1L) insertedCount++
 
                 // Replace the article's previous assignments with every automatic category.
                 db.delete("article_categories", "article_link = ?", arrayOf(article.link))
@@ -264,6 +266,7 @@ class NewsArchiveDbHelper(context: Context) :
         } finally {
             db.endTransaction()
         }
+        return insertedCount
     }
 
     fun getKnownArticleLinks(links: List<String>): Set<String> {
