@@ -241,7 +241,7 @@ class NewsArchiveDbHelper(context: Context) :
                 val insertedRowId = db.insertWithOnConflict(
                     "articles", null, values, SQLiteDatabase.CONFLICT_REPLACE
                 )
-                if (insertedRowId != -1L) insertedCount++
+                if (existingMetadata == null && insertedRowId != -1L) insertedCount++
 
                 // Replace the article's previous assignments with every automatic category.
                 db.delete("article_categories", "article_link = ?", arrayOf(article.link))
