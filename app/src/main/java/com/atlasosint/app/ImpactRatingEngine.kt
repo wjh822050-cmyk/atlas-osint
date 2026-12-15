@@ -477,10 +477,6 @@ object ImpactRatingEngine {
         "不曾", "不存在", "不影响", "不受影响", "没有扩展", "未扩展"
     )
 
-    private fun isNonNegatedEvidenceSegment(segment: String): Boolean =
-        containsAny(segment, realizedEvent) &&
-            !hasNegationImmediatelyBeforeRealizedFact(segment)
-
     /**
      * Negation applies to the fact that follows it, not to every event mentioned
      * elsewhere in the same sentence. "停电后没有人员伤亡" still confirms停电.
