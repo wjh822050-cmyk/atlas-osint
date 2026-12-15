@@ -55,7 +55,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         archiveDb = NewsArchiveDbHelper(this)
-        NewsRefreshScheduler.schedule(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
