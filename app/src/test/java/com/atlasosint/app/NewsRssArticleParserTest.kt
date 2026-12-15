@@ -54,6 +54,25 @@ class NewsRssArticleParserTest {
         assertEquals(ArticleContentCoverage.RSS_SYNDICATED, article.contentCoverage)
     }
 
+    @Test
+    fun atomXhtmlNestedContentIsReadWithoutParserFailure() {
+        val xml = """<feed xmlns="http://www.w3.org/2005/Atom">
+            <entry><title>跨国能源事件</title>
+            <link href="https://example.com/article/5"/>
+            <summary>简短摘要。</summary>
+            <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">
+                <p>多个国家出现持续能源供应中断。</p>
+                <p><strong>工业和居民生活受到严重影响。</strong></p>
+            </div></content>
+            </entry></feed>"""
+        val article = NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).single()
+
+        assertEquals("简短摘要。", article.summary)
+        assertTrue(article.content.contains("多个国家出现持续能源供应中断。"))
+        assertTrue(article.content.contains("工业和居民生活受到严重影响。"))
+        assertEquals(ArticleContentCoverage.RSS_SYNDICATED, article.contentCoverage)
+    }
+
     @Test(expected = IOException::class)
     fun oversizedFeedIsRejectedBeforeUnboundedXmlBuffering() {
         val oversizedText = "x".repeat(NewsRssArticleParser.MAX_FEED_BYTES + 1)
