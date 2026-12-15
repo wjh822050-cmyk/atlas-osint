@@ -58,6 +58,7 @@ class ArticlePageFetcherTest {
             FakeConnection(url, 302, location = "https://evil.example/steal")
         }
         assertNull(fetcher.fetch(validLink))
+        assertEquals(ArticlePageFetchStatus.INVALID, fetcher.fetchDetailed(validLink).status)
         assertEquals(1, opened)
     }
 
@@ -98,6 +99,7 @@ class ArticlePageFetcherTest {
             FakeConnection(url, 404)
         }
         assertNull(notFoundFetcher.fetch(validLink))
+        assertEquals(ArticlePageFetchStatus.GONE, notFoundFetcher.fetchDetailed(validLink).status)
 
         val timeoutFetcher = ArticlePageFetcher { url ->
             object : HttpURLConnection(url) {
@@ -108,6 +110,7 @@ class ArticlePageFetcherTest {
             }
         }
         assertNull(timeoutFetcher.fetch(validLink))
+        assertEquals(ArticlePageFetchStatus.TEMPORARY_FAILURE, timeoutFetcher.fetchDetailed(validLink).status)
     }
 
     private class FakeConnection(
