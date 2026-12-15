@@ -2,6 +2,7 @@ package com.atlasosint.app
 
 import android.text.Html
 import android.util.Xml
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.Locale
@@ -23,11 +24,12 @@ internal object NewsRssArticleParser {
     private const val ATOM_NAMESPACE = "http://www.w3.org/2005/Atom"
     private const val MAX_SUMMARY_LENGTH = 400
     private const val MAX_CONTENT_LENGTH = 100_000
+    internal const val MAX_FEED_BYTES = 2 * 1024 * 1024
 
     fun parse(input: InputStream, feed: NewsRssFeed): List<ParsedRssArticle> {
         val parser = Xml.newPullParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-            setInput(input, null)
+            setInput(BoundedInputStream(input, MAX_FEED_BYTES.toLong()), null)
         }
         val articles = mutableListOf<ParsedRssArticle>()
         var insideEntry = false
@@ -109,6 +111,37 @@ internal object NewsRssArticleParser {
         }
         if (articles.isEmpty()) throw IOException("RSS 中没有解析到有效新闻条目")
         return articles
+    }
+
+    /**
+     * Enforces a hard byte ceiling before the XML parser can buffer an unbounded feed.
+     * One extra byte is probed at the boundary so an exactly-sized stream is accepted.
+     */
+    private class BoundedInputStream(
+        input: InputStream,
+        private val maxBytes: Long
+    ) : FilterInputStream(input) {
+        private var bytesRead = 0L
+
+        override fun read(): Int {
+            if (bytesRead >= maxBytes) {
+                val extra = super.read()
+                if (extra == -1) return -1
+                throw IOException("RSS 响应超过 ${maxBytes} 字节上限")
+            }
+            val value = super.read()
+            if (value != -1) bytesRead++
+            return value
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (length == 0) return 0
+            if (bytesRead >= maxBytes) return read().let { if (it == -1) -1 else it }
+            val allowed = minOf(length.toLong(), maxBytes - bytesRead).toInt()
+            val count = super.read(buffer, offset, allowed)
+            if (count > 0) bytesRead += count
+            return count
+        }
     }
 
     private fun cleanArticleText(raw: String): String =
