@@ -37,12 +37,11 @@ object NewsRefreshScheduler {
     }
 
     internal fun stopBackgroundRefresh(context: Context) {
-        // Called from the refresh executor: finish cancellation before releasing the shared lease.
-        runCatching {
-            WorkManager.getInstance(context.applicationContext)
-                .cancelUniqueWork(UNIQUE_WORK_NAME)
-                .result
-                .get()
+        // Called from the refresh executor: cancel both the new chain and any legacy periodic work
+        // before releasing the shared lease.
+        val workManager = WorkManager.getInstance(context.applicationContext)
+        listOf(UNIQUE_WORK_NAME, LEGACY_PERIODIC_WORK_NAME).forEach { workName ->
+            runCatching { workManager.cancelUniqueWork(workName).result.get() }
         }
     }
 
