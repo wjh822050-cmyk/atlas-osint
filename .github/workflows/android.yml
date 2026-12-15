@@ -1,6 +1,7 @@
 name: Android APK
 
 # Impact-rating branch validation: keep PR and push checks active.
+# Revalidate concrete-event matching, Atom URL selection, and XML input hardening.
 
 on:
   push:
