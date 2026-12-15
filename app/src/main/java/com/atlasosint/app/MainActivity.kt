@@ -161,41 +161,46 @@ class MainActivity : Activity() {
 
         // Network waits run independently from database/UI work. A bounded pool
         // fetches subscriptions concurrently without creating one thread per feed.
-        refreshCoordinator.execute {
-            try {
-                var received = 0
-                fetchAllNewsArticles { batch, completed, sourceTotal, failed ->
-                    if (!appIsForeground) return@fetchAllNewsArticles
-                    received += batch.size
-                    mainHandler.post {
-                        if (isFinishing || isDestroyed || !appIsForeground) return@post
-                        statusView.text = "后台实时更新：已完成 $completed/$sourceTotal 个新闻源，获取 $received 条报道，失败 $failed 个；新报道正在陆续入库…"
-                    }
-                    if (batch.isNotEmpty()) {
-                        articleProcessingExecutor.execute { processFetchedArticles(batch, finishRefresh = false) }
-                    }
-                }
-                articleProcessingExecutor.execute {
-                    try {
-                        enrichPendingArticleBodies()
-                        if (appIsForeground) {
-                            reclassificationExecutor.execute { reclassifyArchive() }
-                            mainHandler.post {
-                                if (isFinishing || isDestroyed || !appIsForeground) return@post
-                                val now = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                                statusView.text = "本轮更新完成：共获取 $received 条报道（$now）。"
-                            }
+        try {
+            refreshCoordinator.execute {
+                try {
+                    var received = 0
+                    fetchAllNewsArticles { batch, completed, sourceTotal, failed ->
+                        if (!appIsForeground) return@fetchAllNewsArticles
+                        received += batch.size
+                        mainHandler.post {
+                            if (isFinishing || isDestroyed || !appIsForeground) return@post
+                            statusView.text = "后台实时更新：已完成 $completed/$sourceTotal 个新闻源，获取 $received 条报道，失败 $failed 个；新报道正在陆续入库…"
                         }
-                    } catch (error: Exception) {
-                        if (appIsForeground) showRefreshFailure(error)
-                    } finally {
-                        NewsRefreshGate.release()
+                        if (batch.isNotEmpty()) {
+                            articleProcessingExecutor.execute { processFetchedArticles(batch, finishRefresh = false) }
+                        }
                     }
+                    articleProcessingExecutor.execute {
+                        try {
+                            enrichPendingArticleBodies()
+                            if (appIsForeground) {
+                                reclassificationExecutor.execute { reclassifyArchive() }
+                                mainHandler.post {
+                                    if (isFinishing || isDestroyed || !appIsForeground) return@post
+                                    val now = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+                                    statusView.text = "本轮更新完成：共获取 $received 条报道（$now）。"
+                                }
+                            }
+                        } catch (error: Exception) {
+                            if (appIsForeground) showRefreshFailure(error)
+                        } finally {
+                            NewsRefreshGate.release()
+                        }
+                    }
+                } catch (error: Exception) {
+                    NewsRefreshGate.release()
+                    showRefreshFailure(error)
                 }
-            } catch (error: Exception) {
-                NewsRefreshGate.release()
-                showRefreshFailure(error)
             }
+        } catch (error: Exception) {
+            NewsRefreshGate.release()
+            showRefreshFailure(error)
         }
     }
 
