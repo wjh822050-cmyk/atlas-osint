@@ -39,6 +39,12 @@ class MainActivity : Activity() {
     ) {
         if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds()
     }
+    private val autoRefreshTicker = ForegroundRefreshTicker(
+        mainHandler,
+        NewsRefreshScheduler.REFRESH_INTERVAL_MILLIS
+    ) {
+        if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds()
+    }
     private val refreshCoordinator = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_FEEDS)
     private val activeFeedConnections =
@@ -757,7 +763,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         // Keep the shared lease until the cancelled collection exits its finally block.
         appIsForeground = false
-        mainHandler.removeCallbacks(autoRefreshRunnable)
+        autoRefreshTicker.stop()
         NewsRefreshGate.cancelPending(pendingRefreshCallback)
         activeFeedTasks.forEach { task -> task.cancel(true) }
         activeFeedConnections.forEach { connection -> connection.disconnect() }
