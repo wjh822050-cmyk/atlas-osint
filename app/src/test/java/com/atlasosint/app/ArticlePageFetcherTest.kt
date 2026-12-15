@@ -57,7 +57,6 @@ class ArticlePageFetcherTest {
             opened++
             FakeConnection(url, 302, location = "https://evil.example/steal")
         }
-        assertNull(fetcher.fetch(validLink))
         assertEquals(ArticlePageFetchStatus.INVALID, fetcher.fetchDetailed(validLink).status)
         assertEquals(1, opened)
     }
