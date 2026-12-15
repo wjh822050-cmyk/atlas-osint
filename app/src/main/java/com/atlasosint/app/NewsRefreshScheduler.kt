@@ -36,6 +36,10 @@ object NewsRefreshScheduler {
         )
     }
 
+    internal fun stopBackgroundRefresh(context: Context) {
+        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_NAME)
+    }
+
     private fun buildRequest() = OneTimeWorkRequestBuilder<NewsRefreshWorker>()
         .setConstraints(
             Constraints.Builder()
