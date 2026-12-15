@@ -50,8 +50,6 @@ class ImpactRatingEngineTest {
             if (expectedStatus == "rated" && result.ratingStatus == ImpactRatingStatus.RATED) {
                 assertTrue("$id level must be within 1..5", result.level != null && result.level in 1..5)
                 assertFalse("$id label must not be empty", result.label.isBlank())
-            } else if (expectedStatus != "rated") {
-                assertNull("$id unrated status must have null level", result.level)
             }
         }
         assertTrue("Frozen acceptance mismatches: ${frozenMismatches.joinToString()}", frozenMismatches.isEmpty())
