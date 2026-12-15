@@ -53,6 +53,7 @@ class NewsRefreshWorker(
                 )
             }
             val insertedCount = if (classified.isNotEmpty()) db.saveArticles(classified) else 0
+            if (insertedCount > 0) NewsRefreshScheduler.markAutoRefreshStopped(applicationContext)
             enrichPendingArticleBodies(db)
 
             // Keep existing saved reports on the current deterministic rules as well.
