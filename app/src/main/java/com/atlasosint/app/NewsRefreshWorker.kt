@@ -89,9 +89,14 @@ class NewsRefreshWorker(
             Log.e(TAG, "Background news refresh failed; waiting for the next periodic window", error)
             Result.success(NewsRefreshWorkerStatus.forFailure(error))
         } finally {
-            archiveDb?.close()
-            // Resume a waiting foreground launch only when this worker did not finish a round.
-            NewsRefreshGate.release(gateToken, resumePending = !roundCompleted)
+            try {
+                archiveDb?.close()
+            } catch (closeError: Exception) {
+                Log.w(TAG, "Could not close the background archive database cleanly", closeError)
+            } finally {
+                // A close error must never strand the process-wide refresh lease.
+                NewsRefreshGate.release(gateToken, resumePending = !roundCompleted)
+            }
         }
     }
 
