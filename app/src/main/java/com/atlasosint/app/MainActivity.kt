@@ -110,9 +110,9 @@ class MainActivity : Activity() {
                 if (isFinishing || isDestroyed || !appIsForeground) return@post
                 categoryCounts = counts
                 statusView.text = if (counts.isEmpty()) {
-                    "本机暂无已分类报道；正在后台更新新闻。"
+                    "本机暂无已分类报道；将在固定间隔检查新闻更新。"
                 } else {
-                    "本机类别已加载；新闻源正在后台更新。"
+                    "本机类别已加载；新闻源按固定间隔批次更新。"
                 }
                 renderCurrentScreen()
             }
@@ -135,7 +135,7 @@ class MainActivity : Activity() {
             }
         }
 
-        loadNewsFeeds()
+        // Do not fetch immediately when the app opens; refresh only on the fixed timer.
         mainHandler.removeCallbacks(autoRefreshRunnable)
         mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
     }
@@ -389,19 +389,23 @@ class MainActivity : Activity() {
                         setOnClickListener { openArticleInBrowser(article.link) }
                         tag = article.link
                     }
-                    row.addView(TextView(this).apply {
+                    val titleRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                    }
+                    titleRow.addView(TextView(this).apply {
                         text = "${offset + index + 1}. ${article.title}"
                         textSize = 17f
                         setTextColor(Color.rgb(35, 91, 145))
-                    })
-                    row.addView(TextView(this).apply {
-                        text = "影响评级：${rating.label}"
-                        textSize = 13f
+                    }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    titleRow.addView(TextView(this).apply {
+                        text = rating.label
+                        textSize = 12f
                         setTextColor(Color.rgb(110, 82, 35))
-                        setPadding(0, 5, 0, 0)
+                        setPadding(8, 4, 0, 4)
                         isClickable = true
                         setOnClickListener { showImpactRatingDetails(rating, article.contentCoverage) }
                     })
+                    row.addView(titleRow)
                     row.addView(TextView(this).apply {
                         text = "发布时间：${NewsPublicationTime.display(article.publishedAt)}"
                         textSize = 12f
