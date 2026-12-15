@@ -1,0 +1,261 @@
+package com.atlasosint.app
+
+/**
+ * Deterministic, offline impact rating.
+ *
+ * The engine evaluates realized consequences, scope, persistence and system disruption.
+ * Domain labels and isolated high-salience words are deliberately not scoring inputs.
+ */
+data class ImpactArticle(
+    val title: String,
+    val summary: String = "",
+    val content: String = ""
+)
+
+enum class ImpactRatingStatus(val wireValue: String) {
+    RATED("rated"),
+    NOT_YET_REALIZED("not_yet_realized"),
+    INSUFFICIENT_EVIDENCE("insufficient_evidence")
+}
+
+data class ImpactRating(
+    val level: Int?,
+    val ratingStatus: ImpactRatingStatus,
+    val label: String,
+    val reason: String,
+    val evidence: String,
+    val scope: String,
+    val uncertainty: String,
+    val eventStatus: String
+)
+
+object ImpactRatingEngine {
+    private val insufficientEvidence = listOf(
+        "仅有匿名转述", "匿名转述", "没有来源或证据", "无法确认影响范围",
+        "无法确认事实真伪", "缺乏可核实来源", "尚无法核实"
+    )
+    private val unrealizedOnly = listOf(
+        "不排除采取", "威胁采取", "公开表态", "只有公开表态",
+        "尚未通过", "尚未执行", "实际影响尚未发生", "仅提议",
+        "专家预测", "预测模型", "未来可能", "目前没有实际", "没有实际短缺",
+        "计划尚未", "尚无实际行动"
+    )
+    private val realizedEvent = listOf(
+        "公布", "任命", "举行", "发布", "发生", "实施", "生效", "已确认",
+        "已发生", "造成", "影响", "中断", "受阻", "停产", "停电", "交火",
+        "泄露", "火情", "罢工", "裁决", "组阁", "战争", "洪灾", "疫情",
+        "使用", "结束", "改变", "调整", "瘫痪", "下跌", "停机", "演习"
+    )
+
+    private val globalScope = listOf(
+        "全球范围", "全球范围内", "全球性", "全球安全秩序", "全球社会运行",
+        "全球贸易", "全球金融", "跨洲", "多个关键地区", "世界范围"
+    )
+    private val crossBorderScope = listOf(
+        "多个国家", "多国", "多个经济体", "跨国", "跨境", "三国", "两国",
+        "邻国", "国际法院", "区域战争"
+    )
+    private val nationalScope = listOf(
+        "全国", "国家级", "多省", "多个主要城市", "全国性", "全国多个行业"
+    )
+    private val severeConsequences = listOf(
+        "严重冲击", "严重影响", "严重中断", "严重受损", "持续严重",
+        "长期受损", "长期不可用", "瘫痪", "失序", "冻结", "抢修困难",
+        "替代供应不足", "供应危机", "灾难性", "系统崩溃", "瓦解",
+        "全面战争", "区域安全格局剧变", "根本变化", "根本重构"
+    )
+    private val significantConsequences = listOf(
+        "显著影响", "明显受影响", "明显受扰", "全面调整", "实质影响",
+        "持续收缩", "正式执行程序", "政策转向", "权力交接", "运输受阻",
+        "跨境供应和价格", "多个行业", "广泛影响", "持续多日"
+    )
+    private val criticalSystems = listOf(
+        "电网", "金融结算", "支付系统", "通信系统", "供水", "医疗系统",
+        "公共服务", "能源供应", "贸易结算", "银行流动性", "物流",
+        "医院", "交通", "基础设施"
+    )
+    private val globalSystemBreakdown = listOf(
+        "全球范围严重失序", "全球安全秩序发生根本变化",
+        "全球贸易和安全机制严重瓦解", "全球社会运行受到灾难性影响",
+        "全球秩序长期重构", "国际制度和全球秩序长期重构",
+        "全球金融", "全球主要金融结算"
+    )
+    private val recoveredOrContained = listOf(
+        "迅速扑灭", "当日恢复", "数小时后恢复", "迅速恢复", "随后停火",
+        "仍正常", "正常运行", "未见行业传染", "没有扩展", "影响仅限",
+        "仅影响", "由其他机组补足", "没有人员伤亡", "没有伤亡",
+        "没有军事行动", "没有交战", "未造成"
+    )
+
+    fun rate(article: ImpactArticle): ImpactRating {
+        val title = normalize(article.title)
+        val body = normalize(article.content.ifBlank { article.summary })
+        val evidenceText = if (body.isBlank()) title else "$title。$body"
+        val text = normalize(evidenceText)
+
+        if (containsAny(text, insufficientEvidence)) {
+            return unrated(
+                ImpactRatingStatus.INSUFFICIENT_EVIDENCE,
+                evidenceText,
+                "无法确认事实及影响范围",
+                "关键事实、来源或影响范围尚未核实。",
+                "报道缺少可独立核实的事实依据。"
+            )
+        }
+
+        val hasRealizedEvidence = containsAny(text, realizedEvent) &&
+            !containsAny(text, unrealizedOnly)
+        if (!hasRealizedEvidence && containsAny(text, unrealizedOnly)) {
+            return unrated(
+                ImpactRatingStatus.NOT_YET_REALIZED,
+                evidenceText,
+                inferScope(text),
+                "报道描述的是威胁、提议或预测，尚无已确认的实际后果。",
+                "后续若出现已发生且可核实的影响，应重新评级。"
+            )
+        }
+
+        if (!containsAny(text, realizedEvent)) {
+            return unrated(
+                ImpactRatingStatus.INSUFFICIENT_EVIDENCE,
+                evidenceText,
+                "无法判断",
+                "报道未提供足以确认现实事件及其后果的具体事实。",
+                "需要补充事件是否发生及其实际影响的可靠证据。"
+            )
+        }
+
+        val global = containsAny(text, globalScope)
+        val crossBorder = containsAny(text, crossBorderScope)
+        val national = containsAny(text, nationalScope)
+        val severe = containsAny(text, severeConsequences)
+        val significant = containsAny(text, significantConsequences)
+        val critical = containsAny(text, criticalSystems)
+        val catastrophicGlobal = containsAny(text, globalSystemBreakdown)
+        val contained = containsAny(text, recoveredOrContained)
+
+        // Level 5 requires both global reach and confirmed systemic/catastrophic outcomes.
+        if (global && catastrophicGlobal && severe &&
+            (containsAny(text, listOf("长期", "持续", "根本变化", "根本重构", "瓦解", "灾难性")))) {
+            return rated(5, evidenceText, "全球", "已确认的全球性灾难或关键系统性崩溃，达到极端影响门槛。")
+        }
+
+        // A confirmed localized nuclear use can be a level-4 regional strategic crisis,
+        // but the word "nuclear" alone never triggers level 5.
+        val actualNuclearUse = containsAny(text, listOf("核武器实际使用", "核武器使用", "核武器在"))
+        val regionalStrategicShift = containsAny(text, listOf("区域安全格局剧变", "区域安全格局改变"))
+        if (actualNuclearUse && severe && regionalStrategicShift && !global) {
+            return rated(4, evidenceText, "区域", "实际后果造成严重局部破坏并引发区域战略格局剧变，但没有全球性灾难证据。")
+        }
+
+        if (crossBorder && severe &&
+            (critical || containsAny(text, listOf("持续军事行动", "供应危机", "金融危机", "基础设施", "难民")))) {
+            return rated(4, evidenceText, "跨国/区域", "多个国家或重要区域已遭受广泛、持续的严重冲击。")
+        }
+
+        if (national && severe && critical &&
+            containsAny(text, listOf("多省", "连续数日", "严重攻击", "抢修困难", "长期"))) {
+            return rated(4, evidenceText, "国家级", "国家关键基础设施或核心公共服务出现大范围严重失灵。")
+        }
+
+        if (national && (significant || severe) &&
+            (containsAny(text, listOf("多个行业", "多个主要城市", "全国铁路", "全国性政策", "全国多个行业")))) {
+            return rated(3, evidenceText, "国家/多地区", "影响已扩展到全国、多地区或多个重要行业，但基本制度和系统仍保持运行。")
+        }
+
+        if (crossBorder && significant && !global) {
+            return rated(3, evidenceText, "跨国", "已产生实质跨国影响，但现有事实未显示全球关键系统性冲击。")
+        }
+
+        if (containsAny(text, listOf("国际法院", "具有约束力的裁决")) &&
+            containsAny(text, listOf("两国", "双方", "法律义务", "正式执行"))) {
+            return rated(3, evidenceText, "跨国", "跨国司法裁决已改变相关方的法律义务并启动执行程序。")
+        }
+
+        if (containsAny(text, listOf("城市", "一个省份", "单一工厂", "单一企业", "一家地区性银行", "单一边境")) &&
+            (significant || severe || critical || containsAny(text, listOf("停产", "停电", "交火", "泄露", "条例")))) {
+            return rated(2, evidenceText, "局部/地区/单一领域", "事件造成了可观察的局部或单一领域影响，但范围有限且仍可控制或恢复。")
+        }
+
+        if (containsAny(text, listOf("仅一处", "常规人事任命", "例行会晤", "季度产品更新", "小型仓库", "短暂下跌", "大规模军事演习", "维护停机")) ||
+            (contained && !significant && !severe)) {
+            return rated(1, evidenceText, "局部", "已确认事件的实际后果轻微、局部或迅速受控，没有证据显示产生更广泛的系统影响。")
+        }
+
+        if (global || crossBorder || national || severe || significant || critical) {
+            return unrated(
+                ImpactRatingStatus.INSUFFICIENT_EVIDENCE,
+                evidenceText,
+                inferScope(text),
+                "报道出现较大范围或严重后果线索，但缺少足以确认相应等级的组合事实。",
+                "不能仅凭单一领域词或单个严重措辞推高等级。"
+            )
+        }
+
+        return rated(1, evidenceText, "局部", "现有已确认事实仅支持局部、轻微影响，未发现更大范围的实际后果。")
+    }
+
+    private fun rated(level: Int, evidence: String, scope: String, reason: String): ImpactRating =
+        ImpactRating(
+            level = level,
+            ratingStatus = ImpactRatingStatus.RATED,
+            label = labels.getValue(level),
+            reason = reason,
+            evidence = evidence.take(500),
+            scope = scope,
+            uncertainty = "仅依据当前报道中可识别的事实；若后续出现新的已确认影响，应重新评级。",
+            eventStatus = inferEventStatus(evidence)
+        )
+
+    private fun unrated(
+        status: ImpactRatingStatus,
+        evidence: String,
+        scope: String,
+        reason: String,
+        uncertainty: String
+    ): ImpactRating = ImpactRating(
+        level = null,
+        ratingStatus = status,
+        label = when (status) {
+            ImpactRatingStatus.NOT_YET_REALIZED -> "尚无可评级的已确认影响"
+            ImpactRatingStatus.INSUFFICIENT_EVIDENCE -> "证据不足，待核实"
+            ImpactRatingStatus.RATED -> ""
+        },
+        reason = reason,
+        evidence = evidence.take(500),
+        scope = scope,
+        uncertainty = uncertainty,
+        eventStatus = inferEventStatus(evidence)
+    )
+
+    private fun inferScope(text: String): String = when {
+        containsAny(text, globalScope) -> "全球"
+        containsAny(text, crossBorderScope) -> "跨国/区域"
+        containsAny(text, nationalScope) -> "国家/多地区"
+        containsAny(text, listOf("城市", "省份", "地区", "区域")) -> "地区"
+        else -> "局部或尚不明确"
+    }
+
+    private fun inferEventStatus(text: String): String = when {
+        containsAny(text, listOf("预测", "未来可能", "专家预测")) -> "预测"
+        containsAny(text, listOf("威胁", "不排除采取", "公开表态")) -> "威胁/表态"
+        containsAny(text, listOf("提议", "计划尚未", "尚未通过")) -> "仅提议/计划"
+        containsAny(text, listOf("已结束", "迅速扑灭", "随后停火", "当日恢复", "已经结束")) -> "已结束"
+        containsAny(text, listOf("持续中", "长期", "连续数日", "持续军事行动", "持续受影响")) -> "持续中"
+        else -> "已发生或已确认"
+    }
+
+    private fun normalize(value: String): String =
+        value.lowercase().replace(Regex("\\s+"), "")
+
+    private fun containsAny(text: String, phrases: List<String>): Boolean =
+        phrases.any { text.contains(normalize(it)) }
+
+    private val labels = mapOf(
+        1 to "一级低影响",
+        2 to "二级有限影响",
+        3 to "三级显著影响",
+        4 to "四级重大影响",
+        5 to "五级极端影响"
+    )
+}
