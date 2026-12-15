@@ -17,13 +17,14 @@ internal class ForegroundRefreshTicker(
     private val callback = object : Runnable {
         override fun run() {
             if (!running) return
+            // Schedule from the tick's start so a slow refresh cannot drift the
+            // 15-minute cadence. The next callback is queued before user code runs.
+            handler.postDelayed(this, intervalMillis)
             try {
                 onTick()
             } catch (error: Exception) {
                 // A failed refresh must not permanently kill the repeating timer.
                 runCatching { onTickFailure(error) }
-            } finally {
-                if (running) handler.postDelayed(this, intervalMillis)
             }
         }
     }
