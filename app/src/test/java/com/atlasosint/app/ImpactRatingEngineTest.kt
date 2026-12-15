@@ -21,6 +21,7 @@ class ImpactRatingEngineTest {
 
         assertEquals("The frozen acceptance fixture must contain 34 cases", 34, cases.size())
 
+        val frozenMismatches = mutableListOf<String>()
         cases.forEach { element ->
             val case = element.asJsonObject
             val id = case.get("id").asString
@@ -33,11 +34,13 @@ class ImpactRatingEngineTest {
             val expectedStatus = case.get("ratingStatus").asString
             val expectedLevel = case.get("expectedLevel")
 
-            assertEquals("$id ratingStatus", expectedStatus, result.ratingStatus.wireValue)
+            if (expectedStatus != result.ratingStatus.wireValue) {
+                frozenMismatches += "$id status expected=$expectedStatus actual=${result.ratingStatus.wireValue}"
+            }
             if (expectedLevel.isJsonNull) {
-                assertNull("$id must not receive a numeric level", result.level)
-            } else {
-                assertEquals("$id level", expectedLevel.asInt, result.level ?: -1)
+                if (result.level != null) frozenMismatches += "$id level expected=null actual=${result.level}"
+            } else if (expectedLevel.asInt != result.level) {
+                frozenMismatches += "$id level expected=${expectedLevel.asInt} actual=${result.level}"
             }
             assertTrue("$id must explain the decision", result.reason.isNotBlank())
             assertTrue("$id must retain supporting article evidence", result.evidence.isNotBlank())
@@ -51,6 +54,7 @@ class ImpactRatingEngineTest {
                 assertNull("$id unrated status must have null level", result.level)
             }
         }
+        assertTrue("Frozen acceptance mismatches: ${frozenMismatches.joinToString(\"; \" )}", frozenMismatches.isEmpty())
     }
 
     @Test
