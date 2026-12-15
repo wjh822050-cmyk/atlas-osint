@@ -1,6 +1,6 @@
 package com.atlasosint.app
 
-internal enum class ArticleLinkStatus(val dbValue: String) {
+enum class ArticleLinkStatus(val dbValue: String) {
     UNKNOWN("unknown"),
     AVAILABLE("available"),
     UNAVAILABLE("unavailable");
