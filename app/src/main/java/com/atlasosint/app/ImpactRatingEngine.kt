@@ -38,22 +38,19 @@ object ImpactRatingEngine {
         "不排除采取", "不排除使用", "威胁采取", "公开表态", "只有公开表态", "目前没有军事行动", "没有实际破坏", "没有实际影响",
         "尚未通过", "尚未执行", "实际影响尚未发生", "仅提议",
         "专家预测", "预测模型", "未来可能", "目前没有实际", "没有实际短缺",
-        "计划尚未", "尚无实际行动"
-    )
-    private val explicitNoRealizedImpact = listOf(
-        "目前没有军事行动", "只有公开表态", "没有实际破坏", "尚未通过立法或执行",
-        "计划尚未通过", "实际影响尚未发生", "没有实际影响", "目前供应稳定", "没有实际短缺",
-        "尚无实际行动", "尚未执行", "没有造成影响", "未造成影响",
-        "没有产生影响", "未产生影响", "并未造成"
+        "计划尚未", "尚无实际行动", "贸易影响尚未发生", "实际执行和贸易影响尚未发生",
+        "决策尚未公布", "利率调整尚未发生", "投票尚未进行", "表决即将举行"
     )
     // These are concrete event/consequence phrases, not generic reporting verbs.
     // Words such as "发布", "任命", "举行", "调整" or "宣布" alone only
     // describe an action and cannot establish that a real-world impact occurred.
     private val realizedEvent = listOf(
         "开放时间调整", "常规人事任命", "例行会晤", "季度产品更新",
-        "发生火情", "停产", "停电", "断电", "交火", "设备故障",
+        "发生火情", "停产", "停电", "断电", "交火", "设备故障", "网络攻击",
         "正式实施", "正式生效", "依法组阁", "执政联盟更替", "政策持续生效", "已确认影响", "限制已生效",
-        "连续多日大范围罢工", "运输受阻", "作出具有约束力的裁决", "裁决改变",
+        "移出出口管制名单", "解除出口限制", "正式退出最不发达国家类别",
+        "免费人工智能素养课程", "政策利率上调", "上调政策利率", "央行加息",
+        "全国性罢工", "连续多日大范围罢工", "运输受阻", "作出具有约束力的裁决", "裁决改变",
         "持续军事行动", "供应危机", "金融危机", "多个经济体同时陷入",
         "多个国家出现", "全球范围严重失序", "系统崩溃", "长期不可用",
         "核武器实际使用", "核武器使用", "全面战争已经发生", "发生核武器实际使用",
@@ -91,7 +88,7 @@ object ImpactRatingEngine {
     private val criticalSystems = listOf(
         "电网", "金融结算", "支付系统", "通信系统", "供水", "医疗系统",
         "公共服务", "能源供应", "贸易结算", "银行流动性", "物流",
-        "医院", "交通", "基础设施", "金融机构"
+        "医院", "交通", "基础设施", "金融机构", "能源贸易"
     )
     private val globalSystemBreakdown = listOf(
         "全球范围严重失序", "全球安全秩序发生根本变化",
@@ -226,9 +223,20 @@ object ImpactRatingEngine {
 
         // Routine realized actions with no demonstrated material consequence remain level 1,
         // even when the report mentions two countries or a national institution.
+        // A confirmed small-target cyber incident with explicitly limited impact is level 1,
+        // even when the report mentions critical infrastructure as the target.
+        val limitedCyberIncident =
+            containsAny(analysisText, listOf("网络攻击")) &&
+                containsAny(analysisText, listOf("小规模目标", "影响有限")) &&
+                containsAny(analysisText, listOf("未威胁能源供应", "未影响能源供应", "没有威胁能源供应")) &&
+                !severe && !significant
+        if (limitedCyberIncident) {
+            return rated(1, evidenceText, "局部", "已确认网络事件仅影响小规模目标，官方确认未威胁能源供应，实际后果有限。")
+        }
+
         if (containsAny(analysisText, listOf(
                 "仅一处", "常规人事任命", "例行会晤", "季度产品更新", "小型仓库",
-                "短暂下跌", "大规模军事演习", "演习按计划进行", "维护停机"
+                "短暂下跌", "免费人工智能素养课程", "大规模军事演习", "演习按计划进行", "维护停机"
             )) && !severe && !significant && !critical) {
             return rated(1, evidenceText, "局部", "已确认事件的实际后果轻微或常规，没有证据显示产生更广泛的系统影响。")
         }
@@ -469,18 +477,37 @@ object ImpactRatingEngine {
      * Negation applies to the fact that follows it, not to every event mentioned
      * elsewhere in the same sentence. "停电后没有人员伤亡" still confirms停电.
      */
-    private fun hasNegationImmediatelyBeforeRealizedFact(segment: String): Boolean =
-        realizedEvent.any { phrase ->
-            val factIndex = segment.indexOf(normalize(phrase))
-            factIndex >= 0 && negationMarkers.any { negation ->
-                val negationIndex = segment.lastIndexOf(normalize(negation), factIndex)
-                negationIndex >= 0 &&
-                    factIndex - (negationIndex + normalize(negation).length) in 0..4
-            }
+    private fun hasNegationImmediatelyBeforeRealizedFact(segment: String): Boolean {
+        val normalized = normalize(segment)
+        val recognizedFacts = realizedEvent.map(::normalize).distinct().mapNotNull { phrase ->
+            val factIndex = normalized.indexOf(phrase)
+            if (factIndex < 0) null else factIndex to phrase
         }
+        if (recognizedFacts.isEmpty()) return false
+
+        // A negated unrelated consequence must not erase a separate confirmed event
+        // in the same sentence. The segment is rejected only when every recognized
+        // event phrase is negated or speculative at its own position.
+        return recognizedFacts.all { (factIndex, _) ->
+            val negated = negationMarkers.any { marker ->
+                val markerText = normalize(marker)
+                val markerIndex = normalized.lastIndexOf(markerText, factIndex)
+                markerIndex >= 0 && factIndex - (markerIndex + markerText.length) in 0..4
+            }
+            val speculative = speculativeMarkers.any { marker ->
+                val markerText = normalize(marker)
+                val markerIndex = normalized.lastIndexOf(markerText, factIndex)
+                markerIndex >= 0 && factIndex - (markerIndex + markerText.length) in 0..6
+            }
+            negated || speculative
+        }
+    }
+
+    private fun isNonNegatedEvidenceSegment(segment: String): Boolean =
+        containsAny(segment, realizedEvent) && !hasNegationImmediatelyBeforeRealizedFact(segment)
 
     private fun isConfirmedRealizedSegment(segment: String): Boolean =
-        containsAny(segment, realizedEvent) && isNonNegatedEvidenceSegment(segment)
+        isNonNegatedEvidenceSegment(segment)
 
     private fun extractSupportingEvidence(value: String): String {
         // Keep the realized event plus separate clauses that substantiate scope,
