@@ -47,7 +47,6 @@ internal object NewsRefreshPipeline {
         onTasksSubmitted: (Collection<Future<List<NewsFeedArticle>>>) -> Unit = {},
         onTasksFinished: (Collection<Future<List<NewsFeedArticle>>>) -> Unit = {}
     ): NewsFeedRound {
-        val sources = NewsSourceCatalog.all
         val completion: CompletionService<List<NewsFeedArticle>> =
             ExecutorCompletionService(executor)
         val tasks = mutableListOf<Future<List<NewsFeedArticle>>>()
@@ -120,7 +119,9 @@ internal object NewsRefreshPipeline {
     fun enrichPendingArticleBodies(
         db: NewsArchiveDbHelper,
         executor: ExecutorService,
-        shouldContinue: () -> Boolean = { true }
+        shouldContinue: () -> Boolean = { true },
+        onTasksSubmitted: (Collection<Future<*>>) -> Unit = {},
+        onTasksFinished: (Collection<Future<*>>) -> Unit = {}
     ) {
         if (!shouldContinue()) return
         val now = System.currentTimeMillis()
@@ -142,10 +143,23 @@ internal object NewsRefreshPipeline {
                 article.link to result.content
             }
         }
-        executor.invokeAll(tasks).forEach { future ->
-            if (!shouldContinue()) return
-            val (link, body) = runCatching { future.get() }.getOrNull() ?: return@forEach
-            if (!body.isNullOrBlank() && shouldContinue()) db.updateArticleContent(link, body)
+        val futures = mutableListOf<Future<Pair<String, String?>>>()
+        try {
+            tasks.forEach { task ->
+                if (!shouldContinue()) throw InterruptedException("正文补全已取消")
+                futures += executor.submit(task)
+            }
+            onTasksSubmitted(futures)
+            futures.forEach { future ->
+                if (!shouldContinue()) throw InterruptedException("正文补全已取消")
+                val (link, body) = future.get()
+                if (!body.isNullOrBlank() && shouldContinue()) db.updateArticleContent(link, body)
+            }
+        } catch (error: Exception) {
+            futures.forEach { it.cancel(true) }
+            throw error
+        } finally {
+            onTasksFinished(futures)
         }
     }
 
@@ -264,8 +278,10 @@ internal object NewsRefreshPipeline {
             return connection.inputStream.use { input ->
                 GeneratedNewsSectionFeeds.parse(input, source.listingUrl, source)
             }.map { article ->
-                NewsFeedArticle(article.title, article.link, article.publishedAt, article.summary,
-                    article.summary, article.publisher)
+                NewsFeedArticle(
+                    article.title, article.link, article.publishedAt, article.summary,
+                    article.summary, article.publisher, ArticleContentCoverage.SUMMARY_ONLY
+                )
             }.also {
                 if (it.isEmpty()) throw IOException("${source.publisher} 页面没有解析到有效文章")
             }
