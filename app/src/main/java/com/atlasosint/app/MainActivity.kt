@@ -30,11 +30,8 @@ class MainActivity : Activity() {
     private lateinit var contentContainer: LinearLayout
     private lateinit var archiveDb: NewsArchiveDbHelper
     @Volatile private var appIsForeground = false
-    private val refreshInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
     private val refreshCoordinator = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_FEEDS)
-    private val linkValidationExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_LINK_CHECKS)
-    private val articleLinkCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
     private val activeFeedConnections =
         java.util.concurrent.ConcurrentHashMap.newKeySet<HttpsURLConnection>()
     private var categoryCounts: Map<String, Int> = emptyMap()
@@ -148,7 +145,7 @@ class MainActivity : Activity() {
     }
 
     private fun loadNewsFeeds() {
-        if (!appIsForeground || !refreshInProgress.compareAndSet(false, true)) return
+        if (!appIsForeground || !NewsRefreshGate.tryAcquire()) return
         if (categoryCounts.isEmpty()) {
             statusView.text = "本机类别读取中；新闻源正在后台检查…"
         } else {
@@ -179,7 +176,7 @@ class MainActivity : Activity() {
                             statusView.text = "本轮更新完成：共获取 $received 条报道（$now）。"
                         }
                     }
-                    refreshInProgress.set(false)
+                    NewsRefreshGate.release()
                 }
             } catch (error: Exception) {
                 refreshInProgress.set(false)
@@ -436,25 +433,6 @@ class MainActivity : Activity() {
                 }
             }
 
-            // Validate links in the background after the page has been rendered.
-            linkValidationExecutor.execute {
-                val unavailableLinks = matches
-                    .filterNot { isArticleLinkReachable(it.link) }
-                    .map { it.link }
-                if (unavailableLinks.isEmpty() || !appIsForeground) return@execute
-
-                executor.execute {
-                    archiveDb.deleteArticlesByLinks(unavailableLinks)
-                    val refreshedCounts = archiveDb.getCategoryCounts()
-                    cacheCategoryCounts(refreshedCounts)
-                    mainHandler.post {
-                        if (isFinishing || isDestroyed || !appIsForeground || selectedCategory != category) return@post
-                        categoryCounts = refreshedCounts
-                        // Reload the same page from the updated local archive.
-                        renderCategoryArticles(category)
-                    }
-                }
-            }
         }
     }
 
@@ -486,16 +464,6 @@ class MainActivity : Activity() {
             .setMessage(details)
             .setPositiveButton("关闭", null)
             .show()
-    }
-
-    private fun isArticleLinkReachable(link: String): Boolean {
-        val now = System.currentTimeMillis()
-        articleLinkCache[link]?.let { cached ->
-            if (now - cached.first < LINK_CHECK_CACHE_MS) return cached.second
-        }
-        val reachable = ArticleLinkAvailability.isReachable(link)
-        articleLinkCache[link] = now to reachable
-        return reachable
     }
 
     private fun openArticleInBrowser(articleLink: String) {
@@ -534,11 +502,11 @@ class MainActivity : Activity() {
     private fun fetchAllNewsArticles(
         onFeedCompleted: (List<NewsFeedArticle>, Int, Int, Int) -> Unit
     ) {
-        val feeds = NewsRssFeeds.all
-        val completion = java.util.concurrent.ExecutorCompletionService<Pair<NewsRssFeed, List<NewsFeedArticle>>>(feedExecutor)
-        feeds.forEach { feed ->
+        val sources = NewsSourceCatalog.all
+        val completion = java.util.concurrent.ExecutorCompletionService<Pair<NewsSource, List<NewsFeedArticle>>>(feedExecutor)
+        sources.forEach { source ->
             completion.submit {
-                feed to fetchSingleNewsFeed(feed)
+                source to fetchNewsSource(source)
             }
         }
 
@@ -546,26 +514,100 @@ class MainActivity : Activity() {
         var failed = 0
         var received = 0
         val seenLinks = HashSet<String>()
-        repeat(feeds.size) {
+        repeat(sources.size) {
             if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
             try {
                 val (_, articles) = completion.take().get()
                 val fresh = articles.filter { seenLinks.add(it.link) }
                 received += fresh.size
                 completed++
-                onFeedCompleted(fresh, completed, feeds.size, failed)
+                onFeedCompleted(fresh, completed, ${sources.size}, failed)
             } catch (interrupted: InterruptedException) {
                 Thread.currentThread().interrupt()
                 throw interrupted
             } catch (_: Exception) {
                 completed++
                 failed++
-                onFeedCompleted(emptyList(), completed, feeds.size, failed)
+                onFeedCompleted(emptyList(), completed, ${sources.size}, failed)
             }
         }
 
         if (received == 0) {
-            throw IOException("所有新闻 RSS 订阅均未能获取有效报道（失败 $failed/${feeds.size} 个）")
+            throw IOException("所有配置的新闻来源均未能获取有效报道（失败 $failed/${sources.size} 个）")
+        }
+    }
+
+    private fun fetchNewsSource(source: NewsSource): List<NewsFeedArticle> = when (source) {
+        is NewsSource.Rss -> fetchSingleNewsFeed(source.feed)
+        is NewsSource.ChosunSection -> fetchChosunSection(source.section)
+        is NewsSource.GeneratedSection -> fetchGeneratedSection(source.section)
+    }
+
+    private fun fetchChosunSection(source: ChosunSectionSource): List<NewsFeedArticle> {
+        val connection = (URL(source.listingUrl).openConnection() as HttpsURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8_000
+            readTimeout = 12_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.19.1")
+            setRequestProperty("Accept", "text/html,application/xhtml+xml")
+        }
+        activeFeedConnections.add(connection)
+        try {
+            if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
+            val code = connection.responseCode
+            if (code !in 200..299) throw IOException("朝鲜日报中文网 ${source.sectionName} 页面 HTTP $code")
+            return connection.inputStream.use { input ->
+                ChosunChineseSectionFeeds.parse(input, source.listingUrl, source.sectionName)
+            }.map { article ->
+                NewsFeedArticle(
+                    title = article.title,
+                    link = article.link,
+                    publishedAt = article.publishedAt,
+                    summary = article.summary,
+                    content = article.summary,
+                    publisher = article.publisher
+                )
+            }.also {
+                if (it.isEmpty()) throw IOException("朝鲜日报中文网 ${source.sectionName} 栏目没有有效文章")
+            }
+        } finally {
+            activeFeedConnections.remove(connection)
+            connection.disconnect()
+        }
+    }
+
+    private fun fetchGeneratedSection(source: GeneratedNewsSectionSource): List<NewsFeedArticle> {
+        val connection = (URL(source.listingUrl).openConnection() as HttpsURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8_000
+            readTimeout = 12_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.19.1")
+            setRequestProperty("Accept", "text/html,application/xhtml+xml")
+        }
+        activeFeedConnections.add(connection)
+        try {
+            if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
+            val code = connection.responseCode
+            if (code !in 200..299) throw IOException("${source.publisher} 栏目页面 HTTP $code")
+            return connection.inputStream.use { input ->
+                GeneratedNewsSectionFeeds.parse(input, source.listingUrl, source)
+            }.map { article ->
+                NewsFeedArticle(
+                    title = article.title,
+                    link = article.link,
+                    publishedAt = article.publishedAt,
+                    summary = article.summary,
+                    content = article.summary,
+                    publisher = article.publisher
+                )
+            }.also {
+                if (it.isEmpty()) throw IOException("${source.publisher} 页面没有解析到有效文章")
+            }
+        } finally {
+            activeFeedConnections.remove(connection)
+            connection.disconnect()
         }
     }
 
@@ -575,7 +617,7 @@ class MainActivity : Activity() {
             connectTimeout = 12_000
             readTimeout = 15_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.15.0")
+            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.19.1")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
         }
         activeFeedConnections.add(connection)
@@ -634,7 +676,6 @@ class MainActivity : Activity() {
         mainHandler.removeCallbacks(autoRefreshRunnable)
         refreshCoordinator.shutdownNow()
         feedExecutor.shutdownNow()
-        linkValidationExecutor.shutdownNow()
         articleProcessingExecutor.shutdownNow()
         reclassificationExecutor.shutdownNow()
         executor.shutdownNow()
@@ -655,8 +696,6 @@ class MainActivity : Activity() {
     companion object {
         private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
         private const val MAX_PARALLEL_FEEDS = 8
-        private const val MAX_PARALLEL_LINK_CHECKS = 8
-        private const val LINK_CHECK_CACHE_MS = 24 * 60 * 60 * 1000L
         private const val CATEGORY_PAGE_SIZE = 50
         private const val RULE_CLASSIFICATION_VERSION = 11
         private const val CATEGORY_CACHE_PREFS = "atlas_startup_cache"
