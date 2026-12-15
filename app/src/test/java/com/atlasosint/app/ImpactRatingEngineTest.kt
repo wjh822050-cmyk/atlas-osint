@@ -4,6 +4,7 @@ import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,7 +34,7 @@ class ImpactRatingEngineTest {
 
             assertEquals("$id ratingStatus", expectedStatus, result.ratingStatus.wireValue)
             if (expectedLevel.isJsonNull) {
-                assertEquals("$id must not receive a numeric level", null, result.level)
+                assertNull("$id must not receive a numeric level", result.level)
             } else {
                 assertEquals("$id level", expectedLevel.asInt, result.level)
             }
@@ -46,7 +47,7 @@ class ImpactRatingEngineTest {
                 assertTrue("$id level must be within 1..5", result.level != null && result.level in 1..5)
                 assertFalse("$id label must not be empty", result.label.isBlank())
             } else {
-                assertEquals("$id unrated status must have null level", null, result.level)
+                assertNull("$id unrated status must have null level", result.level)
             }
         }
     }
@@ -61,7 +62,7 @@ class ImpactRatingEngineTest {
         )
 
         assertEquals(ImpactRatingStatus.NOT_YET_REALIZED, result.ratingStatus)
-        assertEquals(null, result.level)
+        assertNull(result.level)
     }
 
     @Test
