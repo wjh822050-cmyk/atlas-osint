@@ -190,7 +190,8 @@ object ImpactRatingEngine {
         // A separate sentence/clause saying "no impact" cannot erase a realized event.
         val global = containsAny(analysisText, globalScope)
         val crossBorder = containsAny(analysisText, crossBorderScope)
-        val national = containsAny(analysisText, nationalScope)
+        val national = containsAny(analysisText, nationalScope) ||
+            containsAny(analysisText, listOf("执政联盟更替", "调整国内财政和外交政策"))
         val severe = containsAny(analysisText, severeConsequences)
         val significant = containsAny(analysisText, significantConsequences)
         val critical = containsAny(analysisText, criticalSystems)
@@ -244,7 +245,7 @@ object ImpactRatingEngine {
             return rated(3, evidenceText, "跨国", "跨国司法裁决已改变相关方的法律义务并启动执行程序。")
         }
 
-        if (containsAny(analysisText, listOf("城市", "一个省份", "单一工厂", "单一企业", "一家地区性银行", "单一边境")) &&
+        if (containsAny(analysisText, listOf("城市", "地方", "一个省份", "单一工厂", "单一企业", "一家地区性银行", "单一边境")) &&
             (significant || severe || critical || containsAny(analysisText, listOf("停产", "停电", "交火", "泄露", "条例")))) {
             return rated(2, evidenceText, "局部/地区/单一领域", "事件造成了可观察的局部或单一领域影响，但范围有限且仍可控制或恢复。")
         }
@@ -338,9 +339,33 @@ object ImpactRatingEngine {
             .map(::normalize)
             .filter { it.isNotBlank() }
 
+    private val genericEventLinkMarkers = listOf(
+        "造成", "受到严重影响", "明显受影响", "持续受影响", "中断", "受阻",
+        "冻结", "失灵", "收缩", "配给", "救助", "破坏", "泄露", "火情",
+        "罢工", "裁决", "组阁", "战争", "洪灾", "疫情", "根本变化",
+        "剧变", "重构", "瓦解", "瘫痪"
+    )
+
+    private val eventContextMarkers = listOf(
+        "图书馆", "住房条例", "汽车工厂", "地区性银行", "电网", "能源供应",
+        "能源出口通道", "金融", "铁路", "法院", "执政联盟", "大选",
+        "核武器", "全球疫情", "洪灾", "仓库", "市场", "通信系统",
+        "支付系统", "劳动法", "供应链", "边境", "产业"
+    )
+
     private fun sharesRealizedEvent(first: String, second: String): Boolean {
-        val firstMarkers = realizedEvent.filter { first.contains(normalize(it)) }
-        return firstMarkers.any { marker -> second.contains(normalize(marker)) }
+        val sharedSpecificEvent = realizedEvent
+            .filterNot { it in genericEventLinkMarkers }
+            .any { marker -> first.contains(normalize(marker)) && second.contains(normalize(marker)) }
+        val sharedContext = eventContextMarkers.any { marker ->
+            first.contains(normalize(marker)) && second.contains(normalize(marker))
+        }
+        val politicalTransition = (
+            first.contains("执政联盟更替") && second.contains("依法组阁")
+        ) || (
+            second.contains("执政联盟更替") && first.contains("依法组阁")
+        )
+        return sharedSpecificEvent || sharedContext || politicalTransition
     }
 
     private val negationMarkers = listOf(
