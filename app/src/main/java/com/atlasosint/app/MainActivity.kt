@@ -795,7 +795,7 @@ class MainActivity : Activity() {
     )
 
     companion object {
-        private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
+        private const val AUTO_REFRESH_INTERVAL_MS = NewsRefreshScheduler.REFRESH_INTERVAL_MILLIS
         private const val MAX_PARALLEL_FEEDS = 8
         private const val MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH = 3
         private const val CONTENT_FETCH_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000L
