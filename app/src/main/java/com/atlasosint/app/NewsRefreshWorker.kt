@@ -51,6 +51,7 @@ class NewsRefreshWorker(
                 )
             }
             val insertedCount = if (classified.isNotEmpty()) db.saveArticles(classified) else 0
+            foundNewArticles = insertedCount > 0
             enrichPendingArticleBodies(db)
 
             // Keep existing saved reports on the current deterministic rules as well.
@@ -82,7 +83,8 @@ class NewsRefreshWorker(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
+            if (foundNewArticles) Result.success()
+            else if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
         } finally {
             archiveDb?.close()
             NewsRefreshGate.release(gateToken, resumePending = !foundNewArticles)
