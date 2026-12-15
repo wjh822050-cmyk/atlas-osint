@@ -285,8 +285,8 @@ class ImpactRatingEngineTest {
     fun explicitlyReferencedFollowOnConsequenceCanBeJoinedToHeadlineEvent() {
         val result = ImpactRatingEngine.rate(
             ImpactArticle(
-                title = "城市电网严重瘫痪",
-                content = "该事故导致医院和公共服务持续中断，抢修困难。"
+                title = "城市电网中断",
+                content = "该中断导致医院和公共服务持续受影响，抢修困难。"
             )
         )
 
