@@ -135,9 +135,18 @@ class MainActivity : Activity() {
             }
         }
 
-        // A foreground session starts one immediate round, then checks at fixed intervals.
-        NewsRefreshScheduler.resumeAutoRefresh(this)
-        foregroundRefreshSession.start()
+        // Start the user-visible refresh first. A WorkManager setup failure must
+        // never prevent the immediate foreground collection from starting.
+        ForegroundRefreshStartup.start(
+            startImmediate = { foregroundRefreshSession.start() },
+            scheduleBackground = { NewsRefreshScheduler.resumeAutoRefresh(this) },
+            onScheduleFailure = { error ->
+                android.util.Log.e("MainActivity", "Could not schedule periodic background refresh", error)
+                if (appIsForeground && !isFinishing && !isDestroyed) {
+                    statusView.text = "前台新闻采集已启动；后台定时调度失败，将在下次打开应用时重新设置。"
+                }
+            }
+        )
     }
 
     override fun onStop() {
