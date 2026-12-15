@@ -558,6 +558,7 @@ class MainActivity : Activity() {
     private data class FeedRound(val articles: List<NewsFeedArticle>, val succeededSources: Int, val failedSources: Int, val totalSources: Int)
 
     private fun fetchAllNewsArticles(): FeedRound {
+        if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
         val sources = NewsSourceCatalog.all
         val completion = java.util.concurrent.ExecutorCompletionService<List<NewsFeedArticle>>(feedExecutor)
         val feedTasks = sources.map { source -> completion.submit { fetchNewsSource(source) } }
