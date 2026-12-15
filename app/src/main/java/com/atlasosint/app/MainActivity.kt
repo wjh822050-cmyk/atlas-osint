@@ -186,7 +186,7 @@ class MainActivity : Activity() {
                             mainHandler.post { if (appIsForeground) statusView.text = "发现并保存 $savedCount 条新报道，自动采集已停止。" }
                             articleProcessingExecutor.execute { runCatching { enrichPendingArticleBodies() }; if (appIsForeground) reclassificationExecutor.execute { reclassifyArchive() } }
                         }
-                        NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE -> {
+                        NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL -> {
                             retryAfterFailure = true
                             mainHandler.post { if (appIsForeground) statusView.text = "本轮有 ${round.failedSources}/${round.totalSources} 个来源失败；稍后重试。" }
                         }
