@@ -39,12 +39,6 @@ class MainActivity : Activity() {
     ) {
         if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds()
     }
-    private val autoRefreshTicker = ForegroundRefreshTicker(
-        mainHandler,
-        NewsRefreshScheduler.REFRESH_INTERVAL_MILLIS
-    ) {
-        if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds()
-    }
     private val refreshCoordinator = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_FEEDS)
     private val activeFeedConnections =
