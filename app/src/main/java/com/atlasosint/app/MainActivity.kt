@@ -158,13 +158,13 @@ class MainActivity : Activity() {
                     if (!appIsForeground) return@execute
                     val savedCount = articleProcessingExecutor.submit<Int> { processFetchedArticles(round.articles) }.get()
                     when {
-                        round.failedSources > 0 -> {
-                            retryAfterFailure = true
-                            mainHandler.post { if (appIsForeground) statusView.text = "本轮有 ${round.failedSources}/${round.totalSources} 个来源失败；稍后重试。" }
-                        }
                         savedCount > 0 -> {
                             mainHandler.post { if (appIsForeground) statusView.text = "发现并保存 $savedCount 条新报道，自动采集已停止。" }
                             articleProcessingExecutor.execute { runCatching { enrichPendingArticleBodies() }; if (appIsForeground) reclassificationExecutor.execute { reclassifyArchive() } }
+                        }
+                        round.failedSources > 0 -> {
+                            retryAfterFailure = true
+                            mainHandler.post { if (appIsForeground) statusView.text = "本轮有 ${round.failedSources}/${round.totalSources} 个来源失败；稍后重试。" }
                         }
                         round.succeededSources == round.totalSources -> {
                             repeatImmediately = true
