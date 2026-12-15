@@ -63,7 +63,7 @@ class MainActivity : Activity() {
 
         // Keep only concise technical guidance above the category list.
         root.addView(TextView(this).apply {
-            text = "分类说明：每篇报道可匹配一个或多个类别；每个类别都必须有标题内容依据。\n更新机制：有新报道即停止自动采集；无新报道则继续检查；报道保存在本机。"
+            text = "分类说明：每篇报道可匹配一个或多个类别；每个类别都必须有标题内容依据。\n更新机制：打开应用立即检查；前台每 15 分钟检查一次；后台按系统周期调度。"
             textSize = 13f
             setTextColor(Color.rgb(85, 98, 115))
             setPadding(0, 0, 0, 8)
@@ -143,23 +143,19 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
-    private val pendingRefreshCallback: (Boolean) -> Unit = { _ ->
+    private val pendingRefreshCallback: (Boolean) -> Unit = { shouldRefresh ->
         mainHandler.post {
             if (appIsForeground && !isFinishing && !isDestroyed) {
-                refreshCategoryCountsFromArchive()
+                if (shouldRefresh) loadNewsFeeds() else refreshCategoryCountsFromArchive()
             }
         }
     }
 
     private val autoRefreshRunnable = object : Runnable {
         override fun run() {
-            if (!appIsForeground || isFinishing || isDestroyed ||
-                NewsRefreshScheduler.isAutoRefreshStopped(this@MainActivity)
-            ) return
+            if (!appIsForeground || isFinishing || isDestroyed) return
             loadNewsFeeds()
-            if (appIsForeground && !isFinishing && !isDestroyed &&
-                !NewsRefreshScheduler.isAutoRefreshStopped(this@MainActivity)
-            ) {
+            if (appIsForeground && !isFinishing && !isDestroyed) {
                 mainHandler.postDelayed(this, AUTO_REFRESH_INTERVAL_MS)
             }
         }
@@ -172,28 +168,35 @@ class MainActivity : Activity() {
         statusView.text = "正在等待全部新闻源完成采集…"
         try {
             refreshCoordinator.execute {
+                var roundCompleted = false
                 try {
                     val round = fetchAllNewsArticles()
                     if (!appIsForeground) return@execute
                     val savedCount = articleProcessingExecutor.submit<Int> { processFetchedArticles(round.articles) }.get()
+                    roundCompleted = appIsForeground
                     when (NewsRefreshDecision.decide(savedCount, round.succeededSources, round.failedSources, round.totalSources)) {
-                        NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> {
-                            mainHandler.removeCallbacks(autoRefreshRunnable)
-                            NewsRefreshScheduler.stopBackgroundRefresh(applicationContext)
-                            mainHandler.post { if (appIsForeground) statusView.text = "发现并保存 $savedCount 条新报道，自动采集已停止。" }
-                            articleProcessingExecutor.execute { runCatching { enrichPendingArticleBodies() }; if (appIsForeground) reclassificationExecutor.execute { reclassifyArchive() } }
-                        }
                         NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL -> {
                             mainHandler.post { if (appIsForeground) statusView.text = "本轮有 ${round.failedSources}/${round.totalSources} 个来源失败；将在下一个固定检查周期重试。" }
                         }
                         NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL -> {
-                            mainHandler.post { if (appIsForeground) statusView.text = "全部 ${round.totalSources} 个新闻源均已完成，没有新报道；将在 15 分钟后再次检查。" }
+                            val message = if (savedCount > 0) {
+                                "本轮新保存 $savedCount 条报道；将在 15 分钟后再次检查。"
+                            } else {
+                                "全部 ${round.totalSources} 个新闻源均已完成，没有新报道；将在 15 分钟后再次检查。"
+                            }
+                            mainHandler.post { if (appIsForeground) statusView.text = message }
+                        }
+                    }
+                    if (savedCount > 0) {
+                        articleProcessingExecutor.execute {
+                            runCatching { enrichPendingArticleBodies() }
+                            if (appIsForeground) reclassificationExecutor.execute { reclassifyArchive() }
                         }
                     }
                 } catch (error: Exception) {
                     if (appIsForeground) showRefreshFailure(error)
                 } finally {
-                    releaseRefreshGate(gateToken, resumePending = false)
+                    releaseRefreshGate(gateToken, resumePending = !roundCompleted)
                 }
             }
         } catch (error: Exception) {
@@ -214,11 +217,7 @@ class MainActivity : Activity() {
             mainHandler.post {
                 if (isFinishing || isDestroyed || !appIsForeground) return@post
                 categoryCounts = counts
-                statusView.text = if (NewsRefreshScheduler.isAutoRefreshStopped(this@MainActivity)) {
-                    "后台采集发现新报道；自动采集已停止。"
-                } else {
-                    "后台采集已完成；将在下一个固定检查周期再次检查。"
-                }
+                statusView.text = "后台采集已完成；将在下一个固定检查周期再次检查。"
                 renderCurrentScreen()
             }
         }
