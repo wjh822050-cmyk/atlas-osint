@@ -127,12 +127,15 @@ class MainActivity : Activity() {
             }
         }
 
+        // A foreground re-entry supersedes any stale failure retry from the previous session.
+        mainHandler.removeCallbacks(failureRetryRunnable)
         // Render local data first; start collection immediately without blocking the UI.
         loadNewsFeeds()
     }
 
     override fun onStop() {
         appIsForeground = false
+        mainHandler.removeCallbacks(failureRetryRunnable)
         NewsRefreshGate.cancelPending(pendingRefreshCallback)
         activeFeedTasks.forEach { task -> task.cancel(true) }
         activeFeedTasks.clear()
@@ -142,6 +145,10 @@ class MainActivity : Activity() {
 
     private val pendingRefreshCallback: () -> Unit = {
         mainHandler.post { if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds() }
+    }
+
+    private val failureRetryRunnable = Runnable {
+        if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds()
     }
 
     private fun loadNewsFeeds() {
@@ -159,6 +166,7 @@ class MainActivity : Activity() {
                     val savedCount = articleProcessingExecutor.submit<Int> { processFetchedArticles(round.articles) }.get()
                     when (NewsRefreshDecision.decide(savedCount, round.succeededSources, round.failedSources, round.totalSources)) {
                         NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> {
+                            mainHandler.removeCallbacks(failureRetryRunnable)
                             mainHandler.post { if (appIsForeground) statusView.text = "发现并保存 $savedCount 条新报道，自动采集已停止。" }
                             articleProcessingExecutor.execute { runCatching { enrichPendingArticleBodies() }; if (appIsForeground) reclassificationExecutor.execute { reclassifyArchive() } }
                         }
@@ -178,7 +186,10 @@ class MainActivity : Activity() {
                     releaseRefreshGate(gateToken)
                 }
                 if (appIsForeground && repeatImmediately) loadNewsFeeds()
-                else if (appIsForeground && retryAfterFailure) mainHandler.postDelayed({ if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds() }, REFRESH_FAILURE_BACKOFF_MS)
+                else if (appIsForeground && retryAfterFailure) {
+                    mainHandler.removeCallbacks(failureRetryRunnable)
+                    mainHandler.postDelayed(failureRetryRunnable, REFRESH_FAILURE_BACKOFF_MS)
+                }
             }
         } catch (error: Exception) {
             releaseRefreshGate(gateToken)
@@ -724,6 +735,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         // Keep the shared lease until the cancelled collection exits its finally block.
         appIsForeground = false
+        mainHandler.removeCallbacks(failureRetryRunnable)
+        NewsRefreshGate.cancelPending(pendingRefreshCallback)
         activeFeedTasks.forEach { task -> task.cancel(true) }
         activeFeedConnections.forEach { connection -> connection.disconnect() }
         // Let a queued coordinator task start, observe the stopped foreground state, and release its lease.
