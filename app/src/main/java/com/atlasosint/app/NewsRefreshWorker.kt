@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import java.io.IOException
 import java.net.URL
 import kotlinx.coroutines.CancellationException
@@ -68,18 +69,38 @@ class NewsRefreshWorker(
                     )
                 })
             }
-            val result = when (NewsRefreshDecision.decide(insertedCount, round.succeededSources, round.failedSources, NewsSourceCatalog.all.size)) {
-                NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL -> Result.success()
-                NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL -> Result.success()
+            val decision = NewsRefreshDecision.decide(
+                insertedCount, round.succeededSources, round.failedSources, round.succeededSources + round.failedSources
+            )
+            val resumePending = NewsRefreshDecision.shouldResumePendingForeground(
+                round.succeededSources, round.failedSources, round.succeededSources + round.failedSources
+            )
+            if (resumePending) {
+                Log.w(TAG, "Partial background refresh: " + round.failedSources + " sources failed; pending foreground refresh will run")
             }
-            roundCompleted = true
-            result
+            roundCompleted = !resumePending
+            val output = when (decision) {
+                NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL -> workDataOf(
+                    "refresh_status" to "partial_source_failure",
+                    "succeeded_source_count" to round.succeededSources,
+                    "failed_source_count" to round.failedSources
+                )
+                NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL -> workDataOf(
+                    "refresh_status" to "complete",
+                    "succeeded_source_count" to round.succeededSources,
+                    "failed_source_count" to 0
+                )
+            }
+            Result.success(output)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             // Keep the fixed periodic cadence; do not create a rapid retry loop on source outages.
-            Log.w(TAG, "Background news refresh failed; waiting for the next periodic window", error)
-            Result.success()
+            Log.e(TAG, "Background news refresh failed; waiting for the next periodic window", error)
+            Result.success(workDataOf(
+                "refresh_status" to "error",
+                "error_message" to (error.message ?: error.javaClass.simpleName).take(500)
+            ))
         } finally {
             archiveDb?.close()
             // Resume a waiting foreground launch only when this worker did not finish a round.
