@@ -75,15 +75,26 @@ class NewsRefreshWorker(
     }
 
     private suspend fun enrichPendingArticleBodies(db: NewsArchiveDbHelper) = coroutineScope {
-        val retryBefore = System.currentTimeMillis() - CONTENT_FETCH_RETRY_INTERVAL_MS
-        val pending = db.getArticlesNeedingContentFetch(MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH, retryBefore)
+        val now = System.currentTimeMillis()
+        val retryBefore = now - CONTENT_FETCH_RETRY_INTERVAL_MS
+        val linkRecheckBefore = now - LINK_RECHECK_INTERVAL_MS
+        val pending = db.getArticlesNeedingContentFetch(
+            MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH,
+            retryBefore,
+            linkRecheckBefore
+        )
         if (pending.isEmpty()) return@coroutineScope
         val semaphore = Semaphore(3)
         val results = pending.map { article ->
             async(Dispatchers.IO) {
                 semaphore.withPermit {
-                    db.markContentFetchAttempted(article.link)
-                    article.link to ArticlePageFetcher().fetch(article.link)
+                    val shouldFetchBody = article.linkStatus != ArticleLinkStatus.UNAVAILABLE &&
+                        article.contentCoverage != ArticleContentCoverage.WEBPAGE_FULL_TEXT &&
+                        article.contentFetchAttemptedAt < retryBefore
+                    if (shouldFetchBody) db.markContentFetchAttempted(article.link)
+                    val result = ArticlePageFetcher().fetchDetailed(article.link, extractBody = shouldFetchBody)
+                    db.recordArticleLinkCheck(article.link, result.status)
+                    article.link to result.content
                 }
             }
         }.awaitAll()
@@ -239,5 +250,6 @@ class NewsRefreshWorker(
         private const val MAX_RETRIES = 5
         private const val MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH = 3
         private const val CONTENT_FETCH_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000L
+        private const val LINK_RECHECK_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000L
     }
 }
