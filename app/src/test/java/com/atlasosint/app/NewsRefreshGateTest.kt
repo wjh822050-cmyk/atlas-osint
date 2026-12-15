@@ -32,7 +32,7 @@ class NewsRefreshGateTest {
         val workerToken = NewsRefreshGate.tryAcquire()
         assertNotNull(workerToken)
         var resumed = 0
-        val callback: () -> Unit = { resumed++ }
+        val callback: (Boolean) -> Unit = { _ -> resumed++ }
 
         assertNull(NewsRefreshGate.tryAcquire(callback))
         assertEquals(0, resumed)
