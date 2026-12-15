@@ -75,7 +75,7 @@ object ImpactRatingEngine {
         "邻国", "国际法院", "区域战争"
     )
     private val nationalScope = listOf(
-        "全国", "国家级", "多省", "多个主要城市", "全国性", "全国多个行业", "某国"
+        "全国", "国家级", "多省", "多个主要城市", "全国性", "全国多个行业"
     )
     private val severeConsequences = listOf(
         "严重冲击", "严重影响", "严重中断", "严重受损", "持续严重",
