@@ -66,11 +66,11 @@ class NewsRefreshWorker(
                     )
                 })
             }
-            when {
-                round.failedSources > 0 -> Result.retry()
-                insertedCount > 0 -> Result.success()
-                else -> {
-                    // A successful empty round must immediately enqueue the next collection round.
+            when (NewsRefreshDecision.decide(insertedCount, round.succeededSources, round.failedSources, NewsSourceCatalog.all.size)) {
+                NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> Result.success()
+                NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE -> Result.retry()
+                NewsRefreshDecision.CONTINUE_IMMEDIATELY -> {
+                    // A successful empty round immediately queues the next one-time collection.
                     NewsRefreshScheduler.scheduleNextRound(applicationContext)
                     Result.success()
                 }
