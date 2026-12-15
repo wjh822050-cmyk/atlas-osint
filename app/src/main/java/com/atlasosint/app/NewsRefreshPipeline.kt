@@ -51,7 +51,7 @@ internal object NewsRefreshPipeline {
         val tasks = mutableListOf<Future<List<NewsFeedArticle>>>()
         try {
             sources.forEach { source ->
-                tasks += completion.submit<List<NewsFeedArticle>> {
+                tasks += completion.submit {
                     ensureActive()
                     fetchSource(source, ensureActive, onConnectionsOpened, onConnectionsClosed)
                 }
