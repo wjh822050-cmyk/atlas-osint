@@ -50,6 +50,36 @@ class NewsRefreshDecisionTest {
     }
 
     @Test
+    fun partialSourceFailureRequestsOnePendingForegroundRefresh() {
+        assertEquals(
+            true,
+            NewsRefreshDecision.shouldResumePendingForeground(
+                succeededSources = 4, failedSources = 1, totalSources = 5
+            )
+        )
+    }
+
+    @Test
+    fun completeSourceRoundDoesNotDuplicatePendingForegroundRefresh() {
+        assertEquals(
+            false,
+            NewsRefreshDecision.shouldResumePendingForeground(
+                succeededSources = 5, failedSources = 0, totalSources = 5
+            )
+        )
+    }
+
+    @Test
+    fun allSourcesFailRequestsPendingForegroundRefresh() {
+        assertEquals(
+            true,
+            NewsRefreshDecision.shouldResumePendingForeground(
+                succeededSources = 0, failedSources = 5, totalSources = 5
+            )
+        )
+    }
+
+    @Test
     fun allSourcesFailUsesFailureRetry() {
         assertEquals(
             NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL,
