@@ -48,13 +48,14 @@ internal object NewsRefreshPipeline {
         val sources = NewsSourceCatalog.all
         val completion: CompletionService<List<NewsFeedArticle>> =
             ExecutorCompletionService(executor)
-        val tasks = sources.map { source ->
-            completion.submit<List<NewsFeedArticle>> {
-                ensureActive()
-                fetchSource(source, ensureActive, onConnectionsOpened, onConnectionsClosed)
-            }
-        }
+        val tasks = mutableListOf<Future<List<NewsFeedArticle>>>()
         try {
+            sources.forEach { source ->
+                tasks += completion.submit<List<NewsFeedArticle>> {
+                    ensureActive()
+                    fetchSource(source, ensureActive, onConnectionsOpened, onConnectionsClosed)
+                }
+            }
             onTasksSubmitted(tasks)
             val articles = mutableListOf<NewsFeedArticle>()
             var succeeded = 0
@@ -232,8 +233,11 @@ internal object NewsRefreshPipeline {
             return connection.inputStream.use { input ->
                 ChosunChineseSectionFeeds.parse(input, source.listingUrl, source.sectionName)
             }.map { article ->
-                NewsFeedArticle(article.title, article.link, article.publishedAt, article.summary,
-                    article.summary, article.publisher)
+                NewsFeedArticle(
+                    article.title, article.link, article.publishedAt, article.summary,
+                    article.summary, article.publisher,
+                    ArticleContentCoverage.SUMMARY_ONLY
+                )
             }.also {
                 if (it.isEmpty()) throw IOException("朝鲜日报中文网 ${source.sectionName} 栏目没有有效文章")
             }
