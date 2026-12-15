@@ -521,14 +521,14 @@ class MainActivity : Activity() {
                 val fresh = articles.filter { seenLinks.add(it.link) }
                 received += fresh.size
                 completed++
-                onFeedCompleted(fresh, completed, ${sources.size}, failed)
+                onFeedCompleted(fresh, completed, sources.size, failed)
             } catch (interrupted: InterruptedException) {
                 Thread.currentThread().interrupt()
                 throw interrupted
             } catch (_: Exception) {
                 completed++
                 failed++
-                onFeedCompleted(emptyList(), completed, ${sources.size}, failed)
+                onFeedCompleted(emptyList(), completed, sources.size, failed)
             }
         }
 
