@@ -40,6 +40,11 @@ object ImpactRatingEngine {
         "专家预测", "预测模型", "未来可能", "目前没有实际", "没有实际短缺",
         "计划尚未", "尚无实际行动"
     )
+    private val explicitNoRealizedImpact = listOf(
+        "目前没有军事行动", "只有公开表态", "尚未通过立法或执行",
+        "计划尚未通过", "实际影响尚未发生", "目前供应稳定", "没有实际短缺",
+        "尚无实际行动", "尚未执行"
+    )
     private val realizedEvent = listOf(
         "公布", "任命", "举行", "发布", "发生", "实施", "生效", "已确认",
         "已发生", "造成", "影响", "中断", "受阻", "停产", "停电", "交火", "冻结", "失灵", "收缩", "配给", "救助", "破坏",
@@ -104,7 +109,7 @@ object ImpactRatingEngine {
         }
 
         val hasRealizedEvidence = containsAny(text, realizedEvent) &&
-            !containsAny(text, unrealizedOnly)
+            !containsAny(text, explicitNoRealizedImpact)
         if (!hasRealizedEvidence && containsAny(text, unrealizedOnly)) {
             return unrated(
                 ImpactRatingStatus.NOT_YET_REALIZED,
@@ -192,7 +197,13 @@ object ImpactRatingEngine {
             )
         }
 
-        return rated(1, evidenceText, "局部", "现有已确认事实仅支持局部、轻微影响，未发现更大范围的实际后果。")
+        return unrated(
+            ImpactRatingStatus.INSUFFICIENT_EVIDENCE,
+            evidenceText,
+            inferScope(text),
+            "未能从报道中提取足够的实际影响事实，不能默认判为一级。",
+            "需要补充可核实的影响范围、后果程度或恢复情况。"
+        )
     }
 
     private fun rated(level: Int, evidence: String, scope: String, reason: String): ImpactRating =
