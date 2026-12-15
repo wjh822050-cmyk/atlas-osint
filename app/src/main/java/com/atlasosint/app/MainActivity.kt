@@ -550,16 +550,27 @@ class MainActivity : Activity() {
 
     private fun enrichPendingArticleBodies() {
         if (!appIsForeground) return
-        val retryBefore = System.currentTimeMillis() - CONTENT_FETCH_RETRY_INTERVAL_MS
-        val pending = archiveDb.getArticlesNeedingContentFetch(MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH, retryBefore)
+        val now = System.currentTimeMillis()
+        val retryBefore = now - CONTENT_FETCH_RETRY_INTERVAL_MS
+        val linkRecheckBefore = now - LINK_RECHECK_INTERVAL_MS
+        val pending = archiveDb.getArticlesNeedingContentFetch(
+            MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH,
+            retryBefore,
+            linkRecheckBefore
+        )
         if (pending.isEmpty()) return
         val tasks = pending.map { article ->
             java.util.concurrent.Callable {
                 if (!appIsForeground) {
                     article.link to null
                 } else {
-                    archiveDb.markContentFetchAttempted(article.link)
-                    article.link to ArticlePageFetcher().fetch(article.link)
+                    val shouldFetchBody = article.linkStatus != ArticleLinkStatus.UNAVAILABLE &&
+                        article.contentCoverage != ArticleContentCoverage.WEBPAGE_FULL_TEXT &&
+                        article.contentFetchAttemptedAt < retryBefore
+                    if (shouldFetchBody) archiveDb.markContentFetchAttempted(article.link)
+                    val result = ArticlePageFetcher().fetchDetailed(article.link, extractBody = shouldFetchBody)
+                    archiveDb.recordArticleLinkCheck(article.link, result.status)
+                    article.link to result.content
                 }
             }
         }
@@ -775,6 +786,7 @@ class MainActivity : Activity() {
         private const val MAX_PARALLEL_FEEDS = 8
         private const val MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH = 3
         private const val CONTENT_FETCH_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000L
+        private const val LINK_RECHECK_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000L
         private const val CATEGORY_PAGE_SIZE = 50
         private const val RULE_CLASSIFICATION_VERSION = 11
         private const val CATEGORY_CACHE_PREFS = "atlas_startup_cache"
