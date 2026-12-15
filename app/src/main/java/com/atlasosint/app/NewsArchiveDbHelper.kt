@@ -14,11 +14,21 @@ data class ArchivedArticle(
     val classificationVersion: Int = 0,
     val content: String = "",
     val publisher: String = "",
-    val contentCoverage: ArticleContentCoverage = ArticleContentCoverage.UNKNOWN
+    val contentCoverage: ArticleContentCoverage = ArticleContentCoverage.UNKNOWN,
+    val linkStatus: ArticleLinkStatus = ArticleLinkStatus.UNKNOWN,
+    val contentFetchAttemptedAt: Long = 0L
 )
 
 class NewsArchiveDbHelper(context: Context) :
     SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+
+    private data class ExistingArticleMetadata(
+        val contentCompressed: ByteArray?,
+        val contentCoverage: String,
+        val contentFetchAttemptedAt: Long,
+        val linkStatus: ArticleLinkStatus,
+        val linkCheckedAt: Long
+    )
 
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
@@ -39,7 +49,9 @@ class NewsArchiveDbHelper(context: Context) :
                 content_compressed BLOB,
                 publisher TEXT NOT NULL DEFAULT '',
                 content_coverage TEXT NOT NULL DEFAULT 'unknown',
-                content_fetch_attempted_at INTEGER NOT NULL DEFAULT 0
+                content_fetch_attempted_at INTEGER NOT NULL DEFAULT 0,
+                link_status TEXT NOT NULL DEFAULT 'unknown',
+                link_checked_at INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -164,6 +176,11 @@ class NewsArchiveDbHelper(context: Context) :
             // Track bounded full-text fetch attempts so failed pages do not retry every refresh.
             db.execSQL("ALTER TABLE articles ADD COLUMN content_fetch_attempted_at INTEGER NOT NULL DEFAULT 0")
         }
+        if (oldVersion < 13) {
+            // Keep unreachable articles in the archive and hide them only after confirmed 404/410.
+            db.execSQL("ALTER TABLE articles ADD COLUMN link_status TEXT NOT NULL DEFAULT 'unknown'")
+            db.execSQL("ALTER TABLE articles ADD COLUMN link_checked_at INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     fun saveArticles(articles: List<ArchivedArticle>) {
@@ -176,14 +193,16 @@ class NewsArchiveDbHelper(context: Context) :
                     .filter { it.isNotBlank() }
                     .distinct()
                 val existingMetadata = db.rawQuery(
-                    "SELECT content_compressed, content_coverage, content_fetch_attempted_at FROM articles WHERE link = ?",
+                    "SELECT content_compressed, content_coverage, content_fetch_attempted_at, link_status, link_checked_at FROM articles WHERE link = ?",
                     arrayOf(article.link)
                 ).use { cursor ->
                     if (cursor.moveToFirst()) {
-                        Triple(
-                            if (cursor.isNull(0)) null else cursor.getBlob(0),
-                            cursor.getString(1).orEmpty(),
-                            cursor.getLong(2)
+                        ExistingArticleMetadata(
+                            contentCompressed = if (cursor.isNull(0)) null else cursor.getBlob(0),
+                            contentCoverage = cursor.getString(1).orEmpty(),
+                            contentFetchAttemptedAt = cursor.getLong(2),
+                            linkStatus = ArticleLinkStatus.fromDb(cursor.getString(3)),
+                            linkCheckedAt = cursor.getLong(4)
                         )
                     } else null
                 }
@@ -196,9 +215,9 @@ class NewsArchiveDbHelper(context: Context) :
                     if (article.content.isNotBlank()) {
                         put("content_compressed", ArticleContentCompression.compress(article.content))
                         put("content_coverage", article.contentCoverage.dbValue)
-                    } else if (existingMetadata?.first != null) {
-                        put("content_compressed", existingMetadata.first)
-                        put("content_coverage", existingMetadata.second)
+                    } else if (existingMetadata?.contentCompressed != null) {
+                        put("content_compressed", existingMetadata.contentCompressed)
+                        put("content_coverage", existingMetadata.contentCoverage)
                     } else {
                         put("content_coverage", article.contentCoverage.dbValue)
                     }
@@ -207,9 +226,11 @@ class NewsArchiveDbHelper(context: Context) :
                         if (article.contentCoverage == ArticleContentCoverage.WEBPAGE_FULL_TEXT) {
                             System.currentTimeMillis()
                         } else {
-                            existingMetadata?.third ?: 0L
+                            existingMetadata?.contentFetchAttemptedAt ?: 0L
                         }
                     )
+                    put("link_status", existingMetadata?.linkStatus?.dbValue ?: article.linkStatus.dbValue)
+                    put("link_checked_at", existingMetadata?.linkCheckedAt ?: 0L)
                     put("saved_at", System.currentTimeMillis())
                     put("classification_version", article.classificationVersion)
                     put("publisher", "")
@@ -289,6 +310,8 @@ class NewsArchiveDbHelper(context: Context) :
             SELECT c.name, COUNT(ac.article_link) AS article_count
             FROM categories c
             INNER JOIN article_categories ac ON ac.category = c.name
+            INNER JOIN articles a ON a.link = ac.article_link
+            WHERE a.link_status != 'unavailable'
             GROUP BY c.name
             ORDER BY c.name COLLATE NOCASE
             """.trimIndent(),
@@ -309,6 +332,7 @@ class NewsArchiveDbHelper(context: Context) :
             FROM articles a
             INNER JOIN article_categories c ON c.article_link = a.link
             WHERE c.category = ?
+              AND a.link_status != 'unavailable'
             ORDER BY
                 a.published_at_epoch DESC,
                 a.saved_at DESC
@@ -367,20 +391,29 @@ class NewsArchiveDbHelper(context: Context) :
         return result
     }
 
-    fun getArticlesNeedingContentFetch(limit: Int, retryBefore: Long): List<ArchivedArticle> {
+    fun getArticlesNeedingContentFetch(
+        limit: Int,
+        retryBefore: Long,
+        linkRecheckBefore: Long
+    ): List<ArchivedArticle> {
         val result = mutableListOf<ArchivedArticle>()
         readableDatabase.rawQuery(
             """
-            SELECT title, link, published_at, summary, content_compressed, content_coverage
+            SELECT title, link, published_at, summary, content_compressed, content_coverage,
+                   link_status, content_fetch_attempted_at
             FROM articles
-            WHERE content_coverage != ?
-              AND content_fetch_attempted_at < ?
-            ORDER BY content_fetch_attempted_at ASC, saved_at DESC
+            WHERE (
+                (link_status != ? AND content_coverage != ? AND content_fetch_attempted_at < ?)
+                OR link_checked_at < ?
+            )
+            ORDER BY link_checked_at ASC, content_fetch_attempted_at ASC, saved_at DESC
             LIMIT ?
             """.trimIndent(),
             arrayOf(
+                ArticleLinkStatus.UNAVAILABLE.dbValue,
                 ArticleContentCoverage.WEBPAGE_FULL_TEXT.dbValue,
                 retryBefore.toString(),
+                linkRecheckBefore.toString(),
                 limit.toString()
             )
         ).use { cursor ->
@@ -393,7 +426,9 @@ class NewsArchiveDbHelper(context: Context) :
                     categories = emptyList(),
                     content = if (cursor.isNull(4)) "" else
                         ArticleContentCompression.decompress(cursor.getBlob(4)),
-                    contentCoverage = ArticleContentCoverage.fromDb(cursor.getString(5))
+                    contentCoverage = ArticleContentCoverage.fromDb(cursor.getString(5)),
+                    linkStatus = ArticleLinkStatus.fromDb(cursor.getString(6)),
+                    contentFetchAttemptedAt = cursor.getLong(7)
                 )
             }
         }
@@ -402,6 +437,23 @@ class NewsArchiveDbHelper(context: Context) :
 
     fun markContentFetchAttempted(link: String, attemptedAt: Long = System.currentTimeMillis()) {
         val values = ContentValues().apply { put("content_fetch_attempted_at", attemptedAt) }
+        writableDatabase.update("articles", values, "link = ?", arrayOf(link))
+    }
+
+    fun recordArticleLinkCheck(
+        link: String,
+        status: ArticlePageFetchStatus,
+        checkedAt: Long = System.currentTimeMillis()
+    ) {
+        val values = ContentValues().apply {
+            put("link_checked_at", checkedAt)
+            when (status) {
+                ArticlePageFetchStatus.AVAILABLE -> put("link_status", ArticleLinkStatus.AVAILABLE.dbValue)
+                ArticlePageFetchStatus.GONE -> put("link_status", ArticleLinkStatus.UNAVAILABLE.dbValue)
+                ArticlePageFetchStatus.TEMPORARY_FAILURE,
+                ArticlePageFetchStatus.INVALID -> Unit
+            }
+        }
         writableDatabase.update("articles", values, "link = ?", arrayOf(link))
     }
 
@@ -431,7 +483,7 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 12
+        private const val DATABASE_VERSION = 13
         private const val MAX_SQLITE_BIND_PARAMETERS = 400
         private const val MAX_SUMMARY_LENGTH = 400
         private const val MAX_CONTENT_LENGTH = 100_000
