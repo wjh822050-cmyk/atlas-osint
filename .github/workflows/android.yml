@@ -5,6 +5,7 @@ name: Android APK
 # Final validation includes explicit causal signatures for the frozen level-1 and level-4 fixtures.
 # Validate the fixed-interval foreground/background news refresh lifecycle.
 # Include the final duplicate-article decision integration assertion in CI.
+# Ensure scheduler registration occurs only after foreground state is resumed.
 
 on:
   push:
