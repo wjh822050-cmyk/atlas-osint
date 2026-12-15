@@ -108,15 +108,29 @@ object ImpactRatingEngine {
 
     fun rate(article: ImpactArticle): ImpactRating {
         val rawTitle = article.title.trim()
-        val rawBody = article.content.ifBlank { article.summary }.trim()
-        val evidenceText = if (rawBody.isBlank()) rawTitle else "$rawTitle。$rawBody"
+        // Keep both fields: RSS content:encoded may omit facts that remain in description/summary.
+        // Separate them as independent evidence segments rather than silently replacing one with the other.
+        val bodyParts = listOf(article.content, article.summary)
+            .map(String::trim)
+            .filter(String::isNotBlank)
+            .distinct()
+        val rawBody = bodyParts.joinToString("。")
+        val evidenceText = listOf(rawTitle, rawBody)
+            .filter(String::isNotBlank)
+            .joinToString("。")
         val text = normalize(evidenceText)
 
         val factSegments = splitSegments(evidenceText)
         val realizedSegments = factSegments.filter(::isConfirmedRealizedSegment)
         val hasRealizedEvidence = realizedSegments.isNotEmpty()
-        val analysisSegments = factSegments.filter(::isNonNegatedEvidenceSegment)
-        val analysisText = if (hasRealizedEvidence) analysisSegments.joinToString("。") else text
+        // Never combine impact dimensions from separate sentences/events. Pick the single
+        // confirmed event segment with the strongest internally supported evidence instead.
+        val analysisText = realizedSegments.maxByOrNull { segment ->
+            listOf(
+                globalScope, crossBorderScope, nationalScope, severeConsequences,
+                significantConsequences, criticalSystems, globalSystemBreakdown
+            ).count { markers -> containsAny(segment, markers) }
+        }.orEmpty()
 
         // An explicit statement that the report is only an anonymous/unverified claim
         // invalidates the alleged event itself; unrelated negative clauses do not.
@@ -297,7 +311,7 @@ object ImpactRatingEngine {
     )
 
     private fun splitSegments(value: String): List<String> =
-        value.split(Regex("[。！？!?；;，,\\n]+|但是|然而|不过|但"))
+        value.split(Regex("[。！？!?；;\\n]+|但是|然而|不过|但"))
             .map(::normalize)
             .filter { it.isNotBlank() }
 
