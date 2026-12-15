@@ -21,6 +21,8 @@ object NewsRefreshScheduler {
             5, TimeUnit.MINUTES
         )
             .setConstraints(constraints)
+            // Delay the first background fetch too; do not start a refresh immediately on app setup.
+            .setInitialDelay(15, TimeUnit.MINUTES)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
 
