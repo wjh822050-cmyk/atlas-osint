@@ -11,6 +11,8 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.lang.reflect.Field
+import java.util.concurrent.Callable
+import java.util.concurrent.FutureTask
 
 @RunWith(RobolectricTestRunner::class)
 class MainActivityRefreshLifecycleTest {
@@ -28,9 +30,14 @@ class MainActivityRefreshLifecycleTest {
 
         try {
             assertTrue(readField<Boolean>(activity, "appIsForeground"))
-            assertNotNull(currentTaskSession(activity))
+            val session = currentTaskSession(activity)
+            assertNotNull(session)
+            val activeFeedTask = FutureTask(Callable { 1 })
+            val registry = readField<ActiveRefreshTaskRegistry>(activity, "activeFeedTaskRegistry")
+            assertTrue(registry.register(session!!, listOf(activeFeedTask)))
 
             controller.pause().stop()
+            assertTrue("onStop must cancel registered in-flight feed work", activeFeedTask.isCancelled)
             assertFalse(readField<Boolean>(activity, "appIsForeground"))
             assertNull(currentTaskSession(activity))
 
