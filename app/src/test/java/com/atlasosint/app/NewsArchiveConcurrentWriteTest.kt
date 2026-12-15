@@ -3,6 +3,7 @@ package com.atlasosint.app
 import android.content.Context
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,14 +26,14 @@ class NewsArchiveConcurrentWriteTest {
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
         context.deleteDatabase("atlas_news_archive.db")
-        firstDb = NewsArchiveDbHelper(context)
-        secondDb = NewsArchiveDbHelper(context)
+        firstDb = NewsArchiveDbHelper.getInstance(context)
+        secondDb = NewsArchiveDbHelper.getInstance(context)
+        assertSame(firstDb, secondDb)
     }
 
     @After
     fun tearDown() {
         firstDb.close()
-        secondDb.close()
         context.deleteDatabase("atlas_news_archive.db")
     }
 
