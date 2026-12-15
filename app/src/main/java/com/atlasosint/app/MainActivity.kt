@@ -63,7 +63,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        archiveDb = NewsArchiveDbHelper(this)
+        archiveDb = NewsArchiveDbHelper.getInstance(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
