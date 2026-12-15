@@ -351,4 +351,53 @@ class ImpactRatingEngineTest {
         assertEquals(ImpactRatingStatus.RATED, result.ratingStatus)
         assertEquals(2, result.level ?: -1)
     }
+    @Test
+    fun humanLabeledRealNewsCasesMatchExpectedImpactAndEventStatus() {
+        val fixture = javaClass.classLoader!!
+            .getResourceAsStream("impact-rating/real-news-cases.json")!!
+            .bufferedReader()
+            .use { it.readText() }
+        val cases = JsonParser.parseString(fixture).asJsonObject
+            .getAsJsonArray("cases")
+
+        assertEquals("The real-news fixture must contain 17 independently labeled cases", 17, cases.size())
+
+        val mismatches = mutableListOf<String>()
+        val coveredLevels = mutableSetOf<Int>()
+        cases.forEach { element ->
+            val case = element.asJsonObject
+            val id = case.get("id").asString
+            assertTrue("$id must cite an HTTPS source", case.get("sourceUrl").asString.startsWith("https://"))
+            assertTrue("$id must have a human rationale", case.get("humanRationale").asString.isNotBlank())
+
+            val result = ImpactRatingEngine.rate(
+                ImpactArticle(
+                    title = case.get("title").asString,
+                    content = case.get("body").asString
+                )
+            )
+            val expectedStatus = case.get("ratingStatus").asString
+            val expectedLevel = case.get("expectedLevel")
+
+            if (expectedStatus != result.ratingStatus.wireValue) {
+                mismatches += "$id status expected=$expectedStatus actual=${result.ratingStatus.wireValue}"
+            }
+            if (expectedLevel.isJsonNull) {
+                if (result.level != null) mismatches += "$id level expected=null actual=${result.level}"
+            } else {
+                val expected = expectedLevel.asInt
+                if (result.level != expected) {
+                    mismatches += "$id level expected=$expected actual=${result.level}"
+                }
+                coveredLevels += expected
+            }
+        }
+
+        assertEquals("Real-world labels should cover levels 1 through 4", setOf(1, 2, 3, 4), coveredLevels)
+        assertTrue(
+            "Human-labeled real-news mismatches (do not change labels to fit the engine): ${mismatches.joinToString()}",
+            mismatches.isEmpty()
+        )
+    }
+
 }
