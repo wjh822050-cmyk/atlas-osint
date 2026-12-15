@@ -469,9 +469,8 @@ object ImpactRatingEngine {
     )
 
     private fun isNonNegatedEvidenceSegment(segment: String): Boolean =
-        !containsAny(segment, explicitNoRealizedImpact) &&
-            !hasNegationImmediatelyBeforeRealizedFact(segment) &&
-            !containsAny(segment, speculativeMarkers)
+        containsAny(segment, realizedEvent) &&
+            !hasNegationImmediatelyBeforeRealizedFact(segment)
 
     /**
      * Negation applies to the fact that follows it, not to every event mentioned
