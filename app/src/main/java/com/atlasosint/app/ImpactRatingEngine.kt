@@ -133,7 +133,7 @@ object ImpactRatingEngine {
             addAll(realizedSegments)
             realizedTitleSegments.forEach { headline ->
                 bodySegments.forEach { bodyFact ->
-                    if (sharesRealizedEvent(headline, bodyFact) || isExplicitlyLinkedConsequence(bodyFact)) {
+                    if (sharesRealizedEvent(headline, bodyFact) || isExplicitlyLinkedConsequence(headline, bodyFact)) {
                         add("$headline。$bodyFact")
                     }
                 }
@@ -385,13 +385,23 @@ object ImpactRatingEngine {
      * impact phrases (for example, "industry was severely affected") are not
      * sufficient: they may describe an unrelated event elsewhere in the article.
      */
-    private fun isExplicitlyLinkedConsequence(segment: String): Boolean {
-        val explicitReferences = listOf(
-            "该事故", "此次事故", "这起事故", "事故导致", "事故造成",
-            "该事件", "此次事件", "这一事件", "事件导致", "事件造成",
-            "受此影响", "因此导致", "由此导致", "该中断", "此次中断",
-            "其影响", "上述事件"
+    private fun isExplicitlyLinkedConsequence(headline: String, segment: String): Boolean {
+        // A backward reference is useful only when its event type agrees with the
+        // headline. Generic phrases such as "该事件" or "受此影响" are ambiguous
+        // in multi-event reports and must not join unrelated facts.
+        val eventReferences = listOf(
+            listOf("该事故", "此次事故", "这起事故", "事故导致", "事故造成") to
+                listOf("事故", "故障", "火情", "火灾", "爆炸", "袭击", "坍塌"),
+            listOf("该中断", "此次中断", "该停电", "此次停电") to
+                listOf("中断", "停电", "断电", "瘫痪"),
+            listOf("该战争", "此次战争", "战事导致") to
+                listOf("战争", "交火", "军事行动", "入侵"),
+            listOf("该裁决", "此次裁决") to
+                listOf("裁决", "判决")
         )
+        val eventTypeMatches = eventReferences.any { (references, headlineAnchors) ->
+            containsAny(segment, references) && containsAny(headline, headlineAnchors)
+        }
         val impactEvidence = listOf(
             "工业", "居民生活", "居民用电", "医院", "交通", "供水", "物流",
             "企业生产", "工业生产", "公共服务", "商业活动", "金融机构",
@@ -401,7 +411,7 @@ object ImpactRatingEngine {
             "受到", "遭受", "影响", "中断", "受阻", "停摆", "瘫痪",
             "无法", "抢修困难", "严重"
         )
-        return containsAny(segment, explicitReferences) &&
+        return eventTypeMatches &&
             containsAny(segment, impactEvidence) &&
             containsAny(segment, consequence) &&
             isNonNegatedEvidenceSegment(segment)
