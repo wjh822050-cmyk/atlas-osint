@@ -16,6 +16,12 @@ class ArticlePageFetcherTest {
     @Test
     fun onlyRegisteredHttpsArticleUrlsAreAllowed() {
         assertTrue(ArticlePageFetcher.isAllowedArticleUrl(validLink))
+        assertTrue(ArticlePageFetcher.isAllowedArticleUrl("https://www.voachinese.com/a/example/123.html"))
+        assertTrue(ArticlePageFetcher.isAllowedArticleUrl("https://news.cctv.com/news/example.shtml"))
+        assertFalse(ArticlePageFetcher.isAllowedArticleUrl("https://www.voachinese.com/"))
+        assertFalse(ArticlePageFetcher.isAllowedArticleUrl("https://www.voachinese.com/section/news"))
+        assertFalse(ArticlePageFetcher.isAllowedArticleUrl("https://news.cctv.com/"))
+        assertFalse(ArticlePageFetcher.isAllowedArticleUrl("https://news.cctv.com/china/"))
         assertFalse(ArticlePageFetcher.isAllowedArticleUrl("http://www.bbc.com/zhongwen/articles/example"))
         assertFalse(ArticlePageFetcher.isAllowedArticleUrl("https://evil.example/article"))
         assertFalse(ArticlePageFetcher.isAllowedArticleUrl("https://www.bbc.com:8443/zhongwen/articles/example"))
