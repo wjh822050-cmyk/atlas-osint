@@ -63,6 +63,10 @@ class NewsRefreshWorker(
                     )
                 })
             }
+            applicationContext.sendBroadcast(
+                android.content.Intent(ACTION_NEWS_REFRESH_COMPLETED)
+                    .setPackage(applicationContext.packageName)
+            )
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -262,6 +266,7 @@ class NewsRefreshWorker(
     )
 
     companion object {
+        const val ACTION_NEWS_REFRESH_COMPLETED = "com.atlasosint.app.ACTION_NEWS_REFRESH_COMPLETED"
         private const val CLASSIFICATION_VERSION = 11
         private const val MAX_SUMMARY_LENGTH = 400
         private const val MAX_CONTENT_LENGTH = 100_000
