@@ -13,10 +13,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import java.io.IOException
-import java.net.URL
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import javax.net.ssl.HttpsURLConnection
@@ -629,10 +625,7 @@ class MainActivity : Activity() {
         private const val CONTENT_FETCH_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000L
         private const val LINK_RECHECK_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000L
         private const val CATEGORY_PAGE_SIZE = 50
-        private const val RULE_CLASSIFICATION_VERSION = 11
         private const val CATEGORY_CACHE_PREFS = "atlas_startup_cache"
         private const val CATEGORY_CACHE_KEY = "category_counts_v1"
-        private const val MAX_SUMMARY_LENGTH = 400
-        private const val MAX_ARTICLE_CONTENT_LENGTH = 100_000
     }
 }
