@@ -400,7 +400,7 @@ class MainActivity : Activity() {
                         setTextColor(Color.rgb(110, 82, 35))
                         setPadding(0, 5, 0, 0)
                         isClickable = true
-                        setOnClickListener { showImpactRatingDetails(rating) }
+                        setOnClickListener { showImpactRatingDetails(rating, article.contentCoverage) }
                     })
                     row.addView(TextView(this).apply {
                         text = "发布时间：${NewsPublicationTime.display(article.publishedAt)}"
@@ -454,9 +454,21 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showImpactRatingDetails(rating: ImpactRating) {
+    private fun showImpactRatingDetails(
+        rating: ImpactRating,
+        contentCoverage: ArticleContentCoverage
+    ) {
+        val coverageNote = when (contentCoverage) {
+            ArticleContentCoverage.RSS_SYNDICATED ->
+                "RSS 订阅源提供了内容片段，但未核实是否为完整网页正文。"
+            ArticleContentCoverage.SUMMARY_ONLY ->
+                "当前只有 RSS 摘要，没有取得完整新闻正文；评级可能受材料不足影响。"
+            ArticleContentCoverage.UNKNOWN ->
+                "正文覆盖情况未知，不能确认当前材料是否完整。"
+        }
         val details = buildString {
             append("判定：").append(rating.label)
+            append("\\n材料覆盖：").append(coverageNote)
             append("\n影响范围：").append(rating.scope)
             append("\n事件状态：").append(rating.eventStatus)
             append("\n\n判断依据：").append(rating.reason)
