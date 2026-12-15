@@ -721,7 +721,10 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        refreshGateToken?.let { releaseRefreshGate(it) }
+        // Keep the shared lease until the cancelled collection exits its finally block.
+        appIsForeground = false
+        activeFeedTasks.forEach { task -> task.cancel(true) }
+        activeFeedConnections.forEach { connection -> connection.disconnect() }
         refreshCoordinator.shutdownNow()
         feedExecutor.shutdownNow()
         articleProcessingExecutor.shutdownNow()
