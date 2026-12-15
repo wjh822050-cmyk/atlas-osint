@@ -207,4 +207,93 @@ class NewsArchiveRatingIntegrationTest {
         assertEquals(1, database.getTotalArticleCount())
     }
 
+    @Test
+    fun versionOneArchiveMigratesThroughEverySchemaStepToVersionThirteen() {
+        database.close()
+        context.deleteDatabase("atlas_news_archive.db")
+        val legacy = object : SQLiteOpenHelper(context, "atlas_news_archive.db", null, 1) {
+            override fun onConfigure(db: SQLiteDatabase) {
+                super.onConfigure(db)
+                db.setForeignKeyConstraintsEnabled(true)
+            }
+
+            override fun onCreate(db: SQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE articles (
+                        link TEXT PRIMARY KEY NOT NULL,
+                        title TEXT NOT NULL,
+                        published_at TEXT NOT NULL DEFAULT '',
+                        summary TEXT NOT NULL DEFAULT '',
+                        saved_at INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE article_categories (
+                        article_link TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        PRIMARY KEY (article_link, category),
+                        FOREIGN KEY (article_link) REFERENCES articles(link) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX idx_article_categories_category ON article_categories(category)")
+                db.execSQL("CREATE INDEX idx_articles_published_at ON articles(published_at)")
+            }
+
+            override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        val link = "https://example.com/version-one-archive"
+        legacy.writableDatabase.apply {
+            insert("articles", null, ContentValues().apply {
+                put("link", link)
+                put("title", "v1 历史归档")
+                put("published_at", "2024-06-01T10:00:00Z")
+                put("summary", "必须保留的最早版本摘要")
+                put("saved_at", 1L)
+            })
+            insert("article_categories", null, ContentValues().apply {
+                put("article_link", link)
+                put("category", "旧类别")
+            })
+        }
+        legacy.close()
+
+        database = NewsArchiveDbHelper(context)
+        val restored = database.getArticlesForReclassification(10, 11).single()
+        assertEquals(link, restored.link)
+        assertEquals("v1 历史归档", restored.title)
+        assertEquals("必须保留的最早版本摘要", restored.summary)
+        assertEquals("2024-06-01T10:00:00Z", restored.publishedAt)
+        assertEquals(1, database.getTotalArticleCount())
+
+        // v1 category assignments are intentionally rebuilt by the current classifier.
+        assertTrue(database.getCategoryCounts().isEmpty())
+        assertTrue(database.getArticlesByCategory("旧类别", 10, 0).isEmpty())
+
+        val columns = mutableSetOf<String>()
+        database.readableDatabase.rawQuery("PRAGMA table_info(articles)", null).use { cursor ->
+            while (cursor.moveToNext()) columns += cursor.getString(1)
+        }
+        assertTrue("content_compressed" in columns)
+        assertTrue("content_coverage" in columns)
+        assertTrue("content_fetch_attempted_at" in columns)
+        assertTrue("link_status" in columns)
+        assertTrue("link_checked_at" in columns)
+        assertTrue("category_locked" !in columns)
+
+        database.readableDatabase.rawQuery(
+            "SELECT content_coverage, content_fetch_attempted_at, link_status, link_checked_at FROM articles WHERE link = ?",
+            arrayOf(link)
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("unknown", cursor.getString(0))
+            assertEquals(0L, cursor.getLong(1))
+            assertEquals("unknown", cursor.getString(2))
+            assertEquals(0L, cursor.getLong(3))
+        }
+    }
+
 }
