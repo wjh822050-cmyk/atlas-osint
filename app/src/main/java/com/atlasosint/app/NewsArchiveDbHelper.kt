@@ -38,7 +38,7 @@ class NewsArchiveDbHelper(context: Context) :
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """
-            CREATE TABLE articles (
+            CREATE TABLE IF NOT EXISTS articles (
                 link TEXT PRIMARY KEY NOT NULL,
                 title TEXT NOT NULL,
                 published_at TEXT NOT NULL DEFAULT '',
@@ -57,7 +57,7 @@ class NewsArchiveDbHelper(context: Context) :
         )
         db.execSQL(
             """
-            CREATE TABLE categories (
+            CREATE TABLE IF NOT EXISTS categories (
                 name TEXT PRIMARY KEY NOT NULL,
                 created_at INTEGER NOT NULL
             )
@@ -65,7 +65,7 @@ class NewsArchiveDbHelper(context: Context) :
         )
         db.execSQL(
             """
-            CREATE TABLE article_categories (
+            CREATE TABLE IF NOT EXISTS article_categories (
                 article_link TEXT NOT NULL,
                 category TEXT NOT NULL,
                 PRIMARY KEY (article_link, category),
@@ -73,9 +73,9 @@ class NewsArchiveDbHelper(context: Context) :
             )
             """.trimIndent()
         )
-        db.execSQL("CREATE INDEX idx_article_categories_category ON article_categories(category)")
-        db.execSQL("CREATE INDEX idx_articles_published_at ON articles(published_at)")
-        db.execSQL("CREATE INDEX idx_articles_link_status_checked_at ON articles(link_status, link_checked_at)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_article_categories_category ON article_categories(category)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_articles_published_at ON articles(published_at)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_articles_link_status_checked_at ON articles(link_status, link_checked_at)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
