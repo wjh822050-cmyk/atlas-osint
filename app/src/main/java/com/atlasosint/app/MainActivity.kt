@@ -176,16 +176,21 @@ class MainActivity : Activity() {
                     }
                 }
                 articleProcessingExecutor.execute {
-                    enrichPendingArticleBodies()
-                    if (appIsForeground) {
-                        reclassificationExecutor.execute { reclassifyArchive() }
-                        mainHandler.post {
-                            if (isFinishing || isDestroyed || !appIsForeground) return@post
-                            val now = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                            statusView.text = "本轮更新完成：共获取 $received 条报道（$now）。"
+                    try {
+                        enrichPendingArticleBodies()
+                        if (appIsForeground) {
+                            reclassificationExecutor.execute { reclassifyArchive() }
+                            mainHandler.post {
+                                if (isFinishing || isDestroyed || !appIsForeground) return@post
+                                val now = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+                                statusView.text = "本轮更新完成：共获取 $received 条报道（$now）。"
+                            }
                         }
+                    } catch (error: Exception) {
+                        if (appIsForeground) showRefreshFailure(error)
+                    } finally {
+                        NewsRefreshGate.release()
                     }
-                    NewsRefreshGate.release()
                 }
             } catch (error: Exception) {
                 NewsRefreshGate.release()
