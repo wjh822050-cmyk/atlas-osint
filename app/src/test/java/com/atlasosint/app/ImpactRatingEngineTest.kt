@@ -197,6 +197,32 @@ class ImpactRatingEngineTest {
     }
 
     @Test
+    fun commaSeparatedUnrelatedEventsCannotCombineScopeAndSeverity() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "多国举行例行会晤",
+                content = "多国举行例行会晤，某地区电网严重瘫痪。"
+            )
+        )
+
+        assertEquals(ImpactRatingStatus.INSUFFICIENT_EVIDENCE, result.ratingStatus)
+        assertNull(result.level)
+    }
+
+    @Test
+    fun sameEventHeadlineAndBodyFactsCanBeEvaluatedTogether() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "多个国家能源供应中断",
+                content = "多个国家出现持续能源供应中断，工业和居民生活受到严重影响。"
+            )
+        )
+
+        assertEquals(ImpactRatingStatus.RATED, result.ratingStatus)
+        assertEquals(4, result.level ?: -1)
+    }
+
+    @Test
     fun summaryFactsAreRetainedWhenSyndicatedContentIsPresent() {
         val result = ImpactRatingEngine.rate(
             ImpactArticle(
