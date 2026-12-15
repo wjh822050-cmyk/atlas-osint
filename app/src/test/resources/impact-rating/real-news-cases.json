@@ -115,12 +115,12 @@
       "sourceName": "International Energy Agency",
       "sourceUrl": "https://www.iea.org/reports/world-energy-outlook-2026/executive-summary",
       "publishedAt": "2026-11-19",
-      "title": "中东冲突造成全球油气贸易史上最大规模中断",
-      "body": "国际能源署报告称霍尔木兹海峡航运受阻造成全球能源供应冲击，油气价格升至纪录高位，影响依赖进口能源的多个地区；这是全球能源贸易与供应的严重冲击，但没有证据显示全球金融结算系统崩溃。",
+      "title": "霍尔木兹海峡航运受阻引发全球能源供应冲击",
+      "body": "国际能源署报告称霍尔木兹海峡航运受阻造成全球范围内能源供应冲击，油气价格升至纪录高位，多个国家和地区受到影响；这是全球能源贸易与供应的严重冲击，但没有证据显示全球金融结算系统崩溃。",
       "ratingStatus": "rated",
       "expectedLevel": 4,
       "labelConfidence": "high",
-      "humanRationale": "已确认全球性能源贸易严重中断和多国供应影响，达到跨国关键系统严重冲击，但未达到全球系统崩溃。"
+      "humanRationale": "全球范围内的关键能源贸易与供应遭受严重冲击，但未证明全球金融结算或社会运行系统崩溃。"
     },
     {
       "id": "RN-011",
