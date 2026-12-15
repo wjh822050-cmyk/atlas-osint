@@ -75,7 +75,34 @@ class ImpactRatingEngineTest {
         )
 
         assertEquals(ImpactRatingStatus.NOT_YET_REALIZED, result.ratingStatus)
-        assertEquals(null, result.level)
+        assertNull(result.level)
+    }
+
+
+    @Test
+    fun confirmedImpactIsNotDowngradedByASeparateFuturePrediction() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "多个国家能源供应中断已发生",
+                content = "多个国家出现持续能源供应中断，工业和居民生活受到严重影响。专家预测未来还可能扩大。"
+            )
+        )
+
+        assertEquals(ImpactRatingStatus.RATED, result.ratingStatus)
+        assertEquals(4, result.level)
+    }
+
+    @Test
+    fun vagueRealizedEventIsNotAutomaticallyRatedLevelOne() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "某项事件已经发生",
+                content = "报道只确认事件发生，没有说明实际影响范围、持续时间或后果。"
+            )
+        )
+
+        assertEquals(ImpactRatingStatus.INSUFFICIENT_EVIDENCE, result.ratingStatus)
+        assertNull(result.level)
     }
 
     @Test
