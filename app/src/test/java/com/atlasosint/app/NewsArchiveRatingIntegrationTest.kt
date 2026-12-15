@@ -1,6 +1,9 @@
 package com.atlasosint.app
 
+import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
 import java.io.ByteArrayInputStream
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,6 +31,68 @@ class NewsArchiveRatingIntegrationTest {
     fun tearDown() {
         database.close()
         context.deleteDatabase("atlas_news_archive.db")
+    }
+
+    @Test
+    fun versionTenArchiveMigratesWithoutLosingBodyOrCategories() {
+        database.close()
+        context.deleteDatabase("atlas_news_archive.db")
+        val body = "旧版归档正文必须在升级后完整保留。"
+        val legacy = object : SQLiteOpenHelper(context, "atlas_news_archive.db", null, 10) {
+            override fun onCreate(db: SQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE articles (
+                        link TEXT PRIMARY KEY NOT NULL,
+                        title TEXT NOT NULL,
+                        published_at TEXT NOT NULL DEFAULT '',
+                        published_at_epoch INTEGER NOT NULL DEFAULT 0,
+                        summary TEXT NOT NULL DEFAULT '',
+                        saved_at INTEGER NOT NULL,
+                        classification_version INTEGER NOT NULL DEFAULT 0,
+                        content_compressed BLOB,
+                        publisher TEXT NOT NULL DEFAULT ''
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE TABLE categories (name TEXT PRIMARY KEY NOT NULL, created_at INTEGER NOT NULL)")
+                db.execSQL("""
+                    CREATE TABLE article_categories (
+                        article_link TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        PRIMARY KEY (article_link, category),
+                        FOREIGN KEY (article_link) REFERENCES articles(link) ON DELETE CASCADE
+                    )
+                """.trimIndent())
+            }
+            override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        val link = "https://example.com/legacy-article"
+        legacy.writableDatabase.apply {
+            insert("articles", null, ContentValues().apply {
+                put("link", link)
+                put("title", "旧版归档文章")
+                put("published_at", "2026-12-14T08:00:00Z")
+                put("published_at_epoch", 1_765_700_000_000L)
+                put("summary", "旧版摘要")
+                put("saved_at", 1L)
+                put("classification_version", 10)
+                put("content_compressed", ArticleContentCompression.compress(body))
+                put("publisher", "")
+            })
+            insert("categories", null, ContentValues().apply {
+                put("name", "历史")
+                put("created_at", 1L)
+            })
+            insert("article_categories", null, ContentValues().apply {
+                put("article_link", link)
+                put("category", "历史")
+            })
+        }
+        legacy.close()
+
+        database = NewsArchiveDbHelper(context)
+        val restored = database.getArticlesByCategory("历史", limit = 10, offset = 0).single()
+        assertEquals(body, restored.content)
+        assertEquals(ArticleContentCoverage.UNKNOWN, restored.contentCoverage)
     }
 
     @Test
