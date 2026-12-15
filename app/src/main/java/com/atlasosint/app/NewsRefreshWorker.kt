@@ -29,7 +29,7 @@ class NewsRefreshWorker(
         val activeConnections = ConcurrentHashMap.newKeySet<HttpsURLConnection>()
         try {
             val db = NewsArchiveDbHelper.getInstance(applicationContext)
-            val (round, insertedCount) = runInterruptible {
+            val (round, insertedCount) = runCancellableRefresh {
                 val active = { !Thread.currentThread().isInterrupted }
                 val collected = NewsRefreshPipeline.collectFeeds(
                     executor = feedExecutor,
@@ -75,9 +75,9 @@ class NewsRefreshWorker(
             Log.e(TAG, "Background news refresh failed; waiting for the next periodic window", error)
             Result.success(NewsRefreshWorkerStatus.forFailure(error))
         } finally {
-            activeConnections.forEach { it.disconnect() }
-            feedExecutor.shutdownNow()
-            articlePageExecutor.shutdownNow()
+            NewsRefreshWorkerCleanup.close(
+                activeConnections, feedExecutor, articlePageExecutor
+            )
             // The archive helper is process-wide and shared with the foreground Activity.
             // Do not close it here: the Activity may still be using the same database.
             NewsRefreshGate.release(gateToken, resumePending = !roundCompleted)
@@ -88,5 +88,22 @@ class NewsRefreshWorker(
         private const val TAG = "NewsRefreshWorker"
         private const val MAX_PARALLEL_FEEDS = 6
         private const val MAX_PARALLEL_ARTICLE_PAGES = 3
+    }
+}
+
+
+/** Shared cancellation and cleanup seams, kept small so worker lifecycle behavior is testable. */
+internal suspend fun <T> runCancellableRefresh(block: () -> T): T =
+    runInterruptible(block = block)
+
+internal object NewsRefreshWorkerCleanup {
+    fun close(
+        activeConnections: Collection<HttpsURLConnection>,
+        feedExecutor: java.util.concurrent.ExecutorService,
+        articlePageExecutor: java.util.concurrent.ExecutorService
+    ) {
+        activeConnections.forEach { runCatching { it.disconnect() } }
+        feedExecutor.shutdownNow()
+        articlePageExecutor.shutdownNow()
     }
 }
