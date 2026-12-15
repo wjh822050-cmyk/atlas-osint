@@ -44,6 +44,20 @@ class NewsRefreshPipelineCollectionTest {
     }
 
     @Test
+    fun generatedSectionArticlesAreExplicitlySummaryOnly() {
+        val article = generatedSectionFeedArticle(
+            title = "Generated source headline",
+            link = "https://example.com/generated/1",
+            publishedAt = "2026-12-15T10:00:00Z",
+            summary = "Only the listing summary is available",
+            publisher = "Generated source"
+        )
+
+        assertEquals("Only the listing summary is available", article.content)
+        assertEquals(ArticleContentCoverage.SUMMARY_ONLY, article.contentCoverage)
+    }
+
+    @Test
     fun failedLifecycleRegistrationCancelsEverySubmittedFeedTask() {
         val executor = Executors.newFixedThreadPool(2)
         val source = NewsSource.Rss(NewsRssFeed("https://example.com/rss", "Example", "example.com"))
