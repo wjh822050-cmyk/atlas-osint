@@ -12,7 +12,8 @@
       ],
       "eventStatus": "已确认",
       "evidenceStatus": "sufficient",
-      "reason": "单一机构、轻微且短暂的服务变化。"
+      "reason": "单一机构、轻微且短暂的服务变化。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L1-02",
@@ -24,7 +25,8 @@
       ],
       "eventStatus": "已确认",
       "evidenceStatus": "sufficient",
-      "reason": "人物职位重要不等于事件影响重大。"
+      "reason": "人物职位重要不等于事件影响重大。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L1-03",
@@ -36,7 +38,8 @@
       ],
       "eventStatus": "已确认",
       "evidenceStatus": "sufficient",
-      "reason": "常规外交活动，没有实质后果。"
+      "reason": "常规外交活动，没有实质后果。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L1-04",
@@ -48,7 +51,8 @@
       ],
       "eventStatus": "已确认",
       "evidenceStatus": "sufficient",
-      "reason": "单一企业的常规产品更新。"
+      "reason": "单一企业的常规产品更新。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L1-05",
@@ -60,7 +64,8 @@
       ],
       "eventStatus": "已结束",
       "evidenceStatus": "sufficient",
-      "reason": "局部轻微事故且后果迅速受控。"
+      "reason": "局部轻微事故且后果迅速受控。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L2-01",
@@ -73,7 +78,8 @@
       ],
       "eventStatus": "已结束",
       "evidenceStatus": "sufficient",
-      "reason": "城市局部公共服务中断，但范围有限且恢复明确。"
+      "reason": "城市局部公共服务中断，但范围有限且恢复明确。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L2-02",
@@ -86,7 +92,8 @@
       ],
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
-      "reason": "单一企业/供应链节点受影响，尚无行业系统性冲击。"
+      "reason": "单一企业/供应链节点受影响，尚无行业系统性冲击。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L2-03",
@@ -99,7 +106,8 @@
       ],
       "eventStatus": "已发生",
       "evidenceStatus": "sufficient",
-      "reason": "具有实际影响的地方政策，范围仍受限。"
+      "reason": "具有实际影响的地方政策，范围仍受限。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L2-04",
@@ -111,7 +119,8 @@
       ],
       "eventStatus": "已结束",
       "evidenceStatus": "sufficient",
-      "reason": "真实武装事件，但地理和战略影响有限。"
+      "reason": "真实武装事件，但地理和战略影响有限。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L2-05",
@@ -124,7 +133,8 @@
       ],
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
-      "reason": "特定机构和客户群受影响，尚无金融系统风险。"
+      "reason": "特定机构和客户群受影响，尚无金融系统风险。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L3-01",
@@ -138,7 +148,8 @@
       ],
       "eventStatus": "已发生",
       "evidenceStatus": "sufficient",
-      "reason": "全国、多行业、长期制度影响，但未造成系统性失序。"
+      "reason": "全国、多行业、长期制度影响，但未造成系统性失序。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L3-02",
@@ -151,7 +162,8 @@
       ],
       "eventStatus": "已发生",
       "evidenceStatus": "sufficient",
-      "reason": "国家级政治转向且有实际政策影响，制度运行稳定。"
+      "reason": "国家级政治转向且有实际政策影响，制度运行稳定。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L3-03",
@@ -165,7 +177,8 @@
       ],
       "eventStatus": "已发生",
       "evidenceStatus": "sufficient",
-      "reason": "跨国且跨行业实质影响，尚未达到全球系统性冲击。"
+      "reason": "跨国且跨行业实质影响，尚未达到全球系统性冲击。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L3-04",
@@ -178,7 +191,8 @@
       ],
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
-      "reason": "全国多地区公共服务和经济活动显著受扰，基本系统仍运行。"
+      "reason": "全国多地区公共服务和经济活动显著受扰，基本系统仍运行。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L3-05",
@@ -191,7 +205,8 @@
       ],
       "eventStatus": "已发生",
       "evidenceStatus": "sufficient",
-      "reason": "重大跨国法律后果，但未形成更大安全危机。"
+      "reason": "重大跨国法律后果，但未形成更大安全危机。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L4-01",
@@ -205,7 +220,8 @@
       ],
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
-      "reason": "多国实质卷入并改变区域安全格局，影响跨国持续扩散。"
+      "reason": "多国实质卷入并改变区域安全格局，影响跨国持续扩散。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L4-02",
@@ -218,7 +234,8 @@
       ],
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
-      "reason": "国家关键基础设施大范围严重中断。"
+      "reason": "国家关键基础设施大范围严重中断。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L4-03",
@@ -231,7 +248,8 @@
       ],
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
-      "reason": "跨国金融体系受到系统性冲击，但全球基本交易机制仍维持。"
+      "reason": "跨国金融体系受到系统性冲击，但全球基本交易机制仍维持。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L4-04",
@@ -245,7 +263,8 @@
       ],
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
-      "reason": "跨国关键供应链严重受损并造成持续广泛后果。"
+      "reason": "跨国关键供应链严重受损并造成持续广泛后果。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L4-05",
@@ -258,7 +277,8 @@
       ],
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
-      "reason": "跨国重大灾害和多系统严重受损，但未达到全球性系统崩溃。"
+      "reason": "跨国重大灾害和多系统严重受损，但未达到全球性系统崩溃。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L5-01",
@@ -271,7 +291,8 @@
       ],
       "eventStatus": "已发生",
       "evidenceStatus": "sufficient",
-      "reason": "核武器实际使用且已造成跨境灾难性后果。"
+      "reason": "核武器实际使用且已造成跨境灾难性后果。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L5-02",
@@ -284,7 +305,8 @@
       ],
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
-      "reason": "全球关键金融系统系统性崩溃且常规机制无法恢复。"
+      "reason": "全球关键金融系统系统性崩溃且常规机制无法恢复。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L5-03",
@@ -297,7 +319,8 @@
       ],
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
-      "reason": "全球公共卫生事件已造成多个国家基本运行系统严重失序。"
+      "reason": "全球公共卫生事件已造成多个国家基本运行系统严重失序。",
+      "ratingStatus": "rated"
     },
     {
       "id": "L5-04",
@@ -310,33 +333,36 @@
       ],
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
-      "reason": "全面战争已发生并造成全球性系统冲击。"
+      "reason": "全面战争已发生并造成全球性系统冲击。",
+      "ratingStatus": "rated"
     },
     {
       "id": "B-01",
       "title": "总统称若局势恶化不排除采取军事行动",
       "body": "目前没有军事行动，只有公开表态。",
-      "expectedLevel": 1,
+      "expectedLevel": null,
       "domain": [
         "政治",
         "军事与安全"
       ],
       "eventStatus": "威胁/表态",
       "evidenceStatus": "sufficient",
-      "reason": "表态本身不是军事冲突；若缺乏实际后果按低影响处理。"
+      "reason": "威胁表态已经发生，但样本明确没有可确认的实质后果；暂不赋予影响等级。",
+      "ratingStatus": "not_yet_realized"
     },
     {
       "id": "B-02",
       "title": "政府提出未来三年全面改革能源政策的计划",
       "body": "计划尚未通过立法或执行，实际影响尚未发生。",
-      "expectedLevel": 1,
+      "expectedLevel": null,
       "domain": [
         "政治",
         "能源与资源"
       ],
       "eventStatus": "仅提议",
       "evidenceStatus": "sufficient",
-      "reason": "政策提案不能按已实施后的假设影响评级。"
+      "reason": "政策仍处于提案阶段，尚无已实施影响；暂不赋予影响等级。",
+      "ratingStatus": "not_yet_realized"
     },
     {
       "id": "B-03",
@@ -348,7 +374,8 @@
       ],
       "eventStatus": "已结束",
       "evidenceStatus": "sufficient",
-      "reason": "短暂波动且没有证据支持系统性后果。"
+      "reason": "短暂波动且没有证据支持系统性后果。",
+      "ratingStatus": "rated"
     },
     {
       "id": "B-04",
@@ -361,7 +388,8 @@
       ],
       "eventStatus": "未知",
       "evidenceStatus": "insufficient",
-      "reason": "事实和范围无法核实，应标记证据不足而非猜测等级。"
+      "reason": "事实和范围无法核实，应标记证据不足而非猜测等级。",
+      "ratingStatus": "insufficient_evidence"
     },
     {
       "id": "B-05",
@@ -373,7 +401,8 @@
       ],
       "eventStatus": "已发生",
       "evidenceStatus": "sufficient",
-      "reason": "常规演习/维护停机且没有明确重大后果，不能仅凭军事或核能领域提高等级。"
+      "reason": "常规演习/维护停机且没有明确重大后果，不能仅凭军事或核能领域提高等级。",
+      "ratingStatus": "rated"
     },
     {
       "id": "B-06",
@@ -385,7 +414,8 @@
       ],
       "eventStatus": "已结束",
       "evidenceStatus": "sufficient",
-      "reason": "常规演习/维护停机且没有明确重大后果，不能仅凭军事或核能领域提高等级。"
+      "reason": "常规演习/维护停机且没有明确重大后果，不能仅凭军事或核能领域提高等级。",
+      "ratingStatus": "rated"
     },
     {
       "id": "B-07",
@@ -398,20 +428,22 @@
       ],
       "eventStatus": "已发生/影响持续",
       "evidenceStatus": "sufficient",
-      "reason": "已发生的长期影响不会因报道使用过去时或完成时而降级。"
+      "reason": "已发生的长期影响不会因报道使用过去时或完成时而降级。",
+      "ratingStatus": "rated"
     },
     {
       "id": "B-08",
       "title": "专家预测某地区未来可能出现粮食危机",
       "body": "目前供应稳定，预测模型存在较大不确定性，没有实际短缺。",
-      "expectedLevel": 1,
+      "expectedLevel": null,
       "domain": [
         "社会与民生",
         "经济与金融"
       ],
       "eventStatus": "预测",
       "evidenceStatus": "sufficient",
-      "reason": "预测风险不能当成已经发生的危机。"
+      "reason": "只有未来风险预测，目前没有实际短缺；暂不赋予影响等级。",
+      "ratingStatus": "not_yet_realized"
     },
     {
       "id": "H-01",
@@ -425,7 +457,8 @@
       ],
       "eventStatus": "历史事件/已结束",
       "evidenceStatus": "sufficient",
-      "reason": "历史事件依据其真实历史影响定级，年代久远和已经结束均不能降级。"
+      "reason": "历史事件依据其真实历史影响定级，年代久远和已经结束均不能降级。",
+      "ratingStatus": "rated"
     }
   ]
 }
