@@ -24,6 +24,7 @@ import javax.net.ssl.HttpsURLConnection
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val articleProcessingExecutor = Executors.newSingleThreadExecutor()
+    private val articlePageFetchExecutor = Executors.newFixedThreadPool(3)
     private val reclassificationExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var statusView: TextView
@@ -169,7 +170,9 @@ class MainActivity : Activity() {
                     }
                 }
                 articleProcessingExecutor.execute {
+                    enrichPendingArticleBodies()
                     if (appIsForeground) {
+                        reclassificationExecutor.execute { reclassifyArchive() }
                         mainHandler.post {
                             if (isFinishing || isDestroyed || !appIsForeground) return@post
                             val now = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
@@ -499,6 +502,26 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun enrichPendingArticleBodies() {
+        if (!appIsForeground) return
+        val retryBefore = System.currentTimeMillis() - CONTENT_FETCH_RETRY_INTERVAL_MS
+        val pending = archiveDb.getArticlesNeedingContentFetch(MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH, retryBefore)
+        if (pending.isEmpty()) return
+        val attemptedAt = System.currentTimeMillis()
+        pending.forEach { archiveDb.markContentFetchAttempted(it.link, attemptedAt) }
+
+        val tasks = pending.map { article ->
+            java.util.concurrent.Callable {
+                article.link to if (appIsForeground) ArticlePageFetcher().fetch(article.link) else null
+            }
+        }
+        val results = articlePageFetchExecutor.invokeAll(tasks)
+        results.forEach { future ->
+            val (link, content) = runCatching { future.get() }.getOrNull() ?: return@forEach
+            if (!content.isNullOrBlank()) archiveDb.updateArticleContent(link, content)
+        }
+    }
+
     private fun fetchAllNewsArticles(
         onFeedCompleted: (List<NewsFeedArticle>, Int, Int, Int) -> Unit
     ) {
@@ -677,6 +700,7 @@ class MainActivity : Activity() {
         refreshCoordinator.shutdownNow()
         feedExecutor.shutdownNow()
         articleProcessingExecutor.shutdownNow()
+        articlePageFetchExecutor.shutdownNow()
         reclassificationExecutor.shutdownNow()
         executor.shutdownNow()
         super.onDestroy()
@@ -696,6 +720,8 @@ class MainActivity : Activity() {
     companion object {
         private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
         private const val MAX_PARALLEL_FEEDS = 8
+        private const val MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH = 4
+        private const val CONTENT_FETCH_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000L
         private const val CATEGORY_PAGE_SIZE = 50
         private const val RULE_CLASSIFICATION_VERSION = 11
         private const val CATEGORY_CACHE_PREFS = "atlas_startup_cache"
