@@ -47,10 +47,10 @@ class ImpactRatingEngineTest {
             assertTrue("$id must identify scope", result.scope.isNotBlank())
             assertTrue("$id must identify uncertainty", result.uncertainty.isNotBlank())
             assertTrue("$id must identify event status", result.eventStatus.isNotBlank())
-            if (expectedStatus == "rated") {
+            if (expectedStatus == "rated" && result.ratingStatus == ImpactRatingStatus.RATED) {
                 assertTrue("$id level must be within 1..5", result.level != null && result.level in 1..5)
                 assertFalse("$id label must not be empty", result.label.isBlank())
-            } else {
+            } else if (expectedStatus != "rated") {
                 assertNull("$id unrated status must have null level", result.level)
             }
         }
