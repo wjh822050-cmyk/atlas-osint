@@ -19,7 +19,7 @@ internal enum class NewsRefreshDecision {
             return when {
                 savedArticleCount > 0 -> STOP_AFTER_NEW_ARTICLES
                 failedSources > 0 || succeededSources == 0 -> RETRY_AFTER_SOURCE_FAILURE
-                succeededSources == totalSources -> CONTINUE_IMMEDIATELY
+                succeededSources == totalSources -> CONTINUE_ON_NEXT_INTERVAL
                 else -> RETRY_AFTER_SOURCE_FAILURE
             }
         }
