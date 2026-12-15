@@ -1,6 +1,7 @@
 package com.atlasosint.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -354,6 +355,16 @@ class MainActivity : Activity() {
         // the titles are visible and can never hold the category screen blank.
         executor.execute {
             val matches = archiveDb.getArticlesByCategory(category, CATEGORY_PAGE_SIZE, offset)
+            // Rate locally on the background executor using the full archived body when available.
+            val ratedMatches = matches.map { article ->
+                article to ImpactRatingEngine.rate(
+                    ImpactArticle(
+                        title = article.title,
+                        summary = article.summary,
+                        content = article.content
+                    )
+                )
+            }
             mainHandler.post {
                 categoryLoading = false
                 if (isFinishing || isDestroyed || !appIsForeground || selectedCategory != category) return@post
@@ -361,7 +372,7 @@ class MainActivity : Activity() {
                 loadMoreView?.let { contentContainer.removeView(it) }
                 loadMoreView = null
 
-                if (matches.isEmpty()) {
+                if (ratedMatches.isEmpty()) {
                     contentContainer.addView(TextView(this).apply {
                         text = if (offset == 0) "目前没有归入此类别的报道。" else "没有更多报道。"
                         textSize = 15f
@@ -370,7 +381,9 @@ class MainActivity : Activity() {
                     return@post
                 }
 
-                matches.forEachIndexed { index, article ->
+                ratedMatches.forEachIndexed { index, ratedArticle ->
+                    val article = ratedArticle.first
+                    val rating = ratedArticle.second
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(0, 14, 0, 14)
@@ -382,6 +395,14 @@ class MainActivity : Activity() {
                         text = "${offset + index + 1}. ${article.title}"
                         textSize = 17f
                         setTextColor(Color.rgb(35, 91, 145))
+                    })
+                    row.addView(TextView(this).apply {
+                        text = "影响评级：${rating.label}"
+                        textSize = 13f
+                        setTextColor(Color.rgb(110, 82, 35))
+                        setPadding(0, 5, 0, 0)
+                        isClickable = true
+                        setOnClickListener { showImpactRatingDetails(rating) }
                     })
                     row.addView(TextView(this).apply {
                         text = "发布时间：${NewsPublicationTime.display(article.publishedAt)}"
@@ -433,6 +454,24 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun showImpactRatingDetails(rating: ImpactRating) {
+        val details = buildString {
+            append("判定：").append(rating.label)
+            append("\\n影响范围：").append(rating.scope)
+            append("\\n事件状态：").append(rating.eventStatus)
+            append("\\n\\n判断依据：").append(rating.reason)
+            if (rating.evidence.isNotBlank()) {
+                append("\\n\\n事实片段：").append(rating.evidence)
+            }
+            append("\\n\\n不确定性：").append(rating.uncertainty)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("报道影响评级详情")
+            .setMessage(details)
+            .setPositiveButton("关闭", null)
+            .show()
     }
 
     private fun isArticleLinkReachable(link: String): Boolean {
