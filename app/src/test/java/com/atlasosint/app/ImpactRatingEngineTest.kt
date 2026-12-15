@@ -281,6 +281,37 @@ class ImpactRatingEngineTest {
         assertEquals(ImpactRatingStatus.INSUFFICIENT_EVIDENCE, result.ratingStatus)
     }
 
+
+    @Test
+    fun sharedBroadDomainDoesNotJoinIndependentEnergyAndGridEvents() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "多个国家能源供应中断",
+                content = "另一国家出台能源供应政策；当地电网发生独立故障并造成局部停电。"
+            )
+        )
+
+        assertNotEquals(4, result.level)
+        assertNotEquals(5, result.level)
+        assertNull(result.level)
+        assertEquals(ImpactRatingStatus.INSUFFICIENT_EVIDENCE, result.ratingStatus)
+    }
+
+    @Test
+    fun sharedFinanceDomainDoesNotJoinSeparateMarketAndCourtEvents() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "金融市场短暂下跌",
+                content = "另一案件由法院作出裁决，金融监管政策随后调整。"
+            )
+        )
+
+        assertNotEquals(3, result.level)
+        assertNotEquals(4, result.level)
+        assertNull(result.level)
+        assertEquals(ImpactRatingStatus.INSUFFICIENT_EVIDENCE, result.ratingStatus)
+    }
+
     @Test
     fun explicitlyReferencedFollowOnConsequenceCanBeJoinedToHeadlineEvent() {
         val result = ImpactRatingEngine.rate(
