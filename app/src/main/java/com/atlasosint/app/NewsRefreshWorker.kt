@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import java.io.IOException
 import java.net.URL
 import kotlinx.coroutines.CancellationException
@@ -79,28 +78,16 @@ class NewsRefreshWorker(
                 Log.w(TAG, "Partial background refresh: " + round.failedSources + " sources failed; pending foreground refresh will run")
             }
             roundCompleted = !resumePending
-            val output = when (decision) {
-                NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL -> workDataOf(
-                    "refresh_status" to "partial_source_failure",
-                    "succeeded_source_count" to round.succeededSources,
-                    "failed_source_count" to round.failedSources
-                )
-                NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL -> workDataOf(
-                    "refresh_status" to "complete",
-                    "succeeded_source_count" to round.succeededSources,
-                    "failed_source_count" to 0
-                )
-            }
+            val output = NewsRefreshWorkerStatus.forSourceRound(
+                decision, round.succeededSources, round.failedSources
+            )
             Result.success(output)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             // Keep the fixed periodic cadence; do not create a rapid retry loop on source outages.
             Log.e(TAG, "Background news refresh failed; waiting for the next periodic window", error)
-            Result.success(workDataOf(
-                "refresh_status" to "error",
-                "error_message" to (error.message ?: error.javaClass.simpleName).take(500)
-            ))
+            Result.success(NewsRefreshWorkerStatus.forFailure(error))
         } finally {
             archiveDb?.close()
             // Resume a waiting foreground launch only when this worker did not finish a round.
