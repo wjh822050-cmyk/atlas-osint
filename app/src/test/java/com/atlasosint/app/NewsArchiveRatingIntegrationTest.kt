@@ -149,11 +149,11 @@ class NewsArchiveRatingIntegrationTest {
         )))
 
         val retryBefore = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
-        assertEquals(link, database.getArticlesNeedingContentFetch(10, retryBefore).single().link)
+        assertEquals(link, database.getArticlesNeedingContentFetch(10, retryBefore, System.currentTimeMillis() - 7 * 24 * 60 * 60 * 1000L).single().link)
 
         val attemptedAt = System.currentTimeMillis()
         database.markContentFetchAttempted(link, attemptedAt)
-        assertEquals(0, database.getArticlesNeedingContentFetch(10, attemptedAt - 24 * 60 * 60 * 1000L).size)
+        assertEquals(0, database.getArticlesNeedingContentFetch(10, attemptedAt - 24 * 60 * 60 * 1000L, attemptedAt - 7 * 24 * 60 * 60 * 1000L).size)
 
         val body = "网页正文包含事件背景、发展过程、影响范围和可核实事实。".repeat(8)
         database.updateArticleContent(link, body)
@@ -161,7 +161,7 @@ class NewsArchiveRatingIntegrationTest {
         assertEquals(body, restored.content)
         assertEquals(ArticleContentCoverage.WEBPAGE_FULL_TEXT, restored.contentCoverage)
         assertEquals(body, database.getArticlesForReclassification(10, 11).single().content)
-        assertEquals(0, database.getArticlesNeedingContentFetch(10, System.currentTimeMillis()).size)
+        assertEquals(0, database.getArticlesNeedingContentFetch(10, System.currentTimeMillis(), System.currentTimeMillis() - 7 * 24 * 60 * 60 * 1000L).size)
     }
 
 }
