@@ -502,7 +502,8 @@ object ImpactRatingEngine {
                 val markerText = normalize(marker)
                 val markerIndex = normalized.lastIndexOf(markerText, factIndex)
                 val gap = factIndex - (markerIndex + markerText.length)
-                markerIndex >= 0 && gap in 0..if (markerText in listOf("没有确认", "未确认")) 12 else 4
+                val maxGap = if (markerText == "没有确认" || markerText == "未确认") 12 else 4
+                markerIndex >= 0 && gap in 0..maxGap
             }
             val speculative = speculativeMarkers.any { marker ->
                 val markerText = normalize(marker)
