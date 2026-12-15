@@ -272,7 +272,7 @@ class NewsArchiveDbHelper(context: Context) :
         val result = mutableListOf<ArchivedArticle>()
         readableDatabase.rawQuery(
             """
-            SELECT a.title, a.link, a.published_at, a.summary, a.publisher
+            SELECT a.title, a.link, a.published_at, a.summary, a.content_compressed, a.publisher
             FROM articles a
             INNER JOIN article_categories c ON c.article_link = a.link
             WHERE c.category = ?
@@ -291,7 +291,9 @@ class NewsArchiveDbHelper(context: Context) :
                         publishedAt = cursor.getString(2),
                         summary = cursor.getString(3),
                         categories = listOf(category),
-                        publisher = cursor.getString(4).orEmpty()
+                        content = if (cursor.isNull(4)) "" else
+                            ArticleContentCompression.decompress(cursor.getBlob(4)),
+                        publisher = cursor.getString(5).orEmpty()
                     )
                 )
             }
