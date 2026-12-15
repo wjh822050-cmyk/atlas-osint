@@ -1,7 +1,6 @@
 package com.atlasosint.app
 
 import android.content.Context
-import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -67,7 +66,6 @@ object NewsRefreshScheduler {
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
         )
-        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
         .build()
 
     internal const val REFRESH_INTERVAL_MINUTES = 15L
