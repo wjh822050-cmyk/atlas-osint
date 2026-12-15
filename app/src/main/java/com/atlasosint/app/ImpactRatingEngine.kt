@@ -98,7 +98,12 @@ object ImpactRatingEngine {
         val evidenceText = if (rawBody.isBlank()) rawTitle else "$rawTitle。$rawBody"
         val text = normalize(evidenceText)
 
-        if (containsAny(text, insufficientEvidence)) {
+        val factSegments = splitSegments(evidenceText)
+        val realizedSegments = factSegments.filter(::isConfirmedRealizedSegment)
+        val hasRealizedEvidence = realizedSegments.isNotEmpty()
+        val analysisText = if (hasRealizedEvidence) realizedSegments.joinToString("。") else text
+
+        if (!hasRealizedEvidence && factSegments.any { containsAny(it, insufficientEvidence) }) {
             return unrated(
                 ImpactRatingStatus.INSUFFICIENT_EVIDENCE,
                 evidenceText,
@@ -108,8 +113,6 @@ object ImpactRatingEngine {
             )
         }
 
-        val hasRealizedEvidence = containsAny(text, realizedEvent) &&
-            !containsAny(text, explicitNoRealizedImpact)
         if (!hasRealizedEvidence && containsAny(text, unrealizedOnly)) {
             return unrated(
                 ImpactRatingStatus.NOT_YET_REALIZED,
@@ -120,7 +123,7 @@ object ImpactRatingEngine {
             )
         }
 
-        if (!containsAny(text, realizedEvent)) {
+        if (!hasRealizedEvidence) {
             return unrated(
                 ImpactRatingStatus.INSUFFICIENT_EVIDENCE,
                 evidenceText,
@@ -130,41 +133,43 @@ object ImpactRatingEngine {
             )
         }
 
-        val global = containsAny(text, globalScope)
-        val crossBorder = containsAny(text, crossBorderScope)
-        val national = containsAny(text, nationalScope)
-        val severe = containsAny(text, severeConsequences)
-        val significant = containsAny(text, significantConsequences)
-        val critical = containsAny(text, criticalSystems)
-        val catastrophicGlobal = containsAny(text, globalSystemBreakdown)
-        val contained = containsAny(text, recoveredOrContained)
+        // Only confirmed, non-negated factual segments contribute to impact dimensions.
+        // A separate sentence/clause saying "no impact" cannot erase a realized event.
+        val global = containsAny(analysisText, globalScope)
+        val crossBorder = containsAny(analysisText, crossBorderScope)
+        val national = containsAny(analysisText, nationalScope)
+        val severe = containsAny(analysisText, severeConsequences)
+        val significant = containsAny(analysisText, significantConsequences)
+        val critical = containsAny(analysisText, criticalSystems)
+        val catastrophicGlobal = containsAny(analysisText, globalSystemBreakdown)
+        val contained = containsAny(analysisText, recoveredOrContained)
 
         // Level 5 requires both global reach and confirmed systemic/catastrophic outcomes.
         if (global && catastrophicGlobal && severe &&
-            (containsAny(text, listOf("长期", "持续", "根本变化", "根本重构", "瓦解", "灾难性")))) {
+            (containsAny(analysisText, listOf("长期", "持续", "根本变化", "根本重构", "瓦解", "灾难性")))) {
             return rated(5, evidenceText, "全球", "已确认的全球性灾难或关键系统性崩溃，达到极端影响门槛。")
         }
 
         // A confirmed localized nuclear use can be a level-4 regional strategic crisis,
         // but the word "nuclear" alone never triggers level 5.
-        val actualNuclearUse = containsAny(text, listOf("核武器实际使用", "核武器使用", "核武器在"))
-        val regionalStrategicShift = containsAny(text, listOf("区域安全格局剧变", "区域安全格局改变"))
+        val actualNuclearUse = containsAny(analysisText, listOf("核武器实际使用", "核武器使用", "核武器在"))
+        val regionalStrategicShift = containsAny(analysisText, listOf("区域安全格局剧变", "区域安全格局改变"))
         if (actualNuclearUse && severe && regionalStrategicShift && !global) {
             return rated(4, evidenceText, "区域", "实际后果造成严重局部破坏并引发区域战略格局剧变，但没有全球性灾难证据。")
         }
 
         if (crossBorder && severe &&
-            (critical || containsAny(text, listOf("持续军事行动", "供应危机", "金融危机", "基础设施", "难民")))) {
+            (critical || containsAny(analysisText, listOf("持续军事行动", "供应危机", "金融危机", "基础设施", "难民")))) {
             return rated(4, evidenceText, "跨国/区域", "多个国家或重要区域已遭受广泛、持续的严重冲击。")
         }
 
         if (national && severe && critical &&
-            containsAny(text, listOf("多省", "连续数日", "严重攻击", "抢修困难", "长期"))) {
+            containsAny(analysisText, listOf("多省", "连续数日", "严重攻击", "抢修困难", "长期"))) {
             return rated(4, evidenceText, "国家级", "国家关键基础设施或核心公共服务出现大范围严重失灵。")
         }
 
         if (national && (significant || severe) &&
-            (containsAny(text, listOf("多个行业", "多个主要城市", "全国铁路", "全国性政策", "全国多个行业", "调整国内财政和外交政策")))) {
+            (containsAny(analysisText, listOf("多个行业", "多个主要城市", "全国铁路", "全国性政策", "全国多个行业", "调整国内财政和外交政策")))) {
             return rated(3, evidenceText, "国家/多地区", "影响已扩展到全国、多地区或多个重要行业，但基本制度和系统仍保持运行。")
         }
 
@@ -172,17 +177,17 @@ object ImpactRatingEngine {
             return rated(3, evidenceText, "跨国", "已产生实质跨国影响，但现有事实未显示全球关键系统性冲击。")
         }
 
-        if (containsAny(text, listOf("国际法院", "具有约束力的裁决")) &&
-            containsAny(text, listOf("两国", "双方", "法律义务", "正式执行"))) {
+        if (containsAny(analysisText, listOf("国际法院", "具有约束力的裁决")) &&
+            containsAny(analysisText, listOf("两国", "双方", "法律义务", "正式执行"))) {
             return rated(3, evidenceText, "跨国", "跨国司法裁决已改变相关方的法律义务并启动执行程序。")
         }
 
-        if (containsAny(text, listOf("城市", "一个省份", "单一工厂", "单一企业", "一家地区性银行", "单一边境")) &&
-            (significant || severe || critical || containsAny(text, listOf("停产", "停电", "交火", "泄露", "条例")))) {
+        if (containsAny(analysisText, listOf("城市", "一个省份", "单一工厂", "单一企业", "一家地区性银行", "单一边境")) &&
+            (significant || severe || critical || containsAny(analysisText, listOf("停产", "停电", "交火", "泄露", "条例")))) {
             return rated(2, evidenceText, "局部/地区/单一领域", "事件造成了可观察的局部或单一领域影响，但范围有限且仍可控制或恢复。")
         }
 
-        if (containsAny(text, listOf("仅一处", "常规人事任命", "例行会晤", "季度产品更新", "小型仓库", "短暂下跌", "大规模军事演习", "维护停机")) ||
+        if (containsAny(analysisText, listOf("仅一处", "常规人事任命", "例行会晤", "季度产品更新", "小型仓库", "短暂下跌", "大规模军事演习", "维护停机")) ||
             (contained && !significant && !severe)) {
             return rated(1, evidenceText, "局部", "已确认事件的实际后果轻微、局部或迅速受控，没有证据显示产生更广泛的系统影响。")
         }
@@ -212,7 +217,7 @@ object ImpactRatingEngine {
             ratingStatus = ImpactRatingStatus.RATED,
             label = labels.getValue(level),
             reason = reason,
-            evidence = evidence.take(500),
+            evidence = extractSupportingEvidence(evidence).take(500),
             scope = scope,
             uncertainty = "仅依据当前报道中可识别的事实；若后续出现新的已确认影响，应重新评级。",
             eventStatus = inferEventStatus(evidence)
@@ -254,6 +259,26 @@ object ImpactRatingEngine {
         containsAny(text, listOf("已结束", "迅速扑灭", "随后停火", "当日恢复", "已经结束")) -> "已结束"
         containsAny(text, listOf("持续中", "长期", "连续数日", "持续军事行动", "持续受影响")) -> "持续中"
         else -> "已发生或已确认"
+    }
+
+    private val speculativeMarkers = listOf(
+        "预测", "预计", "可能", "或将", "计划", "提议", "威胁", "不排除",
+        "假设", "如果", "若是", "据称", "传闻"
+    )
+
+    private fun splitSegments(value: String): List<String> =
+        value.split(Regex("[。！？!?；;，,\\n]+|但是|然而|不过|但"))
+            .map(::normalize)
+            .filter { it.isNotBlank() }
+
+    private fun isConfirmedRealizedSegment(segment: String): Boolean =
+        containsAny(segment, realizedEvent) &&
+            !containsAny(segment, explicitNoRealizedImpact) &&
+            !containsAny(segment, speculativeMarkers)
+
+    private fun extractSupportingEvidence(value: String): String {
+        val supporting = splitSegments(value).filter(::isConfirmedRealizedSegment)
+        return supporting.joinToString("；").ifBlank { value }
     }
 
     private fun normalize(value: String): String =
