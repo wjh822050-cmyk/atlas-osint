@@ -123,9 +123,18 @@ object ImpactRatingEngine {
         val factSegments = splitSegments(evidenceText)
         val realizedSegments = factSegments.filter(::isConfirmedRealizedSegment)
         val hasRealizedEvidence = realizedSegments.isNotEmpty()
-        // Never combine impact dimensions from separate sentences/events. Pick the single
-        // confirmed event segment with the strongest internally supported evidence instead.
-        val analysisText = realizedSegments.maxByOrNull { segment ->
+        // Keep facts from separate clauses together only when they share an explicit
+        // realized-event marker. This lets a headline and its matching body substantiate
+        // one event without combining unrelated events that happen to share scope/severity.
+        val analysisCandidates = buildList {
+            addAll(realizedSegments)
+            realizedSegments.forEachIndexed { index, first ->
+                realizedSegments.drop(index + 1).forEach { second ->
+                    if (sharesRealizedEvent(first, second)) add("$first。$second")
+                }
+            }
+        }
+        val analysisText = analysisCandidates.maxByOrNull { segment ->
             listOf(
                 globalScope, crossBorderScope, nationalScope, severeConsequences,
                 significantConsequences, criticalSystems, globalSystemBreakdown
@@ -187,6 +196,15 @@ object ImpactRatingEngine {
         val critical = containsAny(analysisText, criticalSystems)
         val catastrophicGlobal = containsAny(analysisText, globalSystemBreakdown)
         val contained = containsAny(analysisText, recoveredOrContained)
+
+        // Routine realized actions with no demonstrated material consequence remain level 1,
+        // even when the report mentions two countries or a national institution.
+        if (containsAny(analysisText, listOf(
+                "仅一处", "常规人事任命", "例行会晤", "季度产品更新", "小型仓库",
+                "短暂下跌", "大规模军事演习", "演习按计划进行", "维护停机"
+            )) && !severe && !significant && !critical) {
+            return rated(1, evidenceText, "局部", "已确认事件的实际后果轻微或常规，没有证据显示产生更广泛的系统影响。")
+        }
 
         // Level 5 requires both global reach and confirmed systemic/catastrophic outcomes.
         if (global && catastrophicGlobal && severe &&
@@ -311,9 +329,14 @@ object ImpactRatingEngine {
     )
 
     private fun splitSegments(value: String): List<String> =
-        value.split(Regex("[。！？!?；;\\n]+|但是|然而|不过|但"))
+        value.split(Regex("[。！？!?；;，,\\n]+|但是|然而|不过|但"))
             .map(::normalize)
             .filter { it.isNotBlank() }
+
+    private fun sharesRealizedEvent(first: String, second: String): Boolean {
+        val firstMarkers = realizedEvent.filter { first.contains(normalize(it)) }
+        return firstMarkers.any { marker -> second.contains(normalize(marker)) }
+    }
 
     private val negationMarkers = listOf(
         "没有", "并没有", "并未", "未曾", "尚未", "未见", "未出现",
