@@ -24,6 +24,7 @@ class NewsRefreshWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        if (!NewsRefreshGate.tryAcquire()) return@withContext Result.retry()
         val db = NewsArchiveDbHelper(applicationContext)
         try {
             val articles = fetchFeed()
@@ -67,63 +68,43 @@ class NewsRefreshWorker(
         } catch (error: Exception) {
             if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
         } finally {
+            NewsRefreshGate.release()
             db.close()
         }
     }
 
-    private suspend fun fetchFeed(): List<FeedArticle> {
-        val combined = mutableListOf<FeedArticle>()
-        var failedFeeds = 0
-        NewsRssFeeds.all.forEach { feed ->
-            try {
-                combined += fetchSingleFeed(feed)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                failedFeeds++
-            }
-        }
-        // Generate per-section RSS-equivalent entries from the Chinese site's live listing pages.
-        ChosunChineseSectionFeeds.all.forEach { source ->
-            try {
-                combined += fetchChosunSection(source)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                failedFeeds++
-            }
-        }
-
-        // Fetch the uncovered CCTV and Xinhua section pages concurrently, with a
-        // small bound so a full refresh does not create dozens of simultaneous requests.
-        val sectionResults = coroutineScope {
-            val semaphore = Semaphore(6)
-            GeneratedNewsSectionFeeds.all.map { source ->
-                async(Dispatchers.IO) {
-                    semaphore.withPermit {
-                        try {
-                            fetchGeneratedSection(source) to false
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            emptyList<FeedArticle>() to true
-                        }
+    private suspend fun fetchFeed(): List<FeedArticle> = coroutineScope {
+        val semaphore = Semaphore(6)
+        val results = NewsSourceCatalog.all.map { source ->
+            async(Dispatchers.IO) {
+                semaphore.withPermit {
+                    try {
+                        fetchNewsSource(source) to false
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList<FeedArticle>() to true
                     }
                 }
-            }.awaitAll()
-        }
-        failedFeeds += sectionResults.count { it.second }
-        sectionResults.forEach { (articles, _) -> combined += articles }
+            }
+        }.awaitAll()
+
+        val combined = results.flatMap { it.first }
+        val failedFeeds = results.count { it.second }
         val uniqueArticles = combined.distinctBy { it.link }
         if (uniqueArticles.isEmpty()) {
             throw IOException(
-                "All configured news sources failed: $failedFeeds/" +
-                    (NewsRssFeeds.all.size + ChosunChineseSectionFeeds.all.size + GeneratedNewsSectionFeeds.all.size)
+                "All configured news sources failed: $failedFeeds/${NewsSourceCatalog.all.size}"
             )
         }
-        return uniqueArticles
+        uniqueArticles
     }
 
+    private fun fetchNewsSource(source: NewsSource): List<FeedArticle> = when (source) {
+        is NewsSource.Rss -> fetchSingleFeed(source.feed)
+        is NewsSource.ChosunSection -> fetchChosunSection(source.section)
+        is NewsSource.GeneratedSection -> fetchGeneratedSection(source.section)
+    }
 
     private fun fetchChosunSection(source: ChosunSectionSource): List<FeedArticle> {
         val connection = (URL(source.listingUrl).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
