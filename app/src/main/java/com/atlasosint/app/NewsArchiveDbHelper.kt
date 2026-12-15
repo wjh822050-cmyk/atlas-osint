@@ -75,6 +75,7 @@ class NewsArchiveDbHelper(context: Context) :
         )
         db.execSQL("CREATE INDEX idx_article_categories_category ON article_categories(category)")
         db.execSQL("CREATE INDEX idx_articles_published_at ON articles(published_at)")
+        db.execSQL("CREATE INDEX idx_articles_link_status_checked_at ON articles(link_status, link_checked_at)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -180,6 +181,7 @@ class NewsArchiveDbHelper(context: Context) :
             // Keep unreachable articles in the archive and hide them only after confirmed 404/410.
             db.execSQL("ALTER TABLE articles ADD COLUMN link_status TEXT NOT NULL DEFAULT 'unknown'")
             db.execSQL("ALTER TABLE articles ADD COLUMN link_checked_at INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("CREATE INDEX idx_articles_link_status_checked_at ON articles(link_status, link_checked_at)")
         }
     }
 
