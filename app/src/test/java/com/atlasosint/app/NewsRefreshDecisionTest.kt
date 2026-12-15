@@ -10,9 +10,17 @@ class NewsRefreshDecisionTest {
     }
 
     @Test
-    fun anyActuallySavedNewArticleStopsEvenWhenAnotherSourceFailed() {
+    fun savedNewArticlesDoNotStopFutureRefreshes() {
         assertEquals(
-            NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES,
+            NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL,
+            NewsRefreshDecision.decide(savedArticleCount = 1, succeededSources = 5, failedSources = 0, totalSources = 5)
+        )
+    }
+
+    @Test
+    fun partialSourceFailureRetriesOnTheNextScheduledIntervalEvenIfSomeArticlesWereSaved() {
+        assertEquals(
+            NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL,
             NewsRefreshDecision.decide(savedArticleCount = 1, succeededSources = 4, failedSources = 1, totalSources = 5)
         )
     }
