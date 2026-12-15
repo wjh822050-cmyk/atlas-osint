@@ -400,4 +400,25 @@ class ImpactRatingEngineTest {
         )
     }
 
+    @Test
+    fun negatedUnrelatedConsequencesDoNotEraseConfirmedEvents() {
+        val limitedCyber = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "英国能源行业小规模网络攻击影响有限",
+                content = "英国政府确认能源行业一个小规模目标遭网络攻击，官方评估称影响有限，未威胁能源供应；没有出现大范围停电或服务中断。"
+            )
+        )
+        assertEquals(ImpactRatingStatus.RATED, limitedCyber.ratingStatus)
+        assertEquals(1, limitedCyber.level)
+
+        val globalEnergy = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "全球油气贸易发生严重中断",
+                content = "全球范围内油气贸易发生严重中断，多个国家能源供应持续受影响；没有证据显示全球金融结算系统崩溃。"
+            )
+        )
+        assertEquals(ImpactRatingStatus.RATED, globalEnergy.ratingStatus)
+        assertEquals(4, globalEnergy.level)
+    }
+
 }
