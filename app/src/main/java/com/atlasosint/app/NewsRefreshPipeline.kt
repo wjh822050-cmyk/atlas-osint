@@ -39,6 +39,8 @@ internal object NewsRefreshPipeline {
 
     fun collectFeeds(
         executor: ExecutorService,
+        sources: List<NewsSource> = NewsSourceCatalog.all,
+        sourceFetcher: ((NewsSource) -> List<NewsFeedArticle>)? = null,
         ensureActive: () -> Unit = {},
         onConnectionsOpened: (HttpsURLConnection) -> Unit = {},
         onConnectionsClosed: (HttpsURLConnection) -> Unit = {},
@@ -53,7 +55,8 @@ internal object NewsRefreshPipeline {
             sources.forEach { source ->
                 tasks += completion.submit {
                     ensureActive()
-                    fetchSource(source, ensureActive, onConnectionsOpened, onConnectionsClosed)
+                    sourceFetcher?.invoke(source)
+                        ?: fetchSource(source, ensureActive, onConnectionsOpened, onConnectionsClosed)
                 }
             }
             onTasksSubmitted(tasks)
