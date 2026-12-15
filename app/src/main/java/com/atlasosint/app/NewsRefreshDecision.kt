@@ -4,7 +4,7 @@ package com.atlasosint.app
 internal enum class NewsRefreshDecision {
     STOP_AFTER_NEW_ARTICLES,
     CONTINUE_ON_NEXT_INTERVAL,
-    RETRY_AFTER_SOURCE_FAILURE;
+    RETRY_ON_NEXT_INTERVAL;
 
     companion object {
         fun decide(
@@ -18,9 +18,9 @@ internal enum class NewsRefreshDecision {
             require(succeededSources + failedSources == totalSources)
             return when {
                 savedArticleCount > 0 -> STOP_AFTER_NEW_ARTICLES
-                failedSources > 0 || succeededSources == 0 -> RETRY_AFTER_SOURCE_FAILURE
+                failedSources > 0 || succeededSources == 0 -> RETRY_ON_NEXT_INTERVAL
                 succeededSources == totalSources -> CONTINUE_ON_NEXT_INTERVAL
-                else -> RETRY_AFTER_SOURCE_FAILURE
+                else -> RETRY_ON_NEXT_INTERVAL
             }
         }
     }
