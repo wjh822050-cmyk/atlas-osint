@@ -23,7 +23,7 @@ class NewsRefreshDecisionTest {
     @Test
     fun duplicateOldArticlesWaitForNextScheduledInterval() {
         assertEquals(
-            NewsRefreshDecision.CONTINUE_IMMEDIATELY,
+            NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL,
             NewsRefreshDecision.decide(savedArticleCount = 0, succeededSources = 3, failedSources = 0, totalSources = 3)
         )
     }
