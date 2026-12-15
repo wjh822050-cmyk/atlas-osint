@@ -127,15 +127,18 @@ class MainActivity : Activity() {
             }
         }
 
-        // A foreground re-entry supersedes any stale failure retry from the previous session.
+        // A foreground session starts one immediate round, then checks at fixed intervals.
+        NewsRefreshScheduler.resumeAutoRefresh(this)
         mainHandler.removeCallbacks(failureRetryRunnable)
-        // Render local data first; start collection immediately without blocking the UI.
         loadNewsFeeds()
+        mainHandler.removeCallbacks(autoRefreshRunnable)
+        mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
     }
 
     override fun onStop() {
         appIsForeground = false
         mainHandler.removeCallbacks(failureRetryRunnable)
+        mainHandler.removeCallbacks(autoRefreshRunnable)
         NewsRefreshGate.cancelPending(pendingRefreshCallback)
         activeFeedTasks.forEach { task -> task.cancel(true) }
         activeFeedTasks.clear()
@@ -146,13 +149,27 @@ class MainActivity : Activity() {
     private val pendingRefreshCallback: (Boolean) -> Unit = { shouldStartRefresh ->
         mainHandler.post {
             if (appIsForeground && !isFinishing && !isDestroyed) {
-                if (shouldStartRefresh) loadNewsFeeds() else refreshCategoryCountsFromArchive()
+                refreshCategoryCountsFromArchive()
             }
         }
     }
 
     private val failureRetryRunnable = Runnable {
         if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds()
+    }
+
+    private val autoRefreshRunnable = object : Runnable {
+        override fun run() {
+            if (!appIsForeground || isFinishing || isDestroyed ||
+                NewsRefreshScheduler.isAutoRefreshStopped(this@MainActivity)
+            ) return
+            loadNewsFeeds()
+            if (appIsForeground && !isFinishing && !isDestroyed &&
+                !NewsRefreshScheduler.isAutoRefreshStopped(this@MainActivity)
+            ) {
+                mainHandler.postDelayed(this, AUTO_REFRESH_INTERVAL_MS)
+            }
+        }
     }
 
     private fun loadNewsFeeds() {
@@ -162,7 +179,6 @@ class MainActivity : Activity() {
         statusView.text = "正在等待全部新闻源完成采集…"
         try {
             refreshCoordinator.execute {
-                var repeatImmediately = false
                 var retryAfterFailure = false
                 var foundNewArticles = false
                 try {
@@ -173,6 +189,7 @@ class MainActivity : Activity() {
                     when (NewsRefreshDecision.decide(savedCount, round.succeededSources, round.failedSources, round.totalSources)) {
                         NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> {
                             mainHandler.removeCallbacks(failureRetryRunnable)
+                            mainHandler.removeCallbacks(autoRefreshRunnable)
                             NewsRefreshScheduler.stopBackgroundRefresh(applicationContext)
                             mainHandler.post { if (appIsForeground) statusView.text = "发现并保存 $savedCount 条新报道，自动采集已停止。" }
                             articleProcessingExecutor.execute { runCatching { enrichPendingArticleBodies() }; if (appIsForeground) reclassificationExecutor.execute { reclassifyArchive() } }
@@ -181,9 +198,8 @@ class MainActivity : Activity() {
                             retryAfterFailure = true
                             mainHandler.post { if (appIsForeground) statusView.text = "本轮有 ${round.failedSources}/${round.totalSources} 个来源失败；稍后重试。" }
                         }
-                        NewsRefreshDecision.CONTINUE_IMMEDIATELY -> {
-                            repeatImmediately = true
-                            mainHandler.post { if (appIsForeground) statusView.text = "全部 ${round.totalSources} 个新闻源均已完成，没有新报道；立即开始下一轮。" }
+                        NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL -> {
+                            mainHandler.post { if (appIsForeground) statusView.text = "全部 ${round.totalSources} 个新闻源均已完成，没有新报道；将在 15 分钟后再次检查。" }
                         }
                     }
                 } catch (error: Exception) {
@@ -192,10 +208,8 @@ class MainActivity : Activity() {
                 } finally {
                     releaseRefreshGate(gateToken, resumePending = !foundNewArticles)
                 }
-                if (appIsForeground && repeatImmediately) loadNewsFeeds()
-                else if (appIsForeground && retryAfterFailure) {
-                    mainHandler.removeCallbacks(failureRetryRunnable)
-                    mainHandler.postDelayed(failureRetryRunnable, REFRESH_FAILURE_BACKOFF_MS)
+                if (appIsForeground && retryAfterFailure) {
+                    mainHandler.post { if (appIsForeground) statusView.text = "本轮采集未完整完成；将在下一个固定检查周期重试。" }
                 }
             }
         } catch (error: Exception) {
@@ -759,6 +773,7 @@ class MainActivity : Activity() {
         // Keep the shared lease until the cancelled collection exits its finally block.
         appIsForeground = false
         mainHandler.removeCallbacks(failureRetryRunnable)
+        mainHandler.removeCallbacks(autoRefreshRunnable)
         NewsRefreshGate.cancelPending(pendingRefreshCallback)
         activeFeedTasks.forEach { task -> task.cancel(true) }
         activeFeedConnections.forEach { connection -> connection.disconnect() }
@@ -784,7 +799,7 @@ class MainActivity : Activity() {
     )
 
     companion object {
-        private const val REFRESH_FAILURE_BACKOFF_MS = 30_000L
+        private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
         private const val MAX_PARALLEL_FEEDS = 8
         private const val MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH = 3
         private const val CONTENT_FETCH_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000L
