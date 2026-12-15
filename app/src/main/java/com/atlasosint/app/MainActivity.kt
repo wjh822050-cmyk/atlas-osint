@@ -468,7 +468,7 @@ class MainActivity : Activity() {
         }
         val details = buildString {
             append("判定：").append(rating.label)
-            append("\\n材料覆盖：").append(coverageNote)
+            append("\n材料覆盖：").append(coverageNote)
             append("\n影响范围：").append(rating.scope)
             append("\n事件状态：").append(rating.eventStatus)
             append("\n\n判断依据：").append(rating.reason)
