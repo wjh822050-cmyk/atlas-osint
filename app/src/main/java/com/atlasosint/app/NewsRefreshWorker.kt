@@ -29,7 +29,6 @@ class NewsRefreshWorker(
         }
         val gateToken = NewsRefreshGate.tryAcquire() ?: return@withContext Result.success()
         var archiveDb: NewsArchiveDbHelper? = null
-        var foundNewArticles = false
         try {
             val db = NewsArchiveDbHelper(applicationContext)
             archiveDb = db
@@ -54,7 +53,6 @@ class NewsRefreshWorker(
                 )
             }
             val insertedCount = if (classified.isNotEmpty()) db.saveArticles(classified) else 0
-            foundNewArticles = insertedCount > 0
             enrichPendingArticleBodies(db)
 
             // Keep existing saved reports on the current deterministic rules as well.
@@ -73,7 +71,6 @@ class NewsRefreshWorker(
             }
             when (NewsRefreshDecision.decide(insertedCount, round.succeededSources, round.failedSources, NewsSourceCatalog.all.size)) {
                 NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> {
-                    foundNewArticles = true
                     NewsRefreshScheduler.markAutoRefreshStopped(applicationContext)
                     Result.success()
                 }
