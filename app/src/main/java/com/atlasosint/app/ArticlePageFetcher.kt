@@ -101,9 +101,9 @@ internal class ArticlePageFetcher(
     }
 
     companion object {
-        private const val CONNECT_TIMEOUT_MS = 8_000
-        private const val READ_TIMEOUT_MS = 12_000
-        private const val MAX_REDIRECTS = 5
+        private const val CONNECT_TIMEOUT_MS = 5_000
+        private const val READ_TIMEOUT_MS = 8_000
+        private const val MAX_REDIRECTS = 3
         private const val MAX_RESPONSE_BYTES = 1 * 1024 * 1024
         private const val MIN_BODY_CHARACTERS = 180
         private const val MAX_BODY_CHARACTERS = 100_000
