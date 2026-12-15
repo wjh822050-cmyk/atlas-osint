@@ -198,7 +198,7 @@ class MainActivity : Activity() {
                 }
             }
         } catch (error: Exception) {
-            releaseRefreshGate(gateToken)
+            releaseRefreshGate(gateToken, resumePending = false)
             showRefreshFailure(error)
         }
     }
