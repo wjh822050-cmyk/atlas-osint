@@ -322,7 +322,7 @@ class NewsArchiveRatingIntegrationTest {
         val duplicateRoundInserted = database.saveArticles(listOf(first, second))
         assertEquals(0, duplicateRoundInserted)
         assertEquals(
-            NewsRefreshDecision.CONTINUE_IMMEDIATELY,
+            NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL,
             NewsRefreshDecision.decide(duplicateRoundInserted, 4, 0, 4)
         )
 
