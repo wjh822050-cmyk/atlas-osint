@@ -49,11 +49,14 @@ internal data class NewsRssFeed(
         if (!domainMatches) return false
         val path = uri.path.orEmpty()
         return when (sourceName) {
-            "BBC中文网" -> path.startsWith("/zhongwen/")
+            "美国之音中文网" -> path.startsWith("/a/") && path.endsWith(".html")
+            "BBC中文网" -> path.startsWith("/zhongwen/articles/")
             "德国之声中文网" -> path.startsWith("/zh/")
             "中央社" -> path.startsWith("/news/")
             "中央社（Focus Taiwan 英文）" -> path.isNotBlank() && path != "/"
             "新华社" -> Regex("^/(?:[A-Za-z0-9_-]+/)*20\\d{6}/[A-Fa-f0-9]{32}/c\\.html$").matches(path)
+            "央视新闻（RSSHub）" ->
+                Regex("^/(?:20\\d{2}/\\d{2}/\\d{2}/ART[A-Za-z0-9]+|news/[^/]+)\\.shtml$").matches(path)
             "朝鲜日报中文网（FeedX 综合 RSS）" ->
                 path == "/client/news/viw.asp" &&
                     Regex("(?:^|&)nNewsNumb=\\d+(?:&|$)").containsMatchIn(uri.rawQuery.orEmpty())
@@ -161,7 +164,8 @@ internal object NewsRssFeeds {
             (host == "bbc.com" || host.endsWith(".bbc.com") ||
                 host == "bbc.co.uk" || host.endsWith(".bbc.co.uk")) &&
                 path.startsWith("/zhongwen/") -> "BBC中文网"
-            host == "voachinese.com" || host.endsWith(".voachinese.com") ->
+            (host == "voachinese.com" || host.endsWith(".voachinese.com")) &&
+                path.startsWith("/a/") && path.endsWith(".html") ->
                 "美国之音中文网"
             (host == "dw.com" || host.endsWith(".dw.com")) && path.startsWith("/zh/") ->
                 "德国之声中文网"
@@ -175,6 +179,8 @@ internal object NewsRssFeeds {
                 Regex("^/(?:[A-Za-z0-9_-]+/)*20\\d{6}/[A-Fa-f0-9]{32}/c\\.html$").matches(path) -> "新华社"
             (host == "cctv.cn" || host.endsWith(".cctv.cn") || host == "cctv.com" || host.endsWith(".cctv.com")) &&
                 Regex("^/20\\d{2}/\\d{2}/\\d{2}/ART[A-Za-z0-9]+\\.shtml$").matches(path) -> "央视新闻"
+            host == "news.cctv.com" &&
+                Regex("^/(?:20\\d{2}/\\d{2}/\\d{2}/ART[A-Za-z0-9]+|news/[^/]+)\\.shtml$").matches(path) -> "央视新闻"
             host == "cnnews.chosun.com" && path == "/client/news/viw.asp" ->
                 "朝鲜日报中文网"
             else -> "未知来源"
