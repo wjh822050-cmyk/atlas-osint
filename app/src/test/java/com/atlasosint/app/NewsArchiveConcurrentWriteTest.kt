@@ -52,7 +52,7 @@ class NewsArchiveConcurrentWriteTest {
             start.countDown()
             assertEquals(40, first.get(30, TimeUnit.SECONDS))
             assertEquals(40, second.get(30, TimeUnit.SECONDS))
-            assertEquals(80, firstDb.getCategoryCounts()["并发写入验证"])
+            assertEquals(80, firstDb.getCategoryCounts()["并发写入验证"] ?: 0)
         } finally {
             writers.shutdownNow()
         }
