@@ -459,13 +459,13 @@ class MainActivity : Activity() {
     private fun showImpactRatingDetails(rating: ImpactRating) {
         val details = buildString {
             append("判定：").append(rating.label)
-            append("\\n影响范围：").append(rating.scope)
-            append("\\n事件状态：").append(rating.eventStatus)
-            append("\\n\\n判断依据：").append(rating.reason)
+            append("\n影响范围：").append(rating.scope)
+            append("\n事件状态：").append(rating.eventStatus)
+            append("\n\n判断依据：").append(rating.reason)
             if (rating.evidence.isNotBlank()) {
-                append("\\n\\n事实片段：").append(rating.evidence)
+                append("\n\n事实片段：").append(rating.evidence)
             }
-            append("\\n\\n不确定性：").append(rating.uncertainty)
+            append("\n\n不确定性：").append(rating.uncertainty)
         }
         AlertDialog.Builder(this)
             .setTitle("报道影响评级详情")
