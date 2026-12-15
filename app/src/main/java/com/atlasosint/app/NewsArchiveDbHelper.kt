@@ -13,7 +13,8 @@ data class ArchivedArticle(
     val categories: List<String>,
     val classificationVersion: Int = 0,
     val content: String = "",
-    val publisher: String = ""
+    val publisher: String = "",
+    val contentCoverage: ArticleContentCoverage = ArticleContentCoverage.UNKNOWN
 )
 
 class NewsArchiveDbHelper(context: Context) :
@@ -36,7 +37,8 @@ class NewsArchiveDbHelper(context: Context) :
                 saved_at INTEGER NOT NULL,
                 classification_version INTEGER NOT NULL DEFAULT 0,
                 content_compressed BLOB,
-                publisher TEXT NOT NULL DEFAULT ''
+                publisher TEXT NOT NULL DEFAULT '',
+                content_coverage TEXT NOT NULL DEFAULT 'unknown'
             )
             """.trimIndent()
         )
@@ -153,6 +155,10 @@ class NewsArchiveDbHelper(context: Context) :
             // Publisher labels are intentionally removed from the article list UI and archive.
             db.execSQL("UPDATE articles SET publisher = ''")
         }
+        if (oldVersion < 11) {
+            // Legacy RSS text mixed summaries and body fields; completeness cannot be inferred.
+            db.execSQL("ALTER TABLE articles ADD COLUMN content_coverage TEXT NOT NULL DEFAULT 'unknown'")
+        }
     }
 
     fun saveArticles(articles: List<ArchivedArticle>) {
@@ -165,8 +171,13 @@ class NewsArchiveDbHelper(context: Context) :
                     .filter { it.isNotBlank() }
                     .distinct()
                 val existingBody = if (article.content.isBlank()) {
-                    db.rawQuery("SELECT content_compressed FROM articles WHERE link = ?", arrayOf(article.link)).use { cursor ->
-                        if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getBlob(0) else null
+                    db.rawQuery(
+                        "SELECT content_compressed, content_coverage FROM articles WHERE link = ?",
+                        arrayOf(article.link)
+                    ).use { cursor ->
+                        if (cursor.moveToFirst() && !cursor.isNull(0)) {
+                            cursor.getBlob(0) to cursor.getString(1).orEmpty()
+                        } else null
                     }
                 } else null
                 val values = ContentValues().apply {
@@ -175,8 +186,15 @@ class NewsArchiveDbHelper(context: Context) :
                     put("published_at", article.publishedAt)
                     put("published_at_epoch", NewsPublicationTime.parseEpochMillis(article.publishedAt) ?: 0L)
                     put("summary", article.summary.take(MAX_SUMMARY_LENGTH))
-                    if (article.content.isNotBlank()) put("content_compressed", ArticleContentCompression.compress(article.content))
-                    else if (existingBody != null) put("content_compressed", existingBody)
+                    if (article.content.isNotBlank()) {
+                        put("content_compressed", ArticleContentCompression.compress(article.content))
+                        put("content_coverage", article.contentCoverage.dbValue)
+                    } else if (existingBody != null) {
+                        put("content_compressed", existingBody.first)
+                        put("content_coverage", existingBody.second)
+                    } else {
+                        put("content_coverage", article.contentCoverage.dbValue)
+                    }
                     put("saved_at", System.currentTimeMillis())
                     put("classification_version", article.classificationVersion)
                     put("publisher", "")
@@ -272,7 +290,7 @@ class NewsArchiveDbHelper(context: Context) :
         val result = mutableListOf<ArchivedArticle>()
         readableDatabase.rawQuery(
             """
-            SELECT a.title, a.link, a.published_at, a.summary, a.content_compressed, a.publisher
+            SELECT a.title, a.link, a.published_at, a.summary, a.content_compressed, a.publisher, a.content_coverage
             FROM articles a
             INNER JOIN article_categories c ON c.article_link = a.link
             WHERE c.category = ?
@@ -293,7 +311,8 @@ class NewsArchiveDbHelper(context: Context) :
                         categories = listOf(category),
                         content = if (cursor.isNull(4)) "" else
                             ArticleContentCompression.decompress(cursor.getBlob(4)),
-                        publisher = cursor.getString(5).orEmpty()
+                        publisher = cursor.getString(5).orEmpty(),
+                        contentCoverage = ArticleContentCoverage.fromDb(cursor.getString(6))
                     )
                 )
             }
@@ -305,7 +324,7 @@ class NewsArchiveDbHelper(context: Context) :
         val result = mutableListOf<ArchivedArticle>()
         readableDatabase.rawQuery(
             """
-            SELECT title, link, published_at, summary, classification_version, content_compressed, publisher
+            SELECT title, link, published_at, summary, classification_version, content_compressed, publisher, content_coverage
             FROM articles
             WHERE classification_version < ?
             ORDER BY link ASC
@@ -324,7 +343,8 @@ class NewsArchiveDbHelper(context: Context) :
                         classificationVersion = cursor.getInt(4),
                         content = if (cursor.isNull(5)) "" else
                             ArticleContentCompression.decompress(cursor.getBlob(5)),
-                        publisher = cursor.getString(6).orEmpty()
+                        publisher = cursor.getString(6).orEmpty(),
+                        contentCoverage = ArticleContentCoverage.fromDb(cursor.getString(7))
                     )
                 )
             }
@@ -347,7 +367,7 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 10
+        private const val DATABASE_VERSION = 11
         private const val MAX_SQLITE_BIND_PARAMETERS = 400
         private const val MAX_SUMMARY_LENGTH = 400
 
