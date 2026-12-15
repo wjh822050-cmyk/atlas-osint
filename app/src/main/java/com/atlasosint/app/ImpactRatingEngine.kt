@@ -379,7 +379,11 @@ object ImpactRatingEngine {
         "能源供应中断", "能源出口通道中断", "电网中断", "城市停电", "全国停电",
         "铁路运输中断", "全国铁路中断", "通信系统中断", "支付系统中断",
         "金融结算系统中断", "供水系统中断", "供应链中断",
-        "多个国家能源供应中断", "跨境能源供应中断"
+        "多个国家能源供应中断", "跨境能源供应中断",
+        "全国性劳动法修正案正式生效", "全国铁路系统连续多日大范围罢工",
+        "主要能源出口通道长期中断", "多个经济体同时陷入严重金融危机",
+        "全国电网遭严重攻击", "大型跨国洪灾", "全球主要金融结算与支付系统发生持续性系统崩溃",
+        "新型全球疫情", "全面战争已经发生", "第二次世界大战结束"
     )
 
     /**
@@ -421,8 +425,7 @@ object ImpactRatingEngine {
     }
 
     private fun sharesRealizedEvent(first: String, second: String): Boolean {
-        val sharedSpecificEvent = (realizedEvent + eventIdentityMarkers)
-            .filterNot { it in genericEventLinkMarkers }
+        val sharedSpecificEvent = eventIdentityMarkers
             .any { marker -> first.contains(normalize(marker)) && second.contains(normalize(marker)) }
         val politicalTransition = (
             first.contains("执政联盟更替") && second.contains("依法组阁")
