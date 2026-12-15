@@ -47,6 +47,7 @@ class NewsRefreshWorker(
                 )
             }
             if (classified.isNotEmpty()) db.saveArticles(classified)
+            enrichPendingArticleBodies(db)
 
             // Keep existing saved reports on the current deterministic rules as well.
             while (true) {
@@ -70,6 +71,26 @@ class NewsRefreshWorker(
         } finally {
             NewsRefreshGate.release()
             db.close()
+        }
+    }
+
+    private suspend fun enrichPendingArticleBodies(db: NewsArchiveDbHelper) = coroutineScope {
+        val retryBefore = System.currentTimeMillis() - CONTENT_FETCH_RETRY_INTERVAL_MS
+        val pending = db.getArticlesNeedingContentFetch(MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH, retryBefore)
+        if (pending.isEmpty()) return@coroutineScope
+        val attemptedAt = System.currentTimeMillis()
+        pending.forEach { db.markContentFetchAttempted(it.link, attemptedAt) }
+
+        val semaphore = Semaphore(3)
+        val results = pending.map { article ->
+            async(Dispatchers.IO) {
+                semaphore.withPermit {
+                    article.link to ArticlePageFetcher().fetch(article.link)
+                }
+            }
+        }.awaitAll()
+        results.forEach { (link, content) ->
+            if (!content.isNullOrBlank()) db.updateArticleContent(link, content)
         }
     }
 
@@ -218,5 +239,7 @@ class NewsRefreshWorker(
         private const val MAX_SUMMARY_LENGTH = 400
         private const val MAX_CONTENT_LENGTH = 100_000
         private const val MAX_RETRIES = 5
+        private const val MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH = 4
+        private const val CONTENT_FETCH_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000L
     }
 }
