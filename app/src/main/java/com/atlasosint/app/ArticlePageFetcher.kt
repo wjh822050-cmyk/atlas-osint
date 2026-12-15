@@ -1,6 +1,8 @@
 package com.atlasosint.app
 
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URI
@@ -74,8 +76,15 @@ internal class ArticlePageFetcher(
         return output.toByteArray()
     }
 
-    internal fun extractArticleText(html: String, baseUri: String): String? {
-        val document = Jsoup.parse(html, baseUri)
+    private fun extractArticleText(bytes: ByteArray, baseUri: String): String? =
+        ByteArrayInputStream(bytes).use { input ->
+            extractArticleText(Jsoup.parse(input, null, baseUri))
+        }
+
+    internal fun extractArticleText(html: String, baseUri: String): String? =
+        extractArticleText(Jsoup.parse(html, baseUri))
+
+    private fun extractArticleText(document: Document): String? {
         document.select(
             "script,style,noscript,nav,footer,header,aside,form,button," +
                 ".advertisement,.advert,.related,.recommend,.share,.social"
