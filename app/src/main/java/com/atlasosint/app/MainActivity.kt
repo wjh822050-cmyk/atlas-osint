@@ -35,7 +35,10 @@ class MainActivity : Activity() {
     @Volatile private var refreshGateToken: Long? = null
     private val autoRefreshTicker = ForegroundRefreshTicker(
         mainHandler,
-        NewsRefreshScheduler.REFRESH_INTERVAL_MILLIS
+        NewsRefreshScheduler.REFRESH_INTERVAL_MILLIS,
+        onTickFailure = { error ->
+            android.util.Log.e("MainActivity", "Foreground refresh timer callback failed", error)
+        }
     ) {
         if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds()
     }
@@ -46,8 +49,8 @@ class MainActivity : Activity() {
     private val feedExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_FEEDS)
     private val activeFeedConnections =
         java.util.concurrent.ConcurrentHashMap.newKeySet<HttpsURLConnection>()
-    private val activeFeedTasks =
-        java.util.concurrent.ConcurrentHashMap.newKeySet<java.util.concurrent.Future<*>>()
+    private val activeFeedTaskRegistry = ActiveRefreshTaskRegistry()
+    @Volatile private var refreshInProgress = false
     private var pendingScrollRestore: ReaderScrollPosition? = null
     private var categoryCounts: Map<String, Int> = emptyMap()
     private var selectedCategory: String? = null
@@ -100,6 +103,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         appIsForeground = true
+        activeFeedTaskRegistry.startSession()
 
         // Load the existing local category index first. Network refresh and
         // archive reclassification must never gate the first category render.
@@ -109,11 +113,13 @@ class MainActivity : Activity() {
             mainHandler.post {
                 if (isFinishing || isDestroyed || !appIsForeground) return@post
                 categoryCounts = counts
-                statusView.text = if (counts.isEmpty()) {
-                    "本机暂无已分类报道；正在启动新闻源采集。"
-                } else {
-                    "本机类别已加载；正在检查新闻源更新。"
-                }
+                updateStatusWhenIdle(
+                    if (counts.isEmpty()) {
+                        "本机暂无已分类报道；正在启动新闻源采集。"
+                    } else {
+                        "本机类别已加载；正在检查新闻源更新。"
+                    }
+                )
                 renderCurrentScreen()
             }
         }
@@ -129,9 +135,8 @@ class MainActivity : Activity() {
                     categoryCounts = counts
                     renderCurrentScreen()
                 }
-                if (counts.isNotEmpty()) {
-                    statusView.text = "本地类别已显示；规则分类后台校准完成。"
-                }
+                // Classification is background maintenance; it must not replace
+                // the status of an active network refresh.
             }
         }
 
@@ -143,7 +148,7 @@ class MainActivity : Activity() {
             onScheduleFailure = { error ->
                 android.util.Log.e("MainActivity", "Could not schedule periodic background refresh", error)
                 if (appIsForeground && !isFinishing && !isDestroyed) {
-                    statusView.text = "前台新闻采集已启动；后台定时调度失败，将在下次打开应用时重新设置。"
+                    updateStatusWhenIdle("前台新闻采集已启动；后台定时调度失败，将在下次打开应用时重新设置。")
                 }
             }
         )
@@ -153,8 +158,7 @@ class MainActivity : Activity() {
         appIsForeground = false
         foregroundRefreshSession.stop()
         NewsRefreshGate.cancelPending(pendingRefreshCallback)
-        activeFeedTasks.forEach { task -> task.cancel(true) }
-        activeFeedTasks.clear()
+        activeFeedTaskRegistry.stopAndCancel()
         activeFeedConnections.forEach { connection -> connection.disconnect() }
         super.onStop()
     }
@@ -177,6 +181,7 @@ class MainActivity : Activity() {
         if (!appIsForeground || isFinishing || isDestroyed) return
         val gateToken = NewsRefreshGate.tryAcquire(pendingRefreshCallback) ?: return
         refreshGateToken = gateToken
+        refreshInProgress = true
         statusView.text = "正在等待全部新闻源完成采集…"
         try {
             refreshCoordinator.execute {
@@ -221,8 +226,18 @@ class MainActivity : Activity() {
     }
 
     private fun releaseRefreshGate(token: Long, resumePending: Boolean = true) {
+        if (refreshGateToken == token) {
+            refreshGateToken = null
+            refreshInProgress = false
+        }
         NewsRefreshGate.release(token, resumePending = resumePending)
-        if (refreshGateToken == token) refreshGateToken = null
+    }
+
+    /** Called only from the main thread by non-refresh background work. */
+    private fun updateStatusWhenIdle(message: String) {
+        if (!refreshInProgress && appIsForeground && !isFinishing && !isDestroyed) {
+            statusView.text = message
+        }
     }
 
     private fun refreshCategoryCountsFromArchive() {
@@ -232,7 +247,7 @@ class MainActivity : Activity() {
             mainHandler.post {
                 if (isFinishing || isDestroyed || !appIsForeground) return@post
                 categoryCounts = counts
-                statusView.text = "后台采集已完成；将在下一个固定检查周期再次检查。"
+                updateStatusWhenIdle("后台采集已完成；将在下一个固定检查周期再次检查。")
                 renderCurrentScreen()
             }
         }
@@ -609,10 +624,14 @@ class MainActivity : Activity() {
 
     private fun fetchAllNewsArticles(): FeedRound {
         if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
+        val taskSession = activeFeedTaskRegistry.currentSession()
+            ?: throw InterruptedException("应用已离开前台，取消本轮新闻更新")
         val sources = NewsSourceCatalog.all
         val completion = java.util.concurrent.ExecutorCompletionService<List<NewsFeedArticle>>(feedExecutor)
         val feedTasks = sources.map { source -> completion.submit { fetchNewsSource(source) } }
-        activeFeedTasks.addAll(feedTasks)
+        if (!activeFeedTaskRegistry.register(taskSession, feedTasks)) {
+            throw InterruptedException("应用已离开前台，取消本轮新闻更新")
+        }
         val collected = mutableListOf<NewsFeedArticle>()
         var succeeded = 0
         var failed = 0
@@ -630,7 +649,7 @@ class MainActivity : Activity() {
                 }
             }
         } finally {
-            activeFeedTasks.removeAll(feedTasks.toSet())
+            activeFeedTaskRegistry.remove(feedTasks)
         }
         if (succeeded == 0) throw IOException("所有配置的新闻来源均采集失败（$failed/${sources.size}）")
         return FeedRound(collected.distinctBy { it.link }, succeeded, failed, sources.size)
@@ -776,7 +795,7 @@ class MainActivity : Activity() {
         appIsForeground = false
         autoRefreshTicker.stop()
         NewsRefreshGate.cancelPending(pendingRefreshCallback)
-        activeFeedTasks.forEach { task -> task.cancel(true) }
+        activeFeedTaskRegistry.stopAndCancel()
         activeFeedConnections.forEach { connection -> connection.disconnect() }
         // Let a queued coordinator task start, observe the stopped foreground state, and release its lease.
         refreshCoordinator.shutdown()
