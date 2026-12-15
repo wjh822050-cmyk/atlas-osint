@@ -147,6 +147,32 @@ class ImpactRatingEngineTest {
     }
 
     @Test
+    fun laterNoCasualtyClauseDoesNotEraseConfirmedPowerOutage() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "城市电力事故",
+                content = "城市发生停电，医院备用电源正常，没有人员伤亡。"
+            )
+        )
+
+        assertEquals(ImpactRatingStatus.RATED, result.ratingStatus)
+        assertEquals(2, result.level ?: -1)
+    }
+
+    @Test
+    fun negatedOutageIsNotTreatedAsARealizedEvent() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "城市供电风险",
+                content = "目前没有发生停电，供电系统正常运行。"
+            )
+        )
+
+        assertNotEquals(ImpactRatingStatus.RATED, result.ratingStatus)
+        assertNull(result.level)
+    }
+
+    @Test
     fun negatedGlobalBreakdownDoesNotCreateLevelFiveEvidence() {
         val result = ImpactRatingEngine.rate(
             ImpactArticle(
