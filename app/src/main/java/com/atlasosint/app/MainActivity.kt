@@ -35,6 +35,8 @@ class MainActivity : Activity() {
     private val feedExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_FEEDS)
     private val activeFeedConnections =
         java.util.concurrent.ConcurrentHashMap.newKeySet<HttpsURLConnection>()
+    private val activeFeedTasks =
+        java.util.concurrent.ConcurrentHashMap.newKeySet<java.util.concurrent.Future<*>>()
     private var categoryCounts: Map<String, Int> = emptyMap()
     private var selectedCategory: String? = null
     private var categoryOffset = 0
@@ -141,6 +143,8 @@ class MainActivity : Activity() {
     override fun onStop() {
         appIsForeground = false
         mainHandler.removeCallbacks(autoRefreshRunnable)
+        activeFeedTasks.forEach { task -> task.cancel(true) }
+        activeFeedTasks.clear()
         activeFeedConnections.forEach { connection -> connection.disconnect() }
         super.onStop()
     }
@@ -531,36 +535,41 @@ class MainActivity : Activity() {
     ) {
         val sources = NewsSourceCatalog.all
         val completion = java.util.concurrent.ExecutorCompletionService<Pair<NewsSource, List<NewsFeedArticle>>>(feedExecutor)
-        sources.forEach { source ->
+        val feedTasks = sources.map { source ->
             completion.submit {
                 source to fetchNewsSource(source)
             }
         }
+        activeFeedTasks.addAll(feedTasks)
 
         var completed = 0
         var failed = 0
         var received = 0
         val seenLinks = HashSet<String>()
-        repeat(sources.size) {
-            if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
-            try {
-                val (_, articles) = completion.take().get()
-                val fresh = articles.filter { seenLinks.add(it.link) }
-                received += fresh.size
-                completed++
-                onFeedCompleted(fresh, completed, sources.size, failed)
-            } catch (interrupted: InterruptedException) {
-                Thread.currentThread().interrupt()
-                throw interrupted
-            } catch (_: Exception) {
-                completed++
-                failed++
-                onFeedCompleted(emptyList(), completed, sources.size, failed)
+        try {
+            repeat(sources.size) {
+                if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
+                try {
+                    val (_, articles) = completion.take().get()
+                    val fresh = articles.filter { seenLinks.add(it.link) }
+                    received += fresh.size
+                    completed++
+                    onFeedCompleted(fresh, completed, sources.size, failed)
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw interrupted
+                } catch (_: Exception) {
+                    completed++
+                    failed++
+                    onFeedCompleted(emptyList(), completed, sources.size, failed)
+                }
             }
-        }
 
-        if (received == 0) {
-            throw IOException("所有配置的新闻来源均未能获取有效报道（失败 $failed/${sources.size} 个）")
+            if (received == 0) {
+                throw IOException("所有配置的新闻来源均未能获取有效报道（失败 " + failed + "/" + sources.size + " 个）")
+            }
+        } finally {
+            activeFeedTasks.removeAll(feedTasks.toSet())
         }
     }
 
