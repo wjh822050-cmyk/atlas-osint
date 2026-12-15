@@ -24,7 +24,7 @@ class NewsRefreshWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        if (!NewsRefreshGate.tryAcquire()) return@withContext Result.retry()
+        val gateToken = NewsRefreshGate.tryAcquire() ?: return@withContext Result.retry()
         var archiveDb: NewsArchiveDbHelper? = null
         try {
             val db = NewsArchiveDbHelper(applicationContext)
@@ -71,7 +71,7 @@ class NewsRefreshWorker(
         } catch (error: Exception) {
             if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
         } finally {
-            NewsRefreshGate.release()
+            NewsRefreshGate.release(gateToken)
             archiveDb?.close()
         }
     }
