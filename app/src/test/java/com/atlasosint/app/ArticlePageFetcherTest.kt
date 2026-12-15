@@ -82,12 +82,12 @@ class ArticlePageFetcherTest {
     fun rejectsOversizedResponsesAndNonHtmlContent() {
         val oversized = ByteArray(1_048_577) { 'x'.code.toByte() }
         val oversizedFetcher = ArticlePageFetcher { url ->
-            FakeConnection(url, 200, body = oversized, contentType = "text/html")
+            FakeConnection(url, 200, body = oversized, contentTypeValue = "text/html")
         }
         assertNull(oversizedFetcher.fetch(validLink))
 
         val nonHtmlFetcher = ArticlePageFetcher { url ->
-            FakeConnection(url, 200, body = ByteArray(0), contentType = "application/pdf")
+            FakeConnection(url, 200, body = ByteArray(0), contentTypeValue = "application/pdf")
         }
         assertNull(nonHtmlFetcher.fetch(validLink))
     }
