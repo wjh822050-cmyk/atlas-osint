@@ -25,11 +25,9 @@ class NewsRefreshWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        if (NewsRefreshScheduler.isAutoRefreshStopped(applicationContext)) {
-            return@withContext Result.success()
-        }
         val gateToken = NewsRefreshGate.tryAcquire() ?: return@withContext Result.success()
         var archiveDb: NewsArchiveDbHelper? = null
+        var roundCompleted = false
         try {
             val db = NewsArchiveDbHelper(applicationContext)
             archiveDb = db
@@ -54,7 +52,6 @@ class NewsRefreshWorker(
                 )
             }
             val insertedCount = if (classified.isNotEmpty()) db.saveArticles(classified) else 0
-            if (insertedCount > 0) NewsRefreshScheduler.markAutoRefreshStopped(applicationContext)
             enrichPendingArticleBodies(db)
 
             // Keep existing saved reports on the current deterministic rules as well.
@@ -71,24 +68,21 @@ class NewsRefreshWorker(
                     )
                 })
             }
-            when (NewsRefreshDecision.decide(insertedCount, round.succeededSources, round.failedSources, NewsSourceCatalog.all.size)) {
-                NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> {
-                    NewsRefreshScheduler.markAutoRefreshStopped(applicationContext)
-                    Result.success()
-                }
+            val result = when (NewsRefreshDecision.decide(insertedCount, round.succeededSources, round.failedSources, NewsSourceCatalog.all.size)) {
                 NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL -> Result.success()
                 NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL -> Result.success()
             }
+            roundCompleted = true
+            result
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            Log.w(TAG, "Background news refresh failed; waiting for the next fixed interval", error)
-            Result.success()
+            Log.w(TAG, "Background news refresh failed; WorkManager will retry", error)
+            Result.retry()
         } finally {
             archiveDb?.close()
-            // A foreground request that arrived during this worker must not trigger an
-            // immediate second round. The foreground timer owns the next interval.
-            NewsRefreshGate.release(gateToken, resumePending = false)
+            // Resume a waiting foreground launch only when this worker did not finish a round.
+            NewsRefreshGate.release(gateToken, resumePending = !roundCompleted)
         }
     }
 
