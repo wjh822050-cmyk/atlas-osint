@@ -133,7 +133,9 @@ object ImpactRatingEngine {
             addAll(realizedSegments)
             realizedTitleSegments.forEach { headline ->
                 bodySegments.forEach { bodyFact ->
-                    if (sharesRealizedEvent(headline, bodyFact)) add("$headline。$bodyFact")
+                    if (sharesRealizedEvent(headline, bodyFact) || isFollowOnConsequence(bodyFact)) {
+                        add("$headline。$bodyFact")
+                    }
                 }
             }
         }
@@ -248,7 +250,7 @@ object ImpactRatingEngine {
             return rated(3, evidenceText, "跨国", "跨国司法裁决已改变相关方的法律义务并启动执行程序。")
         }
 
-        if (containsAny(analysisText, listOf("城市", "地方", "一个省份", "单一工厂", "单一企业", "一家地区性银行", "单一边境")) &&
+        if (containsAny(analysisText, listOf("城市", "地方", "一个省份", "工厂", "单一企业", "一家地区性银行", "边境")) &&
             (significant || severe || critical || containsAny(analysisText, listOf("停产", "停电", "交火", "泄露", "条例")))) {
             return rated(2, evidenceText, "局部/地区/单一领域", "事件造成了可观察的局部或单一领域影响，但范围有限且仍可控制或恢复。")
         }
@@ -356,6 +358,22 @@ object ImpactRatingEngine {
         "支付系统", "劳动法", "供应链", "边境", "产业", "政策"
     )
 
+    private fun isFollowOnConsequence(segment: String): Boolean {
+        val introducesNewEvent = listOf(
+            "某地区", "另一个地区", "另一地区", "另一个国家", "另一国家",
+            "某国", "某公司", "某机构", "另一起事件", "另一事件", "另一个城市"
+        ).any { segment.startsWith(normalize(it)) }
+        return !introducesNewEvent &&
+            containsAny(segment, listOf(
+                "工业", "居民生活", "居民用电", "医院", "交通", "供水", "物流",
+                "企业生产", "工业生产", "公共服务", "商业活动", "金融机构",
+                "难民", "区域安全"
+            )) &&
+            containsAny(segment, listOf(
+                "受到", "遭受", "影响", "中断", "受阻", "停摆", "瘫痪", "无法", "抢修困难"
+            ))
+    }
+
     private fun sharesRealizedEvent(first: String, second: String): Boolean {
         val sharedSpecificEvent = realizedEvent
             .filterNot { it in genericEventLinkMarkers }
@@ -368,7 +386,12 @@ object ImpactRatingEngine {
         ) || (
             second.contains("执政联盟更替") && first.contains("依法组阁")
         )
-        return sharedSpecificEvent || sharedContext || politicalTransition
+        val confirmedNuclearUseConsequences = (
+            first.contains("核武器使用") && second.contains("严重局部破坏")
+        ) || (
+            second.contains("核武器使用") && first.contains("严重局部破坏")
+        )
+        return sharedSpecificEvent || sharedContext || politicalTransition || confirmedNuclearUseConsequences
     }
 
     private val negationMarkers = listOf(
