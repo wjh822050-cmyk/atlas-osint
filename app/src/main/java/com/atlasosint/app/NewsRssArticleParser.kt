@@ -1,0 +1,119 @@
+package com.atlasosint.app
+
+import android.text.Html
+import android.util.Xml
+import java.io.IOException
+import java.io.InputStream
+import java.util.Locale
+import org.xmlpull.v1.XmlPullParser
+
+internal data class ParsedRssArticle(
+    val title: String,
+    val link: String,
+    val publishedAt: String,
+    val summary: String,
+    val content: String,
+    val publisher: String,
+    val contentCoverage: ArticleContentCoverage
+)
+
+/** Keeps RSS summary fields separate; no RSS field is treated as verified full article text. */
+internal object NewsRssArticleParser {
+    private const val CONTENT_MODULE_NAMESPACE = "http://purl.org/rss/1.0/modules/content/"
+    private const val ATOM_NAMESPACE = "http://www.w3.org/2005/Atom"
+    private const val MAX_SUMMARY_LENGTH = 400
+    private const val MAX_CONTENT_LENGTH = 100_000
+
+    fun parse(input: InputStream, feed: NewsRssFeed): List<ParsedRssArticle> {
+        val parser = Xml.newPullParser().apply {
+            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+            setInput(input, null)
+        }
+        val articles = mutableListOf<ParsedRssArticle>()
+        var insideEntry = false
+        var title = ""
+        var link = ""
+        var publishedAt = ""
+        var summary = ""
+        var syndicatedBody = ""
+        var sourceUrl = ""
+
+        while (parser.next() != XmlPullParser.END_DOCUMENT) {
+            when (parser.eventType) {
+                XmlPullParser.START_TAG -> {
+                    val tag = parser.name.substringAfter(':').lowercase(Locale.ROOT)
+                    val namespace = parser.namespace.orEmpty()
+                    if (tag == "item" || tag == "entry") {
+                        insideEntry = true
+                        title = ""
+                        link = ""
+                        publishedAt = ""
+                        summary = ""
+                        syndicatedBody = ""
+                        sourceUrl = ""
+                    } else if (insideEntry) {
+                        when (tag) {
+                            "title" -> title = parser.nextText().trim()
+                            "source" -> {
+                                sourceUrl = parser.getAttributeValue(null, "url").orEmpty()
+                                parser.nextText()
+                            }
+                            "link" -> link = parser.getAttributeValue(null, "href")
+                                ?: parser.nextText().trim()
+                            "pubdate", "published", "updated" -> publishedAt = parser.nextText().trim()
+                            "description", "summary" -> {
+                                val value = cleanArticleText(parser.nextText())
+                                if (value.length > summary.length) summary = value
+                            }
+                            "encoded" -> {
+                                if (namespace == CONTENT_MODULE_NAMESPACE) {
+                                    val value = cleanArticleText(parser.nextText())
+                                    if (value.length > syndicatedBody.length) syndicatedBody = value
+                                }
+                            }
+                            "content" -> {
+                                if (namespace == ATOM_NAMESPACE || namespace.isBlank()) {
+                                    val value = cleanArticleText(parser.nextText())
+                                    if (value.length > syndicatedBody.length) syndicatedBody = value
+                                }
+                            }
+                        }
+                    }
+                }
+                XmlPullParser.END_TAG -> {
+                    val tag = parser.name.substringAfter(':').lowercase(Locale.ROOT)
+                    if (insideEntry && (tag == "item" || tag == "entry")) {
+                        val canonicalLink = feed.canonicalizeArticleLink(link)
+                        if (title.isNotBlank() && feed.acceptsArticleLink(canonicalLink, sourceUrl)) {
+                            val hasBodyField = syndicatedBody.isNotBlank()
+                            val availableText = if (hasBodyField) syndicatedBody else summary
+                            val coverage = when {
+                                hasBodyField -> ArticleContentCoverage.RSS_SYNDICATED
+                                summary.isNotBlank() -> ArticleContentCoverage.SUMMARY_ONLY
+                                else -> ArticleContentCoverage.UNKNOWN
+                            }
+                            articles += ParsedRssArticle(
+                                title = title,
+                                link = canonicalLink,
+                                publishedAt = NewsPublicationTime.normalize(publishedAt),
+                                summary = (summary.ifBlank { availableText }).take(MAX_SUMMARY_LENGTH),
+                                content = availableText.take(MAX_CONTENT_LENGTH),
+                                publisher = feed.sourceName,
+                                contentCoverage = coverage
+                            )
+                        }
+                        insideEntry = false
+                    }
+                }
+            }
+        }
+        if (articles.isEmpty()) throw IOException("RSS 中没有解析到有效新闻条目")
+        return articles
+    }
+
+    private fun cleanArticleText(raw: String): String =
+        Html.fromHtml(raw, Html.FROM_HTML_MODE_COMPACT).toString()
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(MAX_CONTENT_LENGTH)
+}
