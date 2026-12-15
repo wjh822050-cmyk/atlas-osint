@@ -36,7 +36,7 @@ class ImpactRatingEngineTest {
             if (expectedLevel.isJsonNull) {
                 assertNull("$id must not receive a numeric level", result.level)
             } else {
-                assertEquals("$id level", expectedLevel.asInt, result.level)
+                assertEquals("$id level", expectedLevel.asInt, result.level ?: -1)
             }
             assertTrue("$id must explain the decision", result.reason.isNotBlank())
             assertTrue("$id must retain supporting article evidence", result.evidence.isNotBlank())
@@ -78,7 +78,6 @@ class ImpactRatingEngineTest {
         assertNull(result.level)
     }
 
-
     @Test
     fun confirmedImpactIsNotDowngradedByASeparateFuturePrediction() {
         val result = ImpactRatingEngine.rate(
@@ -89,7 +88,7 @@ class ImpactRatingEngineTest {
         )
 
         assertEquals(ImpactRatingStatus.RATED, result.ratingStatus)
-        assertEquals(4, result.level)
+        assertEquals(4, result.level ?: -1)
     }
 
     @Test
@@ -110,7 +109,7 @@ class ImpactRatingEngineTest {
         val result = ImpactRatingEngine.rate(ImpactArticle(title = "", content = ""))
 
         assertEquals(ImpactRatingStatus.INSUFFICIENT_EVIDENCE, result.ratingStatus)
-        assertEquals(null, result.level)
+        assertNull(result.level)
         assertNotNull(result.reason)
     }
 }
