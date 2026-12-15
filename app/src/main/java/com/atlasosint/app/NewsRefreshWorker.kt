@@ -27,7 +27,7 @@ class NewsRefreshWorker(
         if (NewsRefreshScheduler.isAutoRefreshStopped(applicationContext)) {
             return@withContext Result.success()
         }
-        val gateToken = NewsRefreshGate.tryAcquire() ?: return@withContext Result.retry()
+        val gateToken = NewsRefreshGate.tryAcquire() ?: return@withContext Result.success()
         var archiveDb: NewsArchiveDbHelper? = null
         var foundNewArticles = false
         try {
