@@ -558,9 +558,18 @@ class MainActivity : Activity() {
     }
 
     private fun enrichPendingArticleBodies() {
+        val taskSession = activeFeedTaskRegistry.currentSession() ?: return
         NewsRefreshPipeline.enrichPendingArticleBodies(
-            archiveDb, articlePageFetchExecutor
-        ) { appIsForeground }
+            db = archiveDb,
+            executor = articlePageFetchExecutor,
+            shouldContinue = { appIsForeground },
+            onTasksSubmitted = { tasks ->
+                if (!activeFeedTaskRegistry.register(taskSession, tasks)) {
+                    throw InterruptedException("应用已离开前台，取消正文补全")
+                }
+            },
+            onTasksFinished = { tasks -> activeFeedTaskRegistry.remove(tasks) }
+        )
     }
 
     private fun fetchAllNewsArticles(): NewsFeedRound {
