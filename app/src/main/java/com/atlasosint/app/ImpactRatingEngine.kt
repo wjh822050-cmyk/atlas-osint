@@ -130,7 +130,10 @@ object ImpactRatingEngine {
             addAll(realizedSegments)
             realizedSegments.forEachIndexed { index, first ->
                 realizedSegments.drop(index + 1).forEach { second ->
-                    if (sharesRealizedEvent(first, second)) add("$first。$second")
+                    if (sharesRealizedEvent(first, second) ||
+                        (isConfirmedRealizedSegment(first) && isFollowOnConsequence(second))) {
+                        add("$first。$second")
+                    }
                 }
             }
         }
@@ -332,6 +335,14 @@ object ImpactRatingEngine {
         value.split(Regex("[。！？!?；;，,\\n]+|但是|然而|不过|但"))
             .map(::normalize)
             .filter { it.isNotBlank() }
+
+    private fun isFollowOnConsequence(segment: String): Boolean =
+        containsAny(segment, listOf(
+            "工业", "居民生活", "居民用电", "医院", "交通", "供水", "物流",
+            "企业生产", "工业生产", "公共服务", "商业活动"
+        )) && containsAny(segment, listOf(
+            "受到", "遭受", "影响", "中断", "受阻", "停摆", "瘫痪", "无法"
+        ))
 
     private fun sharesRealizedEvent(first: String, second: String): Boolean {
         val firstMarkers = realizedEvent.filter { first.contains(normalize(it)) }
