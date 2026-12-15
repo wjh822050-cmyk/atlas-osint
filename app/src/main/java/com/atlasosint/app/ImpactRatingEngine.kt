@@ -93,9 +93,9 @@ object ImpactRatingEngine {
     )
 
     fun rate(article: ImpactArticle): ImpactRating {
-        val title = normalize(article.title)
-        val body = normalize(article.content.ifBlank { article.summary })
-        val evidenceText = if (body.isBlank()) title else "$title。$body"
+        val rawTitle = article.title.trim()
+        val rawBody = article.content.ifBlank { article.summary }.trim()
+        val evidenceText = if (rawBody.isBlank()) rawTitle else "$rawTitle。$rawBody"
         val text = normalize(evidenceText)
 
         if (containsAny(text, insufficientEvidence)) {
