@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var newsScrollView: ScrollView
     private lateinit var archiveDb: NewsArchiveDbHelper
     @Volatile private var appIsForeground = false
+    @Volatile private var refreshGateToken: Long? = null
     private val refreshCoordinator = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_FEEDS)
     private val activeFeedConnections =
@@ -152,7 +153,9 @@ class MainActivity : Activity() {
     }
 
     private fun loadNewsFeeds() {
-        if (!appIsForeground || !NewsRefreshGate.tryAcquire()) return
+        if (!appIsForeground) return
+        val gateToken = NewsRefreshGate.tryAcquire() ?: return
+        refreshGateToken = gateToken
         if (categoryCounts.isEmpty()) {
             statusView.text = "本机类别读取中；新闻源正在后台检查…"
         } else {
@@ -190,18 +193,23 @@ class MainActivity : Activity() {
                         } catch (error: Exception) {
                             if (appIsForeground) showRefreshFailure(error)
                         } finally {
-                            NewsRefreshGate.release()
+                            releaseRefreshGate(gateToken)
                         }
                     }
                 } catch (error: Exception) {
-                    NewsRefreshGate.release()
+                    releaseRefreshGate(gateToken)
                     showRefreshFailure(error)
                 }
             }
         } catch (error: Exception) {
-            NewsRefreshGate.release()
+            releaseRefreshGate(gateToken)
             showRefreshFailure(error)
         }
+    }
+
+    private fun releaseRefreshGate(token: Long) {
+        NewsRefreshGate.release(token)
+        if (refreshGateToken == token) refreshGateToken = null
     }
 
     private fun processFetchedArticles(articles: List<NewsFeedArticle>, finishRefresh: Boolean = true) {
@@ -250,7 +258,7 @@ class MainActivity : Activity() {
         } catch (error: Exception) {
             showRefreshFailure(error)
         } finally {
-            if (finishRefresh) NewsRefreshGate.release()
+            if (finishRefresh) releaseRefreshGate(gateToken)
         }
     }
 
@@ -770,6 +778,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        refreshGateToken?.let { releaseRefreshGate(it) }
         mainHandler.removeCallbacks(autoRefreshRunnable)
         refreshCoordinator.shutdownNow()
         feedExecutor.shutdownNow()
