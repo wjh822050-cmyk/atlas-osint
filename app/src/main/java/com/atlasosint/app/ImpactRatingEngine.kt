@@ -273,9 +273,16 @@ object ImpactRatingEngine {
             .map(::normalize)
             .filter { it.isNotBlank() }
 
+    private val negationMarkers = listOf(
+        "没有", "并没有", "并未", "未曾", "尚未", "未见", "未出现",
+        "未发生", "未造成", "未导致", "未受到", "没有受到", "无实际",
+        "不曾", "不存在"
+    )
+
     private fun isConfirmedRealizedSegment(segment: String): Boolean =
         containsAny(segment, realizedEvent) &&
             !containsAny(segment, explicitNoRealizedImpact) &&
+            !containsAny(segment, negationMarkers) &&
             !containsAny(segment, speculativeMarkers)
 
     private fun extractSupportingEvidence(value: String): String {
