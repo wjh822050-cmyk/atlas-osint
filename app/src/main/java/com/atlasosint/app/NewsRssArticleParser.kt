@@ -75,7 +75,7 @@ internal object NewsRssArticleParser {
                             }
                             "content" -> {
                                 if (namespace == ATOM_NAMESPACE || namespace.isBlank()) {
-                                    val value = cleanArticleText(parser.nextText())
+                                    val value = cleanArticleText(readElementText(parser))
                                     if (value.length > syndicatedBody.length) syndicatedBody = value
                                 }
                             }
