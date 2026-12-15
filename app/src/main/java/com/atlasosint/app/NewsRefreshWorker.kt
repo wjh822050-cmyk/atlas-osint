@@ -24,6 +24,9 @@ class NewsRefreshWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        if (NewsRefreshScheduler.isAutoRefreshStopped(applicationContext)) {
+            return@withContext Result.success()
+        }
         val gateToken = NewsRefreshGate.tryAcquire() ?: return@withContext Result.retry()
         var archiveDb: NewsArchiveDbHelper? = null
         var foundNewArticles = false
@@ -71,14 +74,11 @@ class NewsRefreshWorker(
             when (NewsRefreshDecision.decide(insertedCount, round.succeededSources, round.failedSources, NewsSourceCatalog.all.size)) {
                 NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> {
                     foundNewArticles = true
+                    NewsRefreshScheduler.markAutoRefreshStopped(applicationContext)
                     Result.success()
                 }
                 NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE -> Result.retry()
-                NewsRefreshDecision.CONTINUE_IMMEDIATELY -> {
-                    // A successful empty round immediately queues the next one-time collection.
-                    NewsRefreshScheduler.scheduleNextRound(applicationContext)
-                    Result.success()
-                }
+                NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL -> Result.success()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -87,7 +87,9 @@ class NewsRefreshWorker(
             else if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
         } finally {
             archiveDb?.close()
-            NewsRefreshGate.release(gateToken, resumePending = !foundNewArticles)
+            // A foreground request that arrived during this worker must not trigger an
+            // immediate second round. The foreground timer owns the next interval.
+            NewsRefreshGate.release(gateToken, resumePending = false)
         }
     }
 
