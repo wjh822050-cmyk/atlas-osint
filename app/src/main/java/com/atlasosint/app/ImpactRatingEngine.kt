@@ -477,7 +477,7 @@ object ImpactRatingEngine {
     }
 
     private val negationMarkers = listOf(
-        "没有", "并没有", "并未", "未曾", "尚未", "未见", "未出现",
+        "没有确认", "未确认", "尚无", "没有", "并没有", "并未", "未曾", "尚未", "未见", "未出现",
         "未发生", "未造成", "未导致", "未受到", "没有受到", "无实际",
         "不曾", "不存在", "不影响", "不受影响", "没有扩展", "未扩展"
     )
@@ -501,7 +501,8 @@ object ImpactRatingEngine {
             val negated = negationMarkers.any { marker ->
                 val markerText = normalize(marker)
                 val markerIndex = normalized.lastIndexOf(markerText, factIndex)
-                markerIndex >= 0 && factIndex - (markerIndex + markerText.length) in 0..4
+                val gap = factIndex - (markerIndex + markerText.length)
+                markerIndex >= 0 && gap in 0..if (markerText in listOf("没有确认", "未确认")) 12 else 4
             }
             val speculative = speculativeMarkers.any { marker ->
                 val markerText = normalize(marker)
