@@ -32,4 +32,5 @@ dependencies {
     implementation("org.jsoup:jsoup:1.23.2")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.3")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.google.code.gson:gson:2.13.2")
 }
