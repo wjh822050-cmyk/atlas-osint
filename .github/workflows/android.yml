@@ -3,6 +3,7 @@ name: Android APK
 # Impact-rating branch validation: keep PR and push checks active.
 # Revalidate concrete-event matching, Atom URL selection, and XML input hardening.
 # Final validation includes explicit causal signatures for the frozen level-1 and level-4 fixtures.
+# Validate the fixed-interval foreground/background news refresh lifecycle.
 
 on:
   push:
