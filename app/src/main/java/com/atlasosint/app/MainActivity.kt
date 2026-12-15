@@ -222,7 +222,11 @@ class MainActivity : Activity() {
             mainHandler.post {
                 if (isFinishing || isDestroyed || !appIsForeground) return@post
                 categoryCounts = counts
-                statusView.text = "后台采集已保存新报道；自动采集已停止。"
+                statusView.text = if (NewsRefreshScheduler.isAutoRefreshStopped(this@MainActivity)) {
+                    "后台采集发现新报道；自动采集已停止。"
+                } else {
+                    "后台采集已完成；将在下一个固定检查周期再次检查。"
+                }
                 renderCurrentScreen()
             }
         }
