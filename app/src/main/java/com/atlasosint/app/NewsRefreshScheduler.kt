@@ -37,7 +37,13 @@ object NewsRefreshScheduler {
     }
 
     internal fun stopBackgroundRefresh(context: Context) {
-        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_NAME)
+        // Called from the refresh executor: finish cancellation before releasing the shared lease.
+        runCatching {
+            WorkManager.getInstance(context.applicationContext)
+                .cancelUniqueWork(UNIQUE_WORK_NAME)
+                .result
+                .get()
+        }
     }
 
     private fun buildRequest() = OneTimeWorkRequestBuilder<NewsRefreshWorker>()
