@@ -239,7 +239,7 @@ class NewsRefreshWorker(
         private const val MAX_SUMMARY_LENGTH = 400
         private const val MAX_CONTENT_LENGTH = 100_000
         private const val MAX_RETRIES = 5
-        private const val MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH = 4
+        private const val MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH = 3
         private const val CONTENT_FETCH_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000L
     }
 }
