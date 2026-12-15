@@ -297,7 +297,7 @@ class NewsArchiveRatingIntegrationTest {
     }
 
     @Test
-    fun archiveInsertCountDrivesTheSameStopOrContinuePolicyAsRefresh() {
+    fun archivingNewArticlesDoesNotDisableFutureRefreshes() {
         val first = ArchivedArticle(
             title = "第一篇新报道",
             link = "https://example.com/new-one",
@@ -314,7 +314,7 @@ class NewsArchiveRatingIntegrationTest {
         val firstRoundInserted = database.saveArticles(listOf(first, second))
         assertEquals(2, firstRoundInserted)
         assertEquals(
-            NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES,
+            NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL,
             NewsRefreshDecision.decide(firstRoundInserted, 4, 0, 4)
         )
 
@@ -330,7 +330,7 @@ class NewsArchiveRatingIntegrationTest {
         val mixedRoundInserted = database.saveArticles(listOf(first, first.copy(link = "https://example.com/new-three")))
         assertEquals(1, mixedRoundInserted)
         assertEquals(
-            NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES,
+            NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL,
             NewsRefreshDecision.decide(mixedRoundInserted, 4, 0, 4)
         )
     }
