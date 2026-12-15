@@ -29,6 +29,8 @@ class NewsRssFeedsTest {
         )
 
         assertTrue(feed.acceptsArticleLink("https://www.voachinese.com/a/example/123.html"))
+        assertFalse(feed.acceptsArticleLink("https://www.voachinese.com/"))
+        assertFalse(feed.acceptsArticleLink("https://www.voachinese.com/section/news"))
         assertFalse(feed.acceptsArticleLink("https://example.com/a/example"))
     }
 
@@ -230,6 +232,8 @@ class NewsRssFeedsTest {
         val feed = NewsRssFeeds.all.single { it.sourceName == "央视新闻（RSSHub）" }
         assertTrue(feed.acceptsArticleLink("https://news.cctv.com/2026/12/10/ARTIexample.shtml"))
         assertTrue(feed.acceptsArticleLink("https://news.cctv.com/news/example.shtml"))
+        assertFalse(feed.acceptsArticleLink("https://news.cctv.com/"))
+        assertFalse(feed.acceptsArticleLink("https://news.cctv.com/china/"))
         assertFalse(feed.acceptsArticleLink("https://news.cctv.com.evil.example/article"))
         assertFalse(feed.acceptsArticleLink("https://example.com/article"))
         assertFalse(feed.acceptsArticleLink("http://news.cctv.com/article"))
