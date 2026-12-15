@@ -3,49 +3,64 @@ package com.atlasosint.app
 import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
 
+/**
+ * One fixed-interval background schedule. A successful empty round waits for
+ * the next periodic window; it never appends another immediate one-time request.
+ */
 object NewsRefreshScheduler {
-    private const val UNIQUE_WORK_NAME = "atlas-news-background-refresh-v2"
+    private const val UNIQUE_WORK_NAME = "atlas-news-background-refresh-periodic-v3"
+    private const val LEGACY_CHAIN_WORK_NAME = "atlas-news-background-refresh-v2"
     private const val LEGACY_PERIODIC_WORK_NAME = "atlas-news-background-refresh"
+    private const val PREFS_NAME = "atlas_news_refresh_state"
+    private const val KEY_AUTO_REFRESH_STOPPED = "auto_refresh_stopped"
 
-    /**
-     * Background work is one-shot, not periodic. The worker chains another
-     * one-shot request only after every source succeeds and the archive gains no article.
-     */
     fun schedule(context: Context) {
-        val workManager = WorkManager.getInstance(context.applicationContext)
-        // Remove the previous 15-minute periodic request installed by older app versions.
-        workManager.cancelUniqueWork(LEGACY_PERIODIC_WORK_NAME)
-        workManager.enqueueUniqueWork(
+        val appContext = context.applicationContext
+        val workManager = WorkManager.getInstance(appContext)
+        workManager.cancelUniqueWork(LEGACY_CHAIN_WORK_NAME)
+        workManager.enqueueUniquePeriodicWork(
             UNIQUE_WORK_NAME,
-            ExistingWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.KEEP,
             buildRequest()
         )
     }
 
-    internal fun scheduleNextRound(context: Context) {
-        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            UNIQUE_WORK_NAME,
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
-            buildRequest()
-        )
+    fun resumeAutoRefresh(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_AUTO_REFRESH_STOPPED, false)
+            .apply()
+        schedule(context)
     }
 
-    internal fun stopBackgroundRefresh(context: Context) {
-        // Called from the refresh executor: cancel both the new chain and any legacy periodic work
-        // before releasing the shared lease.
-        val workManager = WorkManager.getInstance(context.applicationContext)
-        listOf(UNIQUE_WORK_NAME, LEGACY_PERIODIC_WORK_NAME).forEach { workName ->
-            runCatching { workManager.cancelUniqueWork(workName).result.get() }
-        }
+    fun isAutoRefreshStopped(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_AUTO_REFRESH_STOPPED, false)
+
+    /** Stop future rounds after at least one genuinely new article is saved. */
+    fun markAutoRefreshStopped(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_AUTO_REFRESH_STOPPED, true)
+            .apply()
     }
 
-    private fun buildRequest() = OneTimeWorkRequestBuilder<NewsRefreshWorker>()
+    fun stopBackgroundRefresh(context: Context) {
+        markAutoRefreshStopped(context)
+        WorkManager.getInstance(context.applicationContext)
+            .cancelUniqueWork(UNIQUE_WORK_NAME)
+    }
+
+    private fun buildRequest() = PeriodicWorkRequestBuilder<NewsRefreshWorker>(
+        REFRESH_INTERVAL_MINUTES, TimeUnit.MINUTES,
+        REFRESH_FLEX_MINUTES, TimeUnit.MINUTES
+    )
         .setConstraints(
             Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -53,4 +68,7 @@ object NewsRefreshScheduler {
         )
         .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
         .build()
+
+    private const val REFRESH_INTERVAL_MINUTES = 15L
+    private const val REFRESH_FLEX_MINUTES = 5L
 }
