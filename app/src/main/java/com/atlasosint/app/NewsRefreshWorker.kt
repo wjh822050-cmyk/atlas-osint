@@ -25,8 +25,10 @@ class NewsRefreshWorker(
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         if (!NewsRefreshGate.tryAcquire()) return@withContext Result.retry()
-        val db = NewsArchiveDbHelper(applicationContext)
+        var archiveDb: NewsArchiveDbHelper? = null
         try {
+            val db = NewsArchiveDbHelper(applicationContext)
+            archiveDb = db
             val articles = fetchFeed()
             val knownLinks = db.getKnownArticleLinks(articles.map { it.link })
             val knownCategories = db.getCategoryCounts().keys
@@ -70,7 +72,7 @@ class NewsRefreshWorker(
             if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
         } finally {
             NewsRefreshGate.release()
-            db.close()
+            archiveDb?.close()
         }
     }
 
