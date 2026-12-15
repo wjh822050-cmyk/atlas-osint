@@ -30,6 +30,23 @@ internal data class NewsFeedRound(
     val totalSources: Int
 )
 
+
+internal fun generatedSectionFeedArticle(
+    title: String,
+    link: String,
+    publishedAt: String,
+    summary: String,
+    publisher: String
+): NewsFeedArticle = NewsFeedArticle(
+    title = title,
+    link = link,
+    publishedAt = publishedAt,
+    summary = summary,
+    content = summary,
+    publisher = publisher,
+    contentCoverage = ArticleContentCoverage.SUMMARY_ONLY
+)
+
 internal object NewsRefreshPipeline {
     private const val CLASSIFICATION_VERSION = 11
     private const val MAX_RECLASSIFICATION_BATCH = 50
@@ -278,9 +295,8 @@ internal object NewsRefreshPipeline {
             return connection.inputStream.use { input ->
                 GeneratedNewsSectionFeeds.parse(input, source.listingUrl, source)
             }.map { article ->
-                NewsFeedArticle(
-                    article.title, article.link, article.publishedAt, article.summary,
-                    article.summary, article.publisher, ArticleContentCoverage.SUMMARY_ONLY
+                generatedSectionFeedArticle(
+                    article.title, article.link, article.publishedAt, article.summary, article.publisher
                 )
             }.also {
                 if (it.isEmpty()) throw IOException("${source.publisher} 页面没有解析到有效文章")
