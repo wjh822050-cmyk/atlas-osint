@@ -130,10 +130,7 @@ object ImpactRatingEngine {
             addAll(realizedSegments)
             realizedSegments.forEachIndexed { index, first ->
                 realizedSegments.drop(index + 1).forEach { second ->
-                    if (sharesRealizedEvent(first, second) ||
-                        (isConfirmedRealizedSegment(first) && isFollowOnConsequence(second))) {
-                        add("$first。$second")
-                    }
+                    if (sharesRealizedEvent(first, second)) add("$first。$second")
                 }
             }
         }
@@ -332,17 +329,14 @@ object ImpactRatingEngine {
     )
 
     private fun splitSegments(value: String): List<String> =
-        value.split(Regex("[。！？!?；;，,\\n]+|但是|然而|不过|但"))
+        value.split(Regex("[。！？!?；;\\n]+|但是|然而|不过|但"))
+            .flatMap { sentence ->
+                // A comma normally links clauses describing one event. Split only when
+                // the next clause explicitly introduces a different subject/event.
+                sentence.split(Regex("[，,](?=(某地区|另一个地区|另一地区|另一个国家|另一国家|某国|某公司|某机构|另一起事件|另一事件|另一个城市))"))
+            }
             .map(::normalize)
             .filter { it.isNotBlank() }
-
-    private fun isFollowOnConsequence(segment: String): Boolean =
-        containsAny(segment, listOf(
-            "工业", "居民生活", "居民用电", "医院", "交通", "供水", "物流",
-            "企业生产", "工业生产", "公共服务", "商业活动"
-        )) && containsAny(segment, listOf(
-            "受到", "遭受", "影响", "中断", "受阻", "停摆", "瘫痪", "无法"
-        ))
 
     private fun sharesRealizedEvent(first: String, second: String): Boolean {
         val firstMarkers = realizedEvent.filter { first.contains(normalize(it)) }
