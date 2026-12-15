@@ -3,9 +3,13 @@ package com.atlasosint.app
 import android.app.Activity
 import android.graphics.Color
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.Html
@@ -39,6 +43,22 @@ class MainActivity : Activity() {
     private val articleLinkCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
     private val activeFeedConnections =
         java.util.concurrent.ConcurrentHashMap.newKeySet<HttpsURLConnection>()
+    private var newsRefreshReceiverRegistered = false
+    private val newsRefreshReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: android.content.Intent?) {
+            if (!appIsForeground || isFinishing || isDestroyed) return
+            executor.execute {
+                val counts = archiveDb.getCategoryCounts()
+                cacheCategoryCounts(counts)
+                mainHandler.post {
+                    if (isFinishing || isDestroyed || !appIsForeground) return@post
+                    categoryCounts = counts
+                    statusView.text = "后台定时刷新完成；本机新闻索引已更新。"
+                    renderCurrentScreen()
+                }
+            }
+        }
+    }
     private var categoryCounts: Map<String, Int> = emptyMap()
     private var selectedCategory: String? = null
     private var categoryOffset = 0
@@ -50,17 +70,6 @@ class MainActivity : Activity() {
         "环境与气候", "健康与医学", "教育、文化与体育",
         "能源与资源", "灾害与事故", "宗教与社会"
     )
-
-    private val autoRefreshRunnable = object : Runnable {
-        override fun run() {
-            if (appIsForeground && !isFinishing && !isDestroyed) {
-                loadNewsFeeds()
-                if (appIsForeground && !isFinishing && !isDestroyed) {
-                    mainHandler.postDelayed(this, AUTO_REFRESH_INTERVAL_MS)
-                }
-            }
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,7 +83,7 @@ class MainActivity : Activity() {
 
         // Keep only concise technical guidance above the category list.
         root.addView(TextView(this).apply {
-            text = "分类说明：每篇报道可匹配一个或多个类别；每个类别都必须有标题内容依据。\n更新机制：前台定时检查，后台联网自动刷新；报道保存在本机。"
+            text = "分类说明：每篇报道可匹配一个或多个类别；每个类别都必须有标题内容依据。\n更新机制：打开应用先显示本地新闻；后台每15分钟定时检查；报道保存在本机。"
             textSize = 13f
             setTextColor(Color.rgb(85, 98, 115))
             setPadding(0, 0, 0, 8)
@@ -102,6 +111,16 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         appIsForeground = true
+        if (!newsRefreshReceiverRegistered) {
+            val filter = IntentFilter(NewsRefreshWorker.ACTION_NEWS_REFRESH_COMPLETED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(newsRefreshReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(newsRefreshReceiver, filter)
+            }
+            newsRefreshReceiverRegistered = true
+        }
 
         // Load the existing local category index first. Network refresh and
         // archive reclassification must never gate the first category render.
@@ -112,9 +131,9 @@ class MainActivity : Activity() {
                 if (isFinishing || isDestroyed || !appIsForeground) return@post
                 categoryCounts = counts
                 statusView.text = if (counts.isEmpty()) {
-                    "本机暂无已分类报道；正在后台更新新闻。"
+                    "本机暂无已分类报道；等待定时新闻更新。"
                 } else {
-                    "本机类别已加载；新闻源正在后台更新。"
+                    "本机类别已加载；新闻按固定间隔自动更新。"
                 }
                 renderCurrentScreen()
             }
@@ -137,14 +156,15 @@ class MainActivity : Activity() {
             }
         }
 
-        loadNewsFeeds()
-        mainHandler.removeCallbacks(autoRefreshRunnable)
-        mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
+        // Network refresh is owned exclusively by the periodic WorkManager worker.
     }
 
     override fun onStop() {
         appIsForeground = false
-        mainHandler.removeCallbacks(autoRefreshRunnable)
+        if (newsRefreshReceiverRegistered) {
+            unregisterReceiver(newsRefreshReceiver)
+            newsRefreshReceiverRegistered = false
+        }
         activeFeedConnections.forEach { connection -> connection.disconnect() }
         super.onStop()
     }
@@ -702,7 +722,6 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        mainHandler.removeCallbacks(autoRefreshRunnable)
         refreshCoordinator.shutdownNow()
         feedExecutor.shutdownNow()
         linkValidationExecutor.shutdownNow()
@@ -723,7 +742,6 @@ class MainActivity : Activity() {
     )
 
     companion object {
-        private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
         private const val MAX_PARALLEL_FEEDS = 12
         private const val MAX_PARALLEL_LINK_CHECKS = 8
         private const val LINK_CHECK_CACHE_MS = 24 * 60 * 60 * 1000L
