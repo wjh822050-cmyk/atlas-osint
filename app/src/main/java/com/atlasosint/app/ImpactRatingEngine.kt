@@ -163,6 +163,25 @@ object ImpactRatingEngine {
             )
         }
 
+        // Confirmed localized nuclear use is a regional strategic crisis, not automatically
+        // a global level-five event. Require explicit confirmation plus concrete local damage
+        // and a regional strategic shift; do not rely on the isolated word "nuclear".
+        val confirmedNuclearUse = containsAny(text, listOf(
+            "核武器使用已确认", "核武器实际使用", "核武器在国家间冲突中被实际使用"
+        ))
+        val confirmedRegionalNuclearDamage =
+            containsAny(text, listOf("严重局部破坏", "严重局部损害")) &&
+                containsAny(text, listOf("区域安全格局剧变", "区域安全格局改变"))
+        if (confirmedNuclearUse && confirmedRegionalNuclearDamage &&
+            !containsAny(text, globalScope)) {
+            return rated(
+                4,
+                evidenceText,
+                "区域",
+                "核武器实际使用已确认，并造成严重局部破坏及区域战略格局剧变；没有全球性灾难证据。"
+            )
+        }
+
         if (!hasRealizedEvidence && factSegments.any { containsAny(it, insufficientEvidence) }) {
             return unrated(
                 ImpactRatingStatus.INSUFFICIENT_EVIDENCE,
