@@ -171,6 +171,7 @@ class MainActivity : Activity() {
                     when (NewsRefreshDecision.decide(savedCount, round.succeededSources, round.failedSources, round.totalSources)) {
                         NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> {
                             mainHandler.removeCallbacks(failureRetryRunnable)
+                            NewsRefreshScheduler.stopBackgroundRefresh(applicationContext)
                             mainHandler.post { if (appIsForeground) statusView.text = "发现并保存 $savedCount 条新报道，自动采集已停止。" }
                             articleProcessingExecutor.execute { runCatching { enrichPendingArticleBodies() }; if (appIsForeground) reclassificationExecutor.execute { reclassifyArchive() } }
                         }
