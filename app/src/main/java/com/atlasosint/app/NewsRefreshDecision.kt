@@ -22,5 +22,15 @@ internal enum class NewsRefreshDecision {
                 else -> RETRY_ON_NEXT_INTERVAL
             }
         }
+
+        fun shouldResumePendingForeground(
+            succeededSources: Int,
+            failedSources: Int,
+            totalSources: Int
+        ): Boolean {
+            require(succeededSources >= 0 && failedSources >= 0 && totalSources >= 0)
+            require(succeededSources + failedSources == totalSources)
+            return failedSources > 0 || succeededSources == 0
+        }
     }
 }
