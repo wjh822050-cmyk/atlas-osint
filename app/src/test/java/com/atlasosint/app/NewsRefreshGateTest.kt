@@ -82,12 +82,18 @@ class NewsRefreshGateTest {
     }
 
     @Test
-    fun workerWithNoNewArticlesDoesNotImmediatelyStartQueuedForegroundRefresh() {
+    fun successfulBackgroundRoundWithNoNewArticlesSatisfiesPendingRequestWithoutDuplicateFetch() {
         val workerToken = NewsRefreshGate.tryAcquire()
         assertNotNull(workerToken)
         var shouldRefresh: Boolean? = null
         val callback: (Boolean) -> Unit = { shouldRefresh = it }
 
+        assertEquals(
+            NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL,
+            NewsRefreshDecision.decide(
+                savedArticleCount = 0, succeededSources = 5, failedSources = 0, totalSources = 5
+            )
+        )
         assertNull(NewsRefreshGate.tryAcquire(callback))
         assertTrue(NewsRefreshGate.release(workerToken!!, resumePending = false))
         assertEquals(false, shouldRefresh)
