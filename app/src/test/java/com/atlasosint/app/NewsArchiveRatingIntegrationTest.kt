@@ -153,15 +153,51 @@ class NewsArchiveRatingIntegrationTest {
 
         val attemptedAt = System.currentTimeMillis()
         database.markContentFetchAttempted(link, attemptedAt)
+        database.recordArticleLinkCheck(link, ArticlePageFetchStatus.AVAILABLE, attemptedAt)
         assertEquals(0, database.getArticlesNeedingContentFetch(10, attemptedAt - 24 * 60 * 60 * 1000L, attemptedAt - 7 * 24 * 60 * 60 * 1000L).size)
 
         val body = "网页正文包含事件背景、发展过程、影响范围和可核实事实。".repeat(8)
         database.updateArticleContent(link, body)
+        database.recordArticleLinkCheck(link, ArticlePageFetchStatus.AVAILABLE)
         val restored = database.getArticlesByCategory("国际关系", limit = 10, offset = 0).single()
         assertEquals(body, restored.content)
         assertEquals(ArticleContentCoverage.WEBPAGE_FULL_TEXT, restored.contentCoverage)
         assertEquals(body, database.getArticlesForReclassification(10, 11).single().content)
         assertEquals(0, database.getArticlesNeedingContentFetch(10, System.currentTimeMillis(), System.currentTimeMillis() - 7 * 24 * 60 * 60 * 1000L).size)
+    }
+
+    @Test
+    fun confirmedMissingArticleIsHiddenButRetainedAndCanBeRestored() {
+        val link = "https://example.com/article/temporarily-missing"
+        database.saveArticles(listOf(ArchivedArticle(
+            title = "原文暂时不可用的报道",
+            link = link,
+            publishedAt = "2026-12-15T08:00:00Z",
+            summary = "RSS 摘要。",
+            categories = listOf("国际关系"),
+            classificationVersion = 11,
+            contentCoverage = ArticleContentCoverage.SUMMARY_ONLY
+        )))
+
+        val now = System.currentTimeMillis()
+        database.recordArticleLinkCheck(link, ArticlePageFetchStatus.GONE, now)
+        assertTrue(database.getArticlesByCategory("国际关系", 10, 0).isEmpty())
+        assertEquals(0, database.getCategoryCounts()["国际关系"] ?: 0)
+        assertEquals(1, database.getTotalArticleCount())
+
+        val oldCheck = now - 8 * 24 * 60 * 60 * 1000L
+        database.recordArticleLinkCheck(link, ArticlePageFetchStatus.GONE, oldCheck)
+        val dueForRecheck = database.getArticlesNeedingContentFetch(
+            10,
+            now - 24 * 60 * 60 * 1000L,
+            now - 7 * 24 * 60 * 60 * 1000L
+        )
+        assertEquals(link, dueForRecheck.single().link)
+
+        database.recordArticleLinkCheck(link, ArticlePageFetchStatus.AVAILABLE, now)
+        assertEquals(1, database.getArticlesByCategory("国际关系", 10, 0).size)
+        assertEquals(1, database.getCategoryCounts()["国际关系"])
+        assertEquals(1, database.getTotalArticleCount())
     }
 
 }
