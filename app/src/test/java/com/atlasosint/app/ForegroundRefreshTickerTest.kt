@@ -61,4 +61,29 @@ class ForegroundRefreshTickerTest {
 
         ticker.stop()
     }
+
+    @Test
+    fun callbackFailureDoesNotStopTheNextFixedInterval() {
+        var ticks = 0
+        var failures = 0
+        val ticker = ForegroundRefreshTicker(
+            Handler(Looper.getMainLooper()),
+            TimeUnit.MINUTES.toMillis(15),
+            onTickFailure = { failures++ }
+        ) {
+            ticks++
+            if (ticks == 1) throw IllegalStateException("simulated refresh failure")
+        }
+        val mainLooper = shadowOf(Looper.getMainLooper())
+
+        ticker.start()
+        mainLooper.idleFor(15, TimeUnit.MINUTES)
+        assertEquals(1, ticks)
+        assertEquals(1, failures)
+
+        mainLooper.idleFor(15, TimeUnit.MINUTES)
+        assertEquals(2, ticks)
+        assertEquals(1, failures)
+        ticker.stop()
+    }
 }
