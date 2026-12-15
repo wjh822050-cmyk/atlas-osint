@@ -279,12 +279,21 @@ object ImpactRatingEngine {
             return rated(3, evidenceText, "跨国", "跨国司法裁决已改变相关方的法律义务并启动执行程序。")
         }
 
-        if (containsAny(analysisText, listOf("城市", "地方", "一个省份", "工厂", "单一企业", "一家地区性银行", "边境")) &&
-            (significant || severe || critical || containsAny(analysisText, listOf("停产", "停电", "交火", "泄露", "条例")))) {
+        if (containsAny(analysisText, listOf(
+                "城市", "地方", "一个省份", "工厂", "单一企业", "一家地区性银行", "边境",
+                "一个国家的发展地位", "正式退出最不发达国家类别", "单一国家央行"
+            )) &&
+            (significant || severe || critical || containsAny(analysisText, listOf(
+                "停产", "停电", "交火", "泄露", "条例", "移出出口管制名单",
+                "解除出口限制", "正式退出最不发达国家类别", "政策利率上调", "上调政策利率", "央行加息"
+            )))) {
             return rated(2, evidenceText, "局部/地区/单一领域", "事件造成了可观察的局部或单一领域影响，但范围有限且仍可控制或恢复。")
         }
 
-        if (containsAny(analysisText, listOf("仅一处", "常规人事任命", "例行会晤", "季度产品更新", "小型仓库", "短暂下跌", "大规模军事演习", "维护停机")) ||
+        if (containsAny(analysisText, listOf(
+                "仅一处", "常规人事任命", "例行会晤", "季度产品更新", "小型仓库",
+                "短暂下跌", "免费人工智能素养课程", "大规模军事演习", "维护停机"
+            )) ||
             (contained && !significant && !severe)) {
             return rated(1, evidenceText, "局部", "已确认事件的实际后果轻微、局部或迅速受控，没有证据显示产生更广泛的系统影响。")
         }
