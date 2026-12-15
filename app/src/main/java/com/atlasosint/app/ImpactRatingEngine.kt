@@ -44,7 +44,7 @@ object ImpactRatingEngine {
         "目前没有军事行动", "只有公开表态", "没有实际破坏", "尚未通过立法或执行",
         "计划尚未通过", "实际影响尚未发生", "没有实际影响", "目前供应稳定", "没有实际短缺",
         "尚无实际行动", "尚未执行", "没有造成影响", "未造成影响",
-        "没有产生影响", "未产生影响", "并未造成", "没有发生", "尚未发生", "未发生"
+        "没有产生影响", "未产生影响", "并未造成"
     )
     // These are concrete event/consequence phrases, not generic reporting verbs.
     // Words such as "发布", "任命", "举行", "调整" or "宣布" alone only
@@ -351,8 +351,22 @@ object ImpactRatingEngine {
 
     private fun isNonNegatedEvidenceSegment(segment: String): Boolean =
         !containsAny(segment, explicitNoRealizedImpact) &&
-            !containsAny(segment, negationMarkers) &&
+            !hasNegationImmediatelyBeforeRealizedFact(segment) &&
             !containsAny(segment, speculativeMarkers)
+
+    /**
+     * Negation applies to the fact that follows it, not to every event mentioned
+     * elsewhere in the same sentence. "停电后没有人员伤亡" still confirms停电.
+     */
+    private fun hasNegationImmediatelyBeforeRealizedFact(segment: String): Boolean =
+        realizedEvent.any { phrase ->
+            val factIndex = segment.indexOf(normalize(phrase))
+            factIndex >= 0 && negationMarkers.any { negation ->
+                val negationIndex = segment.lastIndexOf(normalize(negation), factIndex)
+                negationIndex >= 0 &&
+                    factIndex - (negationIndex + normalize(negation).length) in 0..4
+            }
+        }
 
     private fun isConfirmedRealizedSegment(segment: String): Boolean =
         containsAny(segment, realizedEvent) && isNonNegatedEvidenceSegment(segment)
