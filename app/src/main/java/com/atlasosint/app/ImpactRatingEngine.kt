@@ -106,6 +106,21 @@ object ImpactRatingEngine {
         val analysisSegments = factSegments.filter(::isNonNegatedEvidenceSegment)
         val analysisText = if (hasRealizedEvidence) analysisSegments.joinToString("。") else text
 
+        // An explicit statement that the report is only an anonymous/unverified claim
+        // invalidates the alleged event itself; unrelated negative clauses do not.
+        if (containsAny(text, listOf(
+                "仅有匿名转述", "匿名转述", "没有来源或证据",
+                "缺乏可核实来源", "无法确认事实真伪", "尚无法核实"
+            ))) {
+            return unrated(
+                ImpactRatingStatus.INSUFFICIENT_EVIDENCE,
+                evidenceText,
+                "无法确认事实及影响范围",
+                "关键事实、来源或影响范围尚未核实。",
+                "报道缺少可独立核实的事实依据。"
+            )
+        }
+
         if (!hasRealizedEvidence && factSegments.any { containsAny(it, insufficientEvidence) }) {
             return unrated(
                 ImpactRatingStatus.INSUFFICIENT_EVIDENCE,
