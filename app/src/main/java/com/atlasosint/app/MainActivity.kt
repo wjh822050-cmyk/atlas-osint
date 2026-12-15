@@ -444,6 +444,8 @@ class MainActivity : Activity() {
         contentCoverage: ArticleContentCoverage
     ) {
         val coverageNote = when (contentCoverage) {
+            ArticleContentCoverage.WEBPAGE_FULL_TEXT ->
+                "已从登记来源的原文网页提取正文并通过质量检查；仍不保证页面中的全部信息均已覆盖。"
             ArticleContentCoverage.RSS_SYNDICATED ->
                 "RSS 订阅源提供了内容片段，但未核实是否为完整网页正文。"
             ArticleContentCoverage.SUMMARY_ONLY ->
@@ -507,12 +509,14 @@ class MainActivity : Activity() {
         val retryBefore = System.currentTimeMillis() - CONTENT_FETCH_RETRY_INTERVAL_MS
         val pending = archiveDb.getArticlesNeedingContentFetch(MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH, retryBefore)
         if (pending.isEmpty()) return
-        val attemptedAt = System.currentTimeMillis()
-        pending.forEach { archiveDb.markContentFetchAttempted(it.link, attemptedAt) }
-
         val tasks = pending.map { article ->
             java.util.concurrent.Callable {
-                article.link to if (appIsForeground) ArticlePageFetcher().fetch(article.link) else null
+                if (!appIsForeground) {
+                    article.link to null
+                } else {
+                    archiveDb.markContentFetchAttempted(article.link)
+                    article.link to ArticlePageFetcher().fetch(article.link)
+                }
             }
         }
         val results = articlePageFetchExecutor.invokeAll(tasks)
