@@ -28,17 +28,17 @@ class NewsRefreshGateTest {
         assertTrue(NewsRefreshGate.release(thirdToken!!))
     }
     @Test
-    fun foregroundRequestWaitingForWorkerLeaseRunsWhenLeaseIsReleased() {
+    fun failedWorkerLeaseResumesPendingForegroundLaunch() {
         val workerToken = NewsRefreshGate.tryAcquire()
         assertNotNull(workerToken)
-        var resumed = 0
-        val callback: (Boolean) -> Unit = { _ -> resumed++ }
+        var shouldRefresh: Boolean? = null
+        val callback: (Boolean) -> Unit = { shouldRefresh = it }
 
         assertNull(NewsRefreshGate.tryAcquire(callback))
-        assertEquals(0, resumed)
+        assertEquals(null, shouldRefresh)
 
-        assertTrue(NewsRefreshGate.release(workerToken!!))
-        assertEquals(1, resumed)
+        assertTrue(NewsRefreshGate.release(workerToken!!, resumePending = true))
+        assertEquals(true, shouldRefresh)
     }
 
     @Test
