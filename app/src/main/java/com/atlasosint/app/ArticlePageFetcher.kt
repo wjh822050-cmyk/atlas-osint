@@ -12,18 +12,40 @@ import java.net.URL
  * Best-effort extraction from a registered original article URL.
  * Every redirect is validated before a request is made to its destination.
  */
+internal enum class ArticlePageFetchStatus {
+    AVAILABLE,
+    GONE,
+    TEMPORARY_FAILURE,
+    INVALID
+}
+
+internal data class ArticlePageFetchResult(
+    val status: ArticlePageFetchStatus,
+    val content: String? = null
+)
+
 internal class ArticlePageFetcher(
     private val openConnection: (URL) -> HttpURLConnection = {
         it.openConnection() as HttpURLConnection
     }
 ) {
-    fun fetch(link: String): String? {
-        var current = try { URL(link) } catch (_: Exception) { return null }
-        if (!isAllowedArticleUrl(current.toString())) return null
+    fun fetch(link: String): String? = fetchDetailed(link, extractBody = true).content
+
+    fun fetchDetailed(link: String, extractBody: Boolean = true): ArticlePageFetchResult {
+        var current = try { URL(link) } catch (_: Exception) {
+            return ArticlePageFetchResult(ArticlePageFetchStatus.INVALID)
+        }
+        if (!isAllowedArticleUrl(current.toString())) {
+            return ArticlePageFetchResult(ArticlePageFetchStatus.INVALID)
+        }
 
         for (redirectCount in 0..MAX_REDIRECTS) {
-            if (current.protocol != "https") return null
-            val connection = try { openConnection(current) } catch (_: Exception) { return null }
+            if (current.protocol != "https") {
+                return ArticlePageFetchResult(ArticlePageFetchStatus.INVALID)
+            }
+            val connection = try { openConnection(current) } catch (_: Exception) {
+                return ArticlePageFetchResult(ArticlePageFetchStatus.TEMPORARY_FAILURE)
+            }
             try {
                 connection.requestMethod = "GET"
                 connection.connectTimeout = CONNECT_TIMEOUT_MS
@@ -32,34 +54,54 @@ internal class ArticlePageFetcher(
                 connection.setRequestProperty("User-Agent", USER_AGENT)
                 connection.setRequestProperty("Accept", "text/html,application/xhtml+xml")
 
-                val status = connection.responseCode
-                if (status in REDIRECT_CODES) {
-                    if (redirectCount == MAX_REDIRECTS) return null
+                val response = connection.responseCode
+                if (response in REDIRECT_CODES) {
+                    if (redirectCount == MAX_REDIRECTS) {
+                        return ArticlePageFetchResult(ArticlePageFetchStatus.TEMPORARY_FAILURE)
+                    }
                     val location = connection.getHeaderField("Location")?.trim().orEmpty()
-                    if (location.isBlank()) return null
-                    val next = try { URL(current, location) } catch (_: Exception) { return null }
-                    if (!isAllowedArticleUrl(next.toString())) return null
+                    if (location.isBlank()) {
+                        return ArticlePageFetchResult(ArticlePageFetchStatus.TEMPORARY_FAILURE)
+                    }
+                    val next = try { URL(current, location) } catch (_: Exception) {
+                        return ArticlePageFetchResult(ArticlePageFetchStatus.INVALID)
+                    }
+                    if (!isAllowedArticleUrl(next.toString())) {
+                        return ArticlePageFetchResult(ArticlePageFetchStatus.INVALID)
+                    }
                     current = next
                     continue
                 }
-                if (status != HttpURLConnection.HTTP_OK) return null
+                if (response == HttpURLConnection.HTTP_NOT_FOUND || response == 410) {
+                    return ArticlePageFetchResult(ArticlePageFetchStatus.GONE)
+                }
+                if (response != HttpURLConnection.HTTP_OK) {
+                    return ArticlePageFetchResult(ArticlePageFetchStatus.TEMPORARY_FAILURE)
+                }
+                if (!extractBody) return ArticlePageFetchResult(ArticlePageFetchStatus.AVAILABLE)
 
                 val contentType = connection.contentType.orEmpty().lowercase()
                 if (!contentType.startsWith("text/html") &&
                     !contentType.startsWith("application/xhtml+xml")
-                ) return null
+                ) return ArticlePageFetchResult(ArticlePageFetchStatus.AVAILABLE)
 
                 val declaredLength = connection.contentLengthLong
-                if (declaredLength > MAX_RESPONSE_BYTES) return null
-                val bytes = connection.inputStream.use { readBounded(it) } ?: return null
-                return extractArticleText(bytes, current.toString())
+                if (declaredLength > MAX_RESPONSE_BYTES) {
+                    return ArticlePageFetchResult(ArticlePageFetchStatus.AVAILABLE)
+                }
+                val bytes = connection.inputStream.use { readBounded(it) }
+                    ?: return ArticlePageFetchResult(ArticlePageFetchStatus.AVAILABLE)
+                return ArticlePageFetchResult(
+                    ArticlePageFetchStatus.AVAILABLE,
+                    extractArticleText(bytes, current.toString())
+                )
             } catch (_: Exception) {
-                return null
+                return ArticlePageFetchResult(ArticlePageFetchStatus.TEMPORARY_FAILURE)
             } finally {
                 connection.disconnect()
             }
         }
-        return null
+        return ArticlePageFetchResult(ArticlePageFetchStatus.TEMPORARY_FAILURE)
     }
 
     private fun readBounded(input: java.io.InputStream): ByteArray? {
