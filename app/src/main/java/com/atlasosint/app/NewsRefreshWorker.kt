@@ -77,8 +77,9 @@ class NewsRefreshWorker(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            Log.w(TAG, "Background news refresh failed; WorkManager will retry", error)
-            Result.retry()
+            // Keep the fixed periodic cadence; do not create a rapid retry loop on source outages.
+            Log.w(TAG, "Background news refresh failed; waiting for the next periodic window", error)
+            Result.success()
         } finally {
             archiveDb?.close()
             // Resume a waiting foreground launch only when this worker did not finish a round.
