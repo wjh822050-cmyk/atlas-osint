@@ -26,11 +26,9 @@ class NewsRefreshWorker(
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val gateToken = NewsRefreshGate.tryAcquire() ?: return@withContext Result.success()
-        var archiveDb: NewsArchiveDbHelper? = null
         var roundCompleted = false
         try {
-            val db = NewsArchiveDbHelper(applicationContext)
-            archiveDb = db
+            val db = NewsArchiveDbHelper.getInstance(applicationContext)
             val round = fetchFeed()
             val articles = round.articles
             val knownLinks = db.getKnownArticleLinks(articles.map { it.link })
@@ -89,14 +87,9 @@ class NewsRefreshWorker(
             Log.e(TAG, "Background news refresh failed; waiting for the next periodic window", error)
             Result.success(NewsRefreshWorkerStatus.forFailure(error))
         } finally {
-            try {
-                archiveDb?.close()
-            } catch (closeError: Exception) {
-                Log.w(TAG, "Could not close the background archive database cleanly", closeError)
-            } finally {
-                // A close error must never strand the process-wide refresh lease.
-                NewsRefreshGate.release(gateToken, resumePending = !roundCompleted)
-            }
+            // The archive helper is process-wide and shared with the foreground Activity.
+            // Do not close it here: the Activity may still be using the same database.
+            NewsRefreshGate.release(gateToken, resumePending = !roundCompleted)
         }
     }
 
