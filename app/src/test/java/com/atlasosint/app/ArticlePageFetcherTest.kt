@@ -86,6 +86,24 @@ class ArticlePageFetcherTest {
         assertNull(nonHtmlFetcher.fetch(validLink))
     }
 
+    @Test
+    fun rejectsHttpErrorResponsesAndConnectionTimeouts() {
+        val notFoundFetcher = ArticlePageFetcher { url ->
+            FakeConnection(url, 404)
+        }
+        assertNull(notFoundFetcher.fetch(validLink))
+
+        val timeoutFetcher = ArticlePageFetcher { url ->
+            object : HttpURLConnection(url) {
+                override fun connect() {}
+                override fun disconnect() {}
+                override fun usingProxy(): Boolean = false
+                override fun getResponseCode(): Int = throw java.net.SocketTimeoutException("timeout")
+            }
+        }
+        assertNull(timeoutFetcher.fetch(validLink))
+    }
+
     private class FakeConnection(
         url: URL,
         private val status: Int,
