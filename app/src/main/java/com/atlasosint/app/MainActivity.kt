@@ -173,7 +173,6 @@ class MainActivity : Activity() {
         statusView.text = "正在等待全部新闻源完成采集…"
         try {
             refreshCoordinator.execute {
-                var retryAfterFailure = false
                 try {
                     val round = fetchAllNewsArticles()
                     if (!appIsForeground) return@execute
@@ -186,21 +185,16 @@ class MainActivity : Activity() {
                             articleProcessingExecutor.execute { runCatching { enrichPendingArticleBodies() }; if (appIsForeground) reclassificationExecutor.execute { reclassifyArchive() } }
                         }
                         NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL -> {
-                            retryAfterFailure = true
-                            mainHandler.post { if (appIsForeground) statusView.text = "本轮有 ${round.failedSources}/${round.totalSources} 个来源失败；稍后重试。" }
+                            mainHandler.post { if (appIsForeground) statusView.text = "本轮有 ${round.failedSources}/${round.totalSources} 个来源失败；将在下一个固定检查周期重试。" }
                         }
                         NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL -> {
                             mainHandler.post { if (appIsForeground) statusView.text = "全部 ${round.totalSources} 个新闻源均已完成，没有新报道；将在 15 分钟后再次检查。" }
                         }
                     }
                 } catch (error: Exception) {
-                    retryAfterFailure = true
                     if (appIsForeground) showRefreshFailure(error)
                 } finally {
                     releaseRefreshGate(gateToken, resumePending = false)
-                }
-                if (appIsForeground && retryAfterFailure) {
-                    mainHandler.post { if (appIsForeground) statusView.text = "本轮采集未完整完成；将在下一个固定检查周期重试。" }
                 }
             }
         } catch (error: Exception) {
@@ -265,7 +259,7 @@ class MainActivity : Activity() {
         if (!appIsForeground) return
         mainHandler.post {
             if (isFinishing || isDestroyed || !appIsForeground) return@post
-            statusView.text = "本次更新失败：${error.message ?: "未知错误"}。本机历史报道仍保留。"
+            statusView.text = "本次更新失败：${error.message ?: "未知错误"}。本机历史报道仍保留；将在下一个固定检查周期重试。"
         }
     }
     private fun reclassifyArchive() {
