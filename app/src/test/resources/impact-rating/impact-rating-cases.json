@@ -367,25 +367,25 @@
       "id": "B-05",
       "title": "某国宣布大规模军事演习",
       "body": "演习按计划进行，没有交战、人员伤亡或区域封锁。",
-      "expectedLevel": 2,
+      "expectedLevel": 1,
       "domain": [
         "军事与安全"
       ],
       "eventStatus": "已发生",
       "evidenceStatus": "sufficient",
-      "reason": "实际演习有一定区域影响，但不能因军事主题自动评为高等级。"
+      "reason": "常规演习/维护停机且没有明确重大后果，不能仅凭军事或核能领域提高等级。"
     },
     {
       "id": "B-06",
       "title": "核电站一台机组因维护停机，供电由其他机组补足",
       "body": "没有放射性泄漏，电网和公共服务不受影响。",
-      "expectedLevel": 2,
+      "expectedLevel": 1,
       "domain": [
         "能源与资源"
       ],
       "eventStatus": "已结束",
       "evidenceStatus": "sufficient",
-      "reason": "核能设施相关不等于核灾难，实际影响有限。"
+      "reason": "常规演习/维护停机且没有明确重大后果，不能仅凭军事或核能领域提高等级。"
     },
     {
       "id": "B-07",
@@ -412,6 +412,20 @@
       "eventStatus": "预测",
       "evidenceStatus": "sufficient",
       "reason": "预测风险不能当成已经发生的危机。"
+    },
+    {
+      "id": "H-01",
+      "title": "第二次世界大战结束，战后国际秩序与多国政治版图发生根本变化",
+      "body": "历史事实显示该事件造成全球性战争结束、多个国家政权与边界变化，并推动国际制度和全球秩序长期重构。",
+      "expectedLevel": 5,
+      "domain": [
+        "历史",
+        "军事与安全",
+        "国际关系"
+      ],
+      "eventStatus": "历史事件/已结束",
+      "evidenceStatus": "sufficient",
+      "reason": "历史事件依据其真实历史影响定级，年代久远和已经结束均不能降级。"
     }
   ]
 }
