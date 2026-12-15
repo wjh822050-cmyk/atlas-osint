@@ -1,14 +1,19 @@
 package com.atlasosint.app
 
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
-/** Prevents foreground and WorkManager refreshes from collecting the same sources concurrently. */
+/**
+ * Prevents foreground and WorkManager refreshes from collecting the same sources concurrently.
+ * Tokens make stale cleanup safe: an old activity cannot release a newer worker's lock.
+ */
 internal object NewsRefreshGate {
-    private val inProgress = AtomicBoolean(false)
+    private val nextToken = AtomicLong(0L)
+    private val activeToken = AtomicLong(0L)
 
-    fun tryAcquire(): Boolean = inProgress.compareAndSet(false, true)
-
-    fun release() {
-        inProgress.set(false)
+    fun tryAcquire(): Long? {
+        val token = nextToken.incrementAndGet()
+        return if (activeToken.compareAndSet(0L, token)) token else null
     }
+
+    fun release(token: Long): Boolean = activeToken.compareAndSet(token, 0L)
 }
