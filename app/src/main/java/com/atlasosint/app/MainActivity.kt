@@ -39,6 +39,9 @@ class MainActivity : Activity() {
     ) {
         if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds()
     }
+    private val foregroundRefreshSession = ForegroundRefreshSession(autoRefreshTicker) {
+        if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds()
+    }
     private val refreshCoordinator = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_FEEDS)
     private val activeFeedConnections =
@@ -134,13 +137,12 @@ class MainActivity : Activity() {
 
         // A foreground session starts one immediate round, then checks at fixed intervals.
         NewsRefreshScheduler.resumeAutoRefresh(this)
-        loadNewsFeeds()
-        autoRefreshTicker.start()
+        foregroundRefreshSession.start()
     }
 
     override fun onStop() {
         appIsForeground = false
-        autoRefreshTicker.stop()
+        foregroundRefreshSession.stop()
         NewsRefreshGate.cancelPending(pendingRefreshCallback)
         activeFeedTasks.forEach { task -> task.cancel(true) }
         activeFeedTasks.clear()
