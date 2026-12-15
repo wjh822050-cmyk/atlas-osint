@@ -397,30 +397,23 @@ object ImpactRatingEngine {
         // headline. Generic phrases such as "该事件" or "受此影响" are ambiguous
         // in multi-event reports and must not join unrelated facts.
         val eventReferences = listOf(
-            listOf("该事故", "此次事故", "这起事故", "事故导致", "事故造成") to
+            listOf("该事故导致", "此次事故导致", "这起事故导致", "事故造成") to
                 listOf("事故", "故障", "火情", "火灾", "爆炸", "袭击", "坍塌"),
-            listOf("该中断", "此次中断", "该停电", "此次停电") to
-                listOf("中断", "停电", "断电", "瘫痪"),
-            listOf("该战争", "此次战争", "战事导致") to
+            listOf(
+                "该中断导致", "此次中断导致", "该停电导致", "此次停电导致",
+                "该断电导致", "此次断电导致", "该供电中断导致", "此次供电中断导致"
+            ) to listOf("中断", "停电", "断电", "瘫痪", "供电中断"),
+            listOf("该战争导致", "此次战争导致", "战事导致") to
                 listOf("战争", "交火", "军事行动", "入侵"),
-            listOf("该裁决", "此次裁决") to
-                listOf("裁决", "判决")
+            listOf("该裁决导致", "此次裁决导致") to
+                listOf("裁决", "判决"),
+            listOf("此次调整后", "该调整后") to listOf("开放时间调整")
         )
         val eventTypeMatches = eventReferences.any { (references, headlineAnchors) ->
             containsAny(segment, references) && containsAny(headline, headlineAnchors)
         }
-        // Narrow, domain-specific causal signatures cover two known report structures
-        // without reopening broad shared-context matching.
-        val libraryHoursConsequence =
-            containsAny(headline, listOf("图书馆")) &&
-                containsAny(headline, listOf("开放时间调整")) &&
-                containsAny(segment, listOf("图书馆")) &&
-                containsAny(segment, listOf("延后开放", "开放一小时"))
-        val gridOutageConsequence =
-            containsAny(headline, listOf("电网")) &&
-                containsAny(headline, listOf("停电", "断电", "供电中断")) &&
-                containsAny(segment, listOf("医院", "交通", "供水", "工业")) &&
-                containsAny(segment, listOf("严重影响", "抢修困难"))
+        // Cross-sentence consequences require an explicit event reference and causal link.
+        // Shared domain vocabulary (for example, hospital + power grid) is not enough.
         val impactEvidence = listOf(
             "工业", "居民生活", "居民用电", "医院", "交通", "供水", "物流",
             "企业生产", "工业生产", "公共服务", "商业活动", "金融机构",
@@ -430,7 +423,7 @@ object ImpactRatingEngine {
             "受到", "遭受", "影响", "中断", "受阻", "停摆", "瘫痪",
             "无法", "抢修困难", "严重", "延后开放", "开放一小时"
         )
-        return (eventTypeMatches || libraryHoursConsequence || gridOutageConsequence) &&
+        return eventTypeMatches &&
             containsAny(segment, impactEvidence) &&
             containsAny(segment, consequence) &&
             isNonNegatedEvidenceSegment(segment)
@@ -440,14 +433,22 @@ object ImpactRatingEngine {
         val sharedSpecificEvent = eventIdentityMarkers
             .any { marker -> first.contains(normalize(marker)) && second.contains(normalize(marker)) }
         val politicalTransition = (
-            first.contains("执政联盟更替") && second.contains("依法组阁")
+            first.contains("执政联盟更替") &&
+                containsAny(second, listOf("新政府", "新执政联盟")) &&
+                second.contains("依法组阁")
         ) || (
-            second.contains("执政联盟更替") && first.contains("依法组阁")
+            second.contains("执政联盟更替") &&
+                containsAny(first, listOf("新政府", "新执政联盟")) &&
+                first.contains("依法组阁")
         )
         val confirmedNuclearUseConsequences = (
-            first.contains("核武器使用") && second.contains("严重局部破坏")
+            first.contains("核武器使用") &&
+                containsAny(second, listOf("此次核武器使用", "该次核武器使用", "核武器实际使用")) &&
+                second.contains("严重局部破坏")
         ) || (
-            second.contains("核武器使用") && first.contains("严重局部破坏")
+            second.contains("核武器使用") &&
+                containsAny(first, listOf("此次核武器使用", "该次核武器使用", "核武器实际使用")) &&
+                first.contains("严重局部破坏")
         )
         // Never join on shared domain vocabulary alone.
         return sharedSpecificEvent || politicalTransition || confirmedNuclearUseConsequences
