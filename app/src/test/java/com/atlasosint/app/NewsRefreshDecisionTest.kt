@@ -13,15 +13,15 @@ class NewsRefreshDecisionTest {
     }
 
     @Test
-    fun fullySuccessfulRoundWithNoNewArticlesContinuesImmediately() {
+    fun fullySuccessfulRoundWithNoNewArticlesWaitsForNextInterval() {
         assertEquals(
-            NewsRefreshDecision.CONTINUE_IMMEDIATELY,
+            NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL,
             NewsRefreshDecision.decide(savedArticleCount = 0, succeededSources = 5, failedSources = 0, totalSources = 5)
         )
     }
 
     @Test
-    fun duplicateOldArticlesAreRepresentedByZeroSavedArticlesAndContinue() {
+    fun duplicateOldArticlesWaitForNextScheduledInterval() {
         assertEquals(
             NewsRefreshDecision.CONTINUE_IMMEDIATELY,
             NewsRefreshDecision.decide(savedArticleCount = 0, succeededSources = 3, failedSources = 0, totalSources = 3)
