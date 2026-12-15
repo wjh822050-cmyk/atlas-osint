@@ -140,7 +140,12 @@ object ImpactRatingEngine {
             listOf(
                 globalScope, crossBorderScope, nationalScope, severeConsequences,
                 significantConsequences, criticalSystems, globalSystemBreakdown,
-                listOf("仅一处", "地方", "城市", "工厂", "图书馆", "边境"),
+                listOf(
+                    "仅一处", "地方", "城市", "工厂", "图书馆", "边境",
+                    "具有约束力的裁决", "法律义务", "单一企业", "单一国家央行",
+                    "一个国家的发展地位", "移出出口管制名单", "政策利率上调",
+                    "免费人工智能素养课程", "小规模目标", "能源供应"
+                ),
                 listOf("核武器使用", "核武器实际使用")
             ).count { markers -> containsAny(segment, markers) }
         }.orEmpty()
