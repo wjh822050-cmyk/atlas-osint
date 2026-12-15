@@ -9,8 +9,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.Html
-import android.util.Xml
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -22,7 +20,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import javax.net.ssl.HttpsURLConnection
-import org.xmlpull.v1.XmlPullParser
 
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
@@ -216,7 +213,8 @@ class MainActivity : Activity() {
                     categories = article.categories,
                     classificationVersion = RULE_CLASSIFICATION_VERSION,
                     content = article.content,
-                    publisher = article.publisher
+                    publisher = article.publisher,
+                    contentCoverage = article.contentCoverage
                 )
             })
             val counts = archiveDb.getCategoryCounts()
@@ -577,82 +575,18 @@ class MainActivity : Activity() {
             connection.disconnect()
         }
     }
-    private fun parseFeed(input: java.io.InputStream, feed: NewsRssFeed): List<NewsFeedArticle> {
-        val parser = Xml.newPullParser().apply {
-            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-            setInput(input, null)
+    private fun parseFeed(input: java.io.InputStream, feed: NewsRssFeed): List<NewsFeedArticle> =
+        NewsRssArticleParser.parse(input, feed).map { parsed ->
+            NewsFeedArticle(
+                title = parsed.title,
+                link = parsed.link,
+                publishedAt = parsed.publishedAt,
+                summary = parsed.summary,
+                content = parsed.content,
+                publisher = parsed.publisher,
+                contentCoverage = parsed.contentCoverage
+            )
         }
-        val articles = mutableListOf<NewsFeedArticle>()
-        var insideEntry = false
-        var title = ""
-        var link = ""
-        var publishedAt = ""
-        var summary = ""
-        var content = ""
-        var sourceUrl = ""
-
-        while (parser.next() != XmlPullParser.END_DOCUMENT) {
-            when (parser.eventType) {
-                XmlPullParser.START_TAG -> {
-                    val tag = parser.name.substringAfter(':').lowercase()
-                    if (tag == "item" || tag == "entry") {
-                        insideEntry = true
-                        title = ""
-                        link = ""
-                        publishedAt = ""
-                        summary = ""
-                        content = ""
-                        sourceUrl = ""
-                    } else if (insideEntry) {
-                        when (tag) {
-                            "title" -> title = parser.nextText().trim()
-                            "source" -> {
-                                sourceUrl = parser.getAttributeValue(null, "url").orEmpty()
-                                parser.nextText()
-                            }
-                            "link" -> {
-                                link = parser.getAttributeValue(null, "href")
-                                    ?: parser.nextText().trim()
-                            }
-                            "pubdate", "published", "updated" ->
-                                publishedAt = parser.nextText().trim()
-                            "description", "summary", "content", "encoded" -> {
-                                val value = parser.nextText().trim()
-                                if (value.isNotBlank()) {
-                                    val plainBody = cleanArticleBody(value)
-                                    if (plainBody.length > content.length) content = plainBody
-                                    val plainSummary = cleanFeedText(value)
-                                    if (plainSummary.length > summary.length) summary = plainSummary
-                                }
-                            }
-                        }
-                    }
-                }
-                XmlPullParser.END_TAG -> {
-                    val tag = parser.name.substringAfter(':').lowercase()
-                    if (insideEntry && (tag == "item" || tag == "entry")) {
-                        val canonicalLink = feed.canonicalizeArticleLink(link)
-                        if (title.isNotBlank() && feed.acceptsArticleLink(canonicalLink, sourceUrl)) {
-                            articles.add(NewsFeedArticle(title, canonicalLink, NewsPublicationTime.normalize(publishedAt), summary, content = content, publisher = feed.sourceName))
-                        }
-                        insideEntry = false
-                    }
-                }
-            }
-        }
-
-        if (articles.isEmpty()) {
-            throw IOException("RSS 中没有解析到有效新闻条目")
-        }
-        return articles
-    }
-
-    private fun cleanFeedText(raw: String): String = cleanArticleBody(raw).take(MAX_SUMMARY_LENGTH)
-
-    private fun cleanArticleBody(raw: String): String {
-        val plainText = Html.fromHtml(raw, Html.FROM_HTML_MODE_COMPACT).toString()
-        return plainText.replace(Regex("\\s+"), " ").trim().take(MAX_ARTICLE_CONTENT_LENGTH)
-    }
 
     private fun classifyArticle(
         title: String,
@@ -698,7 +632,8 @@ class MainActivity : Activity() {
         val summary: String = "",
         val categories: List<String> = emptyList(),
         val content: String = "",
-        val publisher: String = ""
+        val publisher: String = "",
+        val contentCoverage: ArticleContentCoverage = ArticleContentCoverage.UNKNOWN
     )
 
     companion object {
