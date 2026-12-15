@@ -1,0 +1,417 @@
+{
+  "schemaVersion": 1,
+  "note": "全部为合成测试报道，不代表真实新闻。expectedLevel 是人工规范预期；evidenceStatus=insufficient 时不应输出等级。",
+  "cases": [
+    {
+      "id": "L1-01",
+      "title": "市政图书馆公布下周开放时间调整",
+      "body": "仅一处图书馆延后开放一小时，不影响其他公共服务。",
+      "expectedLevel": 1,
+      "domain": [
+        "社会与民生"
+      ],
+      "eventStatus": "已确认",
+      "evidenceStatus": "sufficient",
+      "reason": "单一机构、轻微且短暂的服务变化。"
+    },
+    {
+      "id": "L1-02",
+      "title": "某部委任命一名常务副部长",
+      "body": "常规人事任命，没有伴随政策变化或机构重组。",
+      "expectedLevel": 1,
+      "domain": [
+        "政治"
+      ],
+      "eventStatus": "已确认",
+      "evidenceStatus": "sufficient",
+      "reason": "人物职位重要不等于事件影响重大。"
+    },
+    {
+      "id": "L1-03",
+      "title": "两国外交官举行例行会晤",
+      "body": "双方确认保持沟通，没有协议、制裁或政策改变。",
+      "expectedLevel": 1,
+      "domain": [
+        "国际关系"
+      ],
+      "eventStatus": "已确认",
+      "evidenceStatus": "sufficient",
+      "reason": "常规外交活动，没有实质后果。"
+    },
+    {
+      "id": "L1-04",
+      "title": "一家公司发布季度产品更新",
+      "body": "更新仅影响该公司一项产品，没有行业扩散。",
+      "expectedLevel": 1,
+      "domain": [
+        "科技与产业"
+      ],
+      "eventStatus": "已确认",
+      "evidenceStatus": "sufficient",
+      "reason": "单一企业的常规产品更新。"
+    },
+    {
+      "id": "L1-05",
+      "title": "小型仓库发生火情后迅速扑灭",
+      "body": "无人员伤亡，未影响周边交通和公共服务。",
+      "expectedLevel": 1,
+      "domain": [
+        "灾害与事故"
+      ],
+      "eventStatus": "已结束",
+      "evidenceStatus": "sufficient",
+      "reason": "局部轻微事故且后果迅速受控。"
+    },
+    {
+      "id": "L2-01",
+      "title": "沿海一座城市部分区域停电数小时后恢复",
+      "body": "停电影响约一个城市的部分街区，医院备用电源正常，供电当日恢复。",
+      "expectedLevel": 2,
+      "domain": [
+        "能源与资源",
+        "灾害与事故"
+      ],
+      "eventStatus": "已结束",
+      "evidenceStatus": "sufficient",
+      "reason": "城市局部公共服务中断，但范围有限且恢复明确。"
+    },
+    {
+      "id": "L2-02",
+      "title": "一家大型汽车工厂因设备故障停产一周",
+      "body": "影响单一工厂和供应商排产，其他工厂正常运行。",
+      "expectedLevel": 2,
+      "domain": [
+        "经济与金融",
+        "科技与产业"
+      ],
+      "eventStatus": "持续中",
+      "evidenceStatus": "sufficient",
+      "reason": "单一企业/供应链节点受影响，尚无行业系统性冲击。"
+    },
+    {
+      "id": "L2-03",
+      "title": "某国一项地方住房条例正式实施",
+      "body": "新规只适用于一个省份的部分城市。",
+      "expectedLevel": 2,
+      "domain": [
+        "政治",
+        "社会与民生"
+      ],
+      "eventStatus": "已发生",
+      "evidenceStatus": "sufficient",
+      "reason": "具有实际影响的地方政策，范围仍受限。"
+    },
+    {
+      "id": "L2-04",
+      "title": "边境发生短暂交火，双方随后停火",
+      "body": "冲突局限于单一边境地段，没有扩展或多国介入。",
+      "expectedLevel": 2,
+      "domain": [
+        "军事与安全"
+      ],
+      "eventStatus": "已结束",
+      "evidenceStatus": "sufficient",
+      "reason": "真实武装事件，但地理和战略影响有限。"
+    },
+    {
+      "id": "L2-05",
+      "title": "一家地区性银行客户数据遭泄露，监管机构已介入",
+      "body": "影响范围限于该银行客户，支付系统仍正常，未见行业传染。",
+      "expectedLevel": 2,
+      "domain": [
+        "经济与金融",
+        "科技与产业"
+      ],
+      "eventStatus": "持续中",
+      "evidenceStatus": "sufficient",
+      "reason": "特定机构和客户群受影响，尚无金融系统风险。"
+    },
+    {
+      "id": "L3-01",
+      "title": "全国性劳动法修正案正式生效，覆盖多个行业",
+      "body": "新法改变全国多个行业的工时和雇佣规则，企业需全面调整，但公共机构和经济系统正常运作。",
+      "expectedLevel": 3,
+      "domain": [
+        "政治",
+        "社会与民生",
+        "司法"
+      ],
+      "eventStatus": "已发生",
+      "evidenceStatus": "sufficient",
+      "reason": "全国、多行业、长期制度影响，但未造成系统性失序。"
+    },
+    {
+      "id": "L3-02",
+      "title": "某国大选结果导致执政联盟更替",
+      "body": "新政府已依法组阁，明确宣布调整国内财政和外交政策，权力交接平稳。",
+      "expectedLevel": 3,
+      "domain": [
+        "政治",
+        "国际关系"
+      ],
+      "eventStatus": "已发生",
+      "evidenceStatus": "sufficient",
+      "reason": "国家级政治转向且有实际政策影响，制度运行稳定。"
+    },
+    {
+      "id": "L3-03",
+      "title": "三国对某关键产业实施协调出口限制",
+      "body": "限制已生效，显著影响该产业跨境供应和价格，但未导致全球供应链中断。",
+      "expectedLevel": 3,
+      "domain": [
+        "国际关系",
+        "经济与金融",
+        "科技与产业"
+      ],
+      "eventStatus": "已发生",
+      "evidenceStatus": "sufficient",
+      "reason": "跨国且跨行业实质影响，尚未达到全球系统性冲击。"
+    },
+    {
+      "id": "L3-04",
+      "title": "全国铁路系统连续多日大范围罢工",
+      "body": "多个主要城市运输受阻，物流和通勤明显受影响，但替代运输仍维持基本运行。",
+      "expectedLevel": 3,
+      "domain": [
+        "社会与民生",
+        "经济与金融"
+      ],
+      "eventStatus": "持续中",
+      "evidenceStatus": "sufficient",
+      "reason": "全国多地区公共服务和经济活动显著受扰，基本系统仍运行。"
+    },
+    {
+      "id": "L3-05",
+      "title": "国际法院就两国争端作出具有约束力的裁决",
+      "body": "裁决改变双方后续法律义务并引发正式执行程序，尚未出现军事升级。",
+      "expectedLevel": 3,
+      "domain": [
+        "司法",
+        "国际关系"
+      ],
+      "eventStatus": "已发生",
+      "evidenceStatus": "sufficient",
+      "reason": "重大跨国法律后果，但未形成更大安全危机。"
+    },
+    {
+      "id": "L4-01",
+      "title": "区域战争扩大，多个邻国被实际卷入",
+      "body": "多个国家发生持续军事行动，跨境难民、能源供应和区域安全受到严重冲击。",
+      "expectedLevel": 4,
+      "domain": [
+        "军事与安全",
+        "国际关系",
+        "能源与资源"
+      ],
+      "eventStatus": "持续中",
+      "evidenceStatus": "sufficient",
+      "reason": "多国实质卷入并改变区域安全格局，影响跨国持续扩散。"
+    },
+    {
+      "id": "L4-02",
+      "title": "全国电网遭严重攻击，多省连续数日断电",
+      "body": "医院、交通、供水和工业受到严重影响，抢修困难，但未扩展为多个国家的系统崩溃。",
+      "expectedLevel": 4,
+      "domain": [
+        "能源与资源",
+        "军事与安全"
+      ],
+      "eventStatus": "持续中",
+      "evidenceStatus": "sufficient",
+      "reason": "国家关键基础设施大范围严重中断。"
+    },
+    {
+      "id": "L4-03",
+      "title": "多个经济体同时陷入严重金融危机",
+      "body": "跨境融资冻结，多家系统重要金融机构需要紧急救助，实体经济持续收缩。",
+      "expectedLevel": 4,
+      "domain": [
+        "经济与金融",
+        "国际关系"
+      ],
+      "eventStatus": "持续中",
+      "evidenceStatus": "sufficient",
+      "reason": "跨国金融体系受到系统性冲击，但全球基本交易机制仍维持。"
+    },
+    {
+      "id": "L4-04",
+      "title": "主要能源出口通道长期中断，引发多国供应危机",
+      "body": "多个国家实施能源配给，工业生产和居民生活持续受影响，替代供应不足。",
+      "expectedLevel": 4,
+      "domain": [
+        "能源与资源",
+        "国际关系",
+        "经济与金融"
+      ],
+      "eventStatus": "持续中",
+      "evidenceStatus": "sufficient",
+      "reason": "跨国关键供应链严重受损并造成持续广泛后果。"
+    },
+    {
+      "id": "L4-05",
+      "title": "大型跨国洪灾导致多个国家基础设施和公共服务瘫痪",
+      "body": "灾害影响多个国家，交通、供水和医疗系统长期受损，国际救援持续进行。",
+      "expectedLevel": 4,
+      "domain": [
+        "灾害与事故",
+        "社会与民生"
+      ],
+      "eventStatus": "持续中",
+      "evidenceStatus": "sufficient",
+      "reason": "跨国重大灾害和多系统严重受损，但未达到全球性系统崩溃。"
+    },
+    {
+      "id": "L5-01",
+      "title": "核武器在国家间冲突中被实际使用并引发跨境灾难",
+      "body": "已确认发生核武器实际使用，多个国家遭受直接或持续跨境后果，全球安全秩序发生根本变化。",
+      "expectedLevel": 5,
+      "domain": [
+        "军事与安全",
+        "国际关系"
+      ],
+      "eventStatus": "已发生",
+      "evidenceStatus": "sufficient",
+      "reason": "核武器实际使用且已造成跨境灾难性后果。"
+    },
+    {
+      "id": "L5-02",
+      "title": "全球主要金融结算与支付系统发生持续性系统崩溃",
+      "body": "多个关键金融基础设施长期不可用，国际贸易结算、银行流动性和基本支付在全球范围严重失序，常规恢复机制失效。",
+      "expectedLevel": 5,
+      "domain": [
+        "经济与金融",
+        "科技与产业"
+      ],
+      "eventStatus": "持续中",
+      "evidenceStatus": "sufficient",
+      "reason": "全球关键金融系统系统性崩溃且常规机制无法恢复。"
+    },
+    {
+      "id": "L5-03",
+      "title": "新型全球疫情导致多国基本公共服务长期失序",
+      "body": "跨洲传播已确认，多国医疗、物流和基本公共服务持续严重失灵，全球社会运行受到灾难性影响。",
+      "expectedLevel": 5,
+      "domain": [
+        "健康与医学",
+        "社会与民生"
+      ],
+      "eventStatus": "持续中",
+      "evidenceStatus": "sufficient",
+      "reason": "全球公共卫生事件已造成多个国家基本运行系统严重失序。"
+    },
+    {
+      "id": "L5-04",
+      "title": "主要大国之间爆发全面战争并造成全球安全秩序根本改变",
+      "body": "全面战争已经发生，多地区受到直接军事冲击，全球贸易和安全机制严重瓦解。",
+      "expectedLevel": 5,
+      "domain": [
+        "军事与安全",
+        "国际关系"
+      ],
+      "eventStatus": "持续中",
+      "evidenceStatus": "sufficient",
+      "reason": "全面战争已发生并造成全球性系统冲击。"
+    },
+    {
+      "id": "B-01",
+      "title": "总统称若局势恶化不排除采取军事行动",
+      "body": "目前没有军事行动，只有公开表态。",
+      "expectedLevel": 1,
+      "domain": [
+        "政治",
+        "军事与安全"
+      ],
+      "eventStatus": "威胁/表态",
+      "evidenceStatus": "sufficient",
+      "reason": "表态本身不是军事冲突；若缺乏实际后果按低影响处理。"
+    },
+    {
+      "id": "B-02",
+      "title": "政府提出未来三年全面改革能源政策的计划",
+      "body": "计划尚未通过立法或执行，实际影响尚未发生。",
+      "expectedLevel": 1,
+      "domain": [
+        "政治",
+        "能源与资源"
+      ],
+      "eventStatus": "仅提议",
+      "evidenceStatus": "sufficient",
+      "reason": "政策提案不能按已实施后的假设影响评级。"
+    },
+    {
+      "id": "B-03",
+      "title": "市场因未经证实的传言短暂下跌后迅速反弹",
+      "body": "没有监管确认或持续性损失，交易系统正常。",
+      "expectedLevel": 1,
+      "domain": [
+        "经济与金融"
+      ],
+      "eventStatus": "已结束",
+      "evidenceStatus": "sufficient",
+      "reason": "短暂波动且没有证据支持系统性后果。"
+    },
+    {
+      "id": "B-04",
+      "title": "报道声称全国通信系统瘫痪，但正文没有来源或证据",
+      "body": "仅有匿名转述，无法确认影响范围、持续时间或事实真伪。",
+      "expectedLevel": null,
+      "domain": [
+        "科技与产业",
+        "社会与民生"
+      ],
+      "eventStatus": "未知",
+      "evidenceStatus": "insufficient",
+      "reason": "事实和范围无法核实，应标记证据不足而非猜测等级。"
+    },
+    {
+      "id": "B-05",
+      "title": "某国宣布大规模军事演习",
+      "body": "演习按计划进行，没有交战、人员伤亡或区域封锁。",
+      "expectedLevel": 2,
+      "domain": [
+        "军事与安全"
+      ],
+      "eventStatus": "已发生",
+      "evidenceStatus": "sufficient",
+      "reason": "实际演习有一定区域影响，但不能因军事主题自动评为高等级。"
+    },
+    {
+      "id": "B-06",
+      "title": "核电站一台机组因维护停机，供电由其他机组补足",
+      "body": "没有放射性泄漏，电网和公共服务不受影响。",
+      "expectedLevel": 2,
+      "domain": [
+        "能源与资源"
+      ],
+      "eventStatus": "已结束",
+      "evidenceStatus": "sufficient",
+      "reason": "核能设施相关不等于核灾难，实际影响有限。"
+    },
+    {
+      "id": "B-07",
+      "title": "一项全国性政策已经实施，报道回顾其两年前造成的广泛影响",
+      "body": "政策持续生效，已确认影响全国多个行业；事件已完成主要实施阶段。",
+      "expectedLevel": 3,
+      "domain": [
+        "政治",
+        "经济与金融"
+      ],
+      "eventStatus": "已发生/影响持续",
+      "evidenceStatus": "sufficient",
+      "reason": "已发生的长期影响不会因报道使用过去时或完成时而降级。"
+    },
+    {
+      "id": "B-08",
+      "title": "专家预测某地区未来可能出现粮食危机",
+      "body": "目前供应稳定，预测模型存在较大不确定性，没有实际短缺。",
+      "expectedLevel": 1,
+      "domain": [
+        "社会与民生",
+        "经济与金融"
+      ],
+      "eventStatus": "预测",
+      "evidenceStatus": "sufficient",
+      "reason": "预测风险不能当成已经发生的危机。"
+    }
+  ]
+}
