@@ -179,7 +179,7 @@ class MainActivity : Activity() {
                     NewsRefreshGate.release()
                 }
             } catch (error: Exception) {
-                refreshInProgress.set(false)
+                NewsRefreshGate.release()
                 showRefreshFailure(error)
             }
         }
@@ -190,7 +190,7 @@ class MainActivity : Activity() {
             if (!appIsForeground) return
             val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
             val candidates = articles.filterNot { it.link in knownLinks }
-            // Persist feed-validated articles immediately; reachability checks run after titles are visible.
+            // Persist every source-validated article; never discard history because a publisher is temporarily unreachable.
             val newArticles = candidates
             val knownCategories = archiveDb.getCategoryCounts().keys
             val classifiedArticles = newArticles.map { article ->
@@ -229,7 +229,7 @@ class MainActivity : Activity() {
         } catch (error: Exception) {
             showRefreshFailure(error)
         } finally {
-            if (finishRefresh) refreshInProgress.set(false)
+            if (finishRefresh) NewsRefreshGate.release()
         }
     }
 
