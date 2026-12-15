@@ -79,12 +79,12 @@
       "sourceName": "Evening Standard",
       "sourceUrl": "https://www.standard.co.uk/news/london/tube-strikes-impact-london-rmt-tfl-delays-drivers-b1306692.html",
       "publishedAt": "2026-11-26",
-      "title": "伦敦地铁司机罢工扰乱两条线路",
-      "body": "伦敦城市的24小时地铁罢工导致Circle和Waterloo & City线路关闭、其他线路严重延误，影响集中在单一城市公共交通。",
+      "title": "伦敦地铁罢工导致通勤和商户受扰",
+      "body": "伦敦地铁罢工期间通勤者大量留在家中，餐饮和零售商户客流及销售下滑，部分时段服务约为正常水平的85%；影响集中在伦敦城市交通和商业活动。",
       "ratingStatus": "rated",
       "expectedLevel": 2,
       "labelConfidence": "high",
-      "humanRationale": "单一城市的关键交通服务受到明显但可控的局部影响。"
+      "humanRationale": "单一城市的交通和商业活动受到可量化但局部的影响，没有全国性系统失灵。"
     },
     {
       "id": "RN-008",
