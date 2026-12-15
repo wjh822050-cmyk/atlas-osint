@@ -52,17 +52,6 @@ class MainActivity : Activity() {
         "能源与资源", "灾害与事故", "宗教与社会"
     )
 
-    private val autoRefreshRunnable = object : Runnable {
-        override fun run() {
-            if (appIsForeground && !isFinishing && !isDestroyed) {
-                loadNewsFeeds()
-                if (appIsForeground && !isFinishing && !isDestroyed) {
-                    mainHandler.postDelayed(this, AUTO_REFRESH_INTERVAL_MS)
-                }
-            }
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         archiveDb = NewsArchiveDbHelper(this)
@@ -75,7 +64,7 @@ class MainActivity : Activity() {
 
         // Keep only concise technical guidance above the category list.
         root.addView(TextView(this).apply {
-            text = "分类说明：每篇报道可匹配一个或多个类别；每个类别都必须有标题内容依据。\n更新机制：前台定时检查，后台联网自动刷新；报道保存在本机。"
+            text = "分类说明：每篇报道可匹配一个或多个类别；每个类别都必须有标题内容依据。\n更新机制：有新报道即停止自动采集；无新报道则继续检查；报道保存在本机。"
             textSize = 13f
             setTextColor(Color.rgb(85, 98, 115))
             setPadding(0, 0, 0, 8)
@@ -113,9 +102,9 @@ class MainActivity : Activity() {
                 if (isFinishing || isDestroyed || !appIsForeground) return@post
                 categoryCounts = counts
                 statusView.text = if (counts.isEmpty()) {
-                    "本机暂无已分类报道；将在固定间隔检查新闻更新。"
+                    "本机暂无已分类报道；正在启动新闻源采集。"
                 } else {
-                    "本机类别已加载；新闻源按固定间隔批次更新。"
+                    "本机类别已加载；正在检查新闻源更新。"
                 }
                 renderCurrentScreen()
             }
@@ -138,68 +127,58 @@ class MainActivity : Activity() {
             }
         }
 
-        // Do not fetch immediately when the app opens; refresh only on the fixed timer.
-        mainHandler.removeCallbacks(autoRefreshRunnable)
-        mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
+        // Render local data first; start collection immediately without blocking the UI.
+        loadNewsFeeds()
     }
 
     override fun onStop() {
         appIsForeground = false
-        mainHandler.removeCallbacks(autoRefreshRunnable)
+        NewsRefreshGate.cancelPending(pendingRefreshCallback)
         activeFeedTasks.forEach { task -> task.cancel(true) }
         activeFeedTasks.clear()
         activeFeedConnections.forEach { connection -> connection.disconnect() }
         super.onStop()
     }
 
-    private fun loadNewsFeeds() {
-        if (!appIsForeground) return
-        val gateToken = NewsRefreshGate.tryAcquire() ?: return
-        refreshGateToken = gateToken
-        if (categoryCounts.isEmpty()) {
-            statusView.text = "本机类别读取中；新闻源正在后台检查…"
-        } else {
-            statusView.text = "本机类别已显示；正在后台检查新闻更新…"
-        }
+    private val pendingRefreshCallback: () -> Unit = {
+        mainHandler.post { if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds() }
+    }
 
-        // Network waits run independently from database/UI work. A bounded pool
-        // fetches subscriptions concurrently without creating one thread per feed.
+    private fun loadNewsFeeds() {
+        if (!appIsForeground || isFinishing || isDestroyed) return
+        val gateToken = NewsRefreshGate.tryAcquire(pendingRefreshCallback) ?: return
+        refreshGateToken = gateToken
+        statusView.text = "正在等待全部新闻源完成采集…"
         try {
             refreshCoordinator.execute {
+                var repeatImmediately = false
+                var retryAfterFailure = false
                 try {
-                    var received = 0
-                    fetchAllNewsArticles { batch, completed, sourceTotal, failed ->
-                        if (!appIsForeground) return@fetchAllNewsArticles
-                        received += batch.size
-                        mainHandler.post {
-                            if (isFinishing || isDestroyed || !appIsForeground) return@post
-                            statusView.text = "后台实时更新：已完成 $completed/$sourceTotal 个新闻源，获取 $received 条报道，失败 $failed 个；新报道正在陆续入库…"
+                    val round = fetchAllNewsArticles()
+                    if (!appIsForeground) return@execute
+                    val savedCount = articleProcessingExecutor.submit<Int> { processFetchedArticles(round.articles) }.get()
+                    when {
+                        round.failedSources > 0 -> {
+                            retryAfterFailure = true
+                            mainHandler.post { if (appIsForeground) statusView.text = "本轮有 ${round.failedSources}/${round.totalSources} 个来源失败；稍后重试。" }
                         }
-                        if (batch.isNotEmpty()) {
-                            articleProcessingExecutor.execute { processFetchedArticles(batch, finishRefresh = false) }
+                        savedCount > 0 -> {
+                            mainHandler.post { if (appIsForeground) statusView.text = "发现并保存 $savedCount 条新报道，自动采集已停止。" }
+                            articleProcessingExecutor.execute { runCatching { enrichPendingArticleBodies() }; if (appIsForeground) reclassificationExecutor.execute { reclassifyArchive() } }
                         }
-                    }
-                    articleProcessingExecutor.execute {
-                        try {
-                            enrichPendingArticleBodies()
-                            if (appIsForeground) {
-                                reclassificationExecutor.execute { reclassifyArchive() }
-                                mainHandler.post {
-                                    if (isFinishing || isDestroyed || !appIsForeground) return@post
-                                    val now = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                                    statusView.text = "本轮更新完成：共获取 $received 条报道（$now）。"
-                                }
-                            }
-                        } catch (error: Exception) {
-                            if (appIsForeground) showRefreshFailure(error)
-                        } finally {
-                            releaseRefreshGate(gateToken)
+                        round.succeededSources == round.totalSources -> {
+                            repeatImmediately = true
+                            mainHandler.post { if (appIsForeground) statusView.text = "全部 ${round.totalSources} 个新闻源均已完成，没有新报道；立即开始下一轮。" }
                         }
                     }
                 } catch (error: Exception) {
+                    retryAfterFailure = true
+                    if (appIsForeground) showRefreshFailure(error)
+                } finally {
                     releaseRefreshGate(gateToken)
-                    showRefreshFailure(error)
                 }
+                if (appIsForeground && repeatImmediately) loadNewsFeeds()
+                else if (appIsForeground && retryAfterFailure) mainHandler.postDelayed({ if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds() }, REFRESH_FAILURE_BACKOFF_MS)
             }
         } catch (error: Exception) {
             releaseRefreshGate(gateToken)
@@ -212,54 +191,31 @@ class MainActivity : Activity() {
         if (refreshGateToken == token) refreshGateToken = null
     }
 
-    private fun processFetchedArticles(articles: List<NewsFeedArticle>, finishRefresh: Boolean = true) {
-        try {
-            if (!appIsForeground) return
-            val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
-            val candidates = articles.filterNot { it.link in knownLinks }
-            if (candidates.isEmpty()) return
-            val newArticles = candidates
-            val knownCategories = archiveDb.getCategoryCounts().keys
-            val classifiedArticles = newArticles.map { article ->
-                article.copy(
-                    categories = classifyArticle(
-                        article.title, article.summary, knownCategories, article.content
-                    )
-                )
-            }
-            if (!appIsForeground) return
-            archiveDb.saveArticles(classifiedArticles.map { article ->
-                ArchivedArticle(
-                    title = article.title,
-                    link = article.link,
-                    publishedAt = article.publishedAt,
-                    summary = article.summary,
-                    categories = article.categories,
-                    classificationVersion = RULE_CLASSIFICATION_VERSION,
-                    content = article.content,
-                    publisher = article.publisher,
-                    contentCoverage = article.contentCoverage
-                )
-            })
+    private fun processFetchedArticles(articles: List<NewsFeedArticle>): Int {
+        if (!appIsForeground) return 0
+        val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
+        val candidates = articles.distinctBy { it.link }.filterNot { it.link in knownLinks }
+        if (candidates.isEmpty()) return 0
+        val knownCategories = archiveDb.getCategoryCounts().keys
+        val classified = candidates.map { article -> article.copy(categories = classifyArticle(article.title, article.summary, knownCategories, article.content)) }
+        if (!appIsForeground) return 0
+        val savedCount = archiveDb.saveArticles(classified.map { article ->
+            ArchivedArticle(title = article.title, link = article.link, publishedAt = article.publishedAt, summary = article.summary, categories = article.categories, classificationVersion = RULE_CLASSIFICATION_VERSION, content = article.content, publisher = article.publisher, contentCoverage = article.contentCoverage)
+        })
+        if (savedCount > 0) {
             val counts = archiveDb.getCategoryCounts()
             val totalArchived = archiveDb.getTotalArticleCount()
             cacheCategoryCounts(counts)
             mainHandler.post {
                 if (isFinishing || isDestroyed || !appIsForeground) return@post
-                val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
                 categoryCounts = counts
-                statusView.text =
-                    "已入库 ${newArticles.size} 条新报道；本机累计保存 ${totalArchived} 条（${updatedAt}），其余新闻源继续加载…"
+                statusView.text = "已入库 $savedCount 条新报道；本机累计保存 $totalArchived 条。"
                 pendingScrollRestore = captureReaderScrollPosition()
                 renderCurrentScreen()
                 if (selectedCategory == null) newsScrollView.post { restorePendingScrollPosition() }
             }
-
-        } catch (error: Exception) {
-            showRefreshFailure(error)
-        } finally {
-            if (finishRefresh) releaseRefreshGate(gateToken)
         }
+        return savedCount
     }
 
     private fun showRefreshFailure(error: Exception) {
@@ -599,47 +555,34 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun fetchAllNewsArticles(
-        onFeedCompleted: (List<NewsFeedArticle>, Int, Int, Int) -> Unit
-    ) {
-        val sources = NewsSourceCatalog.all
-        val completion = java.util.concurrent.ExecutorCompletionService<Pair<NewsSource, List<NewsFeedArticle>>>(feedExecutor)
-        val feedTasks = sources.map { source ->
-            completion.submit {
-                source to fetchNewsSource(source)
-            }
-        }
-        activeFeedTasks.addAll(feedTasks)
+    private data class FeedRound(val articles: List<NewsFeedArticle>, val succeededSources: Int, val failedSources: Int, val totalSources: Int)
 
-        var completed = 0
+    private fun fetchAllNewsArticles(): FeedRound {
+        val sources = NewsSourceCatalog.all
+        val completion = java.util.concurrent.ExecutorCompletionService<List<NewsFeedArticle>>(feedExecutor)
+        val feedTasks = sources.map { source -> completion.submit { fetchNewsSource(source) } }
+        activeFeedTasks.addAll(feedTasks)
+        val collected = mutableListOf<NewsFeedArticle>()
+        var succeeded = 0
         var failed = 0
-        var received = 0
-        val seenLinks = HashSet<String>()
         try {
             repeat(sources.size) {
                 if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
                 try {
-                    val (_, articles) = completion.take().get()
-                    val fresh = articles.filter { seenLinks.add(it.link) }
-                    received += fresh.size
-                    completed++
-                    onFeedCompleted(fresh, completed, sources.size, failed)
+                    collected += completion.take().get()
+                    succeeded++
                 } catch (interrupted: InterruptedException) {
                     Thread.currentThread().interrupt()
                     throw interrupted
                 } catch (_: Exception) {
-                    completed++
                     failed++
-                    onFeedCompleted(emptyList(), completed, sources.size, failed)
                 }
-            }
-
-            if (received == 0) {
-                throw IOException("所有配置的新闻来源均未能获取有效报道（失败 " + failed + "/" + sources.size + " 个）")
             }
         } finally {
             activeFeedTasks.removeAll(feedTasks.toSet())
         }
+        if (succeeded == 0) throw IOException("所有配置的新闻来源均采集失败（$failed/${sources.size}）")
+        return FeedRound(collected.distinctBy { it.link }, succeeded, failed, sources.size)
     }
 
     private fun fetchNewsSource(source: NewsSource): List<NewsFeedArticle> = when (source) {
@@ -779,7 +722,6 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         refreshGateToken?.let { releaseRefreshGate(it) }
-        mainHandler.removeCallbacks(autoRefreshRunnable)
         refreshCoordinator.shutdownNow()
         feedExecutor.shutdownNow()
         articleProcessingExecutor.shutdownNow()
@@ -801,7 +743,7 @@ class MainActivity : Activity() {
     )
 
     companion object {
-        private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
+        private const val REFRESH_FAILURE_BACKOFF_MS = 30_000L
         private const val MAX_PARALLEL_FEEDS = 8
         private const val MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH = 3
         private const val CONTENT_FETCH_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000L
