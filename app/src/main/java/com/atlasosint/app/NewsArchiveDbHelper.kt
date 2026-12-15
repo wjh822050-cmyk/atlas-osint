@@ -487,6 +487,18 @@ class NewsArchiveDbHelper(context: Context) :
     }
 
     companion object {
+        @Volatile
+        private var instance: NewsArchiveDbHelper? = null
+
+        /**
+         * Reuse one helper for this database file throughout the app process.
+         * Activity and WorkManager execute in the same process by default.
+         */
+        fun getInstance(context: Context): NewsArchiveDbHelper =
+            instance ?: synchronized(this) {
+                instance ?: NewsArchiveDbHelper(context.applicationContext).also { instance = it }
+            }
+
         private const val DATABASE_NAME = "atlas_news_archive.db"
         private const val DATABASE_VERSION = 13
         private const val MAX_SQLITE_BIND_PARAMETERS = 400
