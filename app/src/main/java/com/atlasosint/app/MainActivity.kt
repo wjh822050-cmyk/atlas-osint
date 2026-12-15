@@ -33,6 +33,12 @@ class MainActivity : Activity() {
     private lateinit var archiveDb: NewsArchiveDbHelper
     @Volatile private var appIsForeground = false
     @Volatile private var refreshGateToken: Long? = null
+    private val autoRefreshTicker = ForegroundRefreshTicker(
+        mainHandler,
+        NewsRefreshScheduler.REFRESH_INTERVAL_MILLIS
+    ) {
+        if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds()
+    }
     private val refreshCoordinator = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_FEEDS)
     private val activeFeedConnections =
@@ -129,13 +135,12 @@ class MainActivity : Activity() {
         // A foreground session starts one immediate round, then checks at fixed intervals.
         NewsRefreshScheduler.resumeAutoRefresh(this)
         loadNewsFeeds()
-        mainHandler.removeCallbacks(autoRefreshRunnable)
-        mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
+        autoRefreshTicker.start()
     }
 
     override fun onStop() {
         appIsForeground = false
-        mainHandler.removeCallbacks(autoRefreshRunnable)
+        autoRefreshTicker.stop()
         NewsRefreshGate.cancelPending(pendingRefreshCallback)
         activeFeedTasks.forEach { task -> task.cancel(true) }
         activeFeedTasks.clear()
@@ -147,16 +152,6 @@ class MainActivity : Activity() {
         mainHandler.post {
             if (appIsForeground && !isFinishing && !isDestroyed) {
                 if (shouldRefresh) loadNewsFeeds() else refreshCategoryCountsFromArchive()
-            }
-        }
-    }
-
-    private val autoRefreshRunnable = object : Runnable {
-        override fun run() {
-            if (!appIsForeground || isFinishing || isDestroyed) return
-            loadNewsFeeds()
-            if (appIsForeground && !isFinishing && !isDestroyed) {
-                mainHandler.postDelayed(this, AUTO_REFRESH_INTERVAL_MS)
             }
         }
     }
@@ -173,7 +168,10 @@ class MainActivity : Activity() {
                     val round = fetchAllNewsArticles()
                     if (!appIsForeground) return@execute
                     val savedCount = articleProcessingExecutor.submit<Int> { processFetchedArticles(round.articles) }.get()
-                    roundCompleted = appIsForeground
+                    roundCompleted = appIsForeground &&
+                        !NewsRefreshDecision.shouldResumePendingForeground(
+                            round.succeededSources, round.failedSources, round.totalSources
+                        )
                     when (NewsRefreshDecision.decide(savedCount, round.succeededSources, round.failedSources, round.totalSources)) {
                         NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL -> {
                             mainHandler.post { if (appIsForeground) statusView.text = "本轮有 ${round.failedSources}/${round.totalSources} 个来源失败；将在下一个固定检查周期重试。" }
@@ -785,7 +783,6 @@ class MainActivity : Activity() {
     )
 
     companion object {
-        private const val AUTO_REFRESH_INTERVAL_MS = NewsRefreshScheduler.REFRESH_INTERVAL_MILLIS
         private const val MAX_PARALLEL_FEEDS = 8
         private const val MAX_ARTICLE_PAGE_FETCHES_PER_REFRESH = 3
         private const val CONTENT_FETCH_RETRY_INTERVAL_MS = 24 * 60 * 60 * 1000L
