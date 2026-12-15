@@ -164,10 +164,12 @@ class MainActivity : Activity() {
             refreshCoordinator.execute {
                 var repeatImmediately = false
                 var retryAfterFailure = false
+                var foundNewArticles = false
                 try {
                     val round = fetchAllNewsArticles()
                     if (!appIsForeground) return@execute
                     val savedCount = articleProcessingExecutor.submit<Int> { processFetchedArticles(round.articles) }.get()
+                    foundNewArticles = savedCount > 0
                     when (NewsRefreshDecision.decide(savedCount, round.succeededSources, round.failedSources, round.totalSources)) {
                         NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> {
                             mainHandler.removeCallbacks(failureRetryRunnable)
@@ -188,7 +190,7 @@ class MainActivity : Activity() {
                     retryAfterFailure = true
                     if (appIsForeground) showRefreshFailure(error)
                 } finally {
-                    releaseRefreshGate(gateToken)
+                    releaseRefreshGate(gateToken, resumePending = !foundNewArticles)
                 }
                 if (appIsForeground && repeatImmediately) loadNewsFeeds()
                 else if (appIsForeground && retryAfterFailure) {
@@ -202,8 +204,8 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun releaseRefreshGate(token: Long) {
-        NewsRefreshGate.release(token)
+    private fun releaseRefreshGate(token: Long, resumePending: Boolean = true) {
+        NewsRefreshGate.release(token, resumePending = resumePending)
         if (refreshGateToken == token) refreshGateToken = null
     }
 
