@@ -12,7 +12,7 @@ import java.net.URL
  * Best-effort extraction from a registered original article URL.
  * Every redirect is validated before a request is made to its destination.
  */
-internal enum class ArticlePageFetchStatus {
+enum class ArticlePageFetchStatus {
     AVAILABLE,
     GONE,
     TEMPORARY_FAILURE,
