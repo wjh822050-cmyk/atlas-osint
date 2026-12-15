@@ -68,7 +68,7 @@ internal object ChosunChineseSectionFeeds {
             .distinctBy { it.link }
     }
 
-    private fun isOriginalArticleUrl(link: String): Boolean {
+    internal fun isOriginalArticleUrl(link: String): Boolean {
         val uri = try { URI(link) } catch (_: Exception) { return false }
         if (uri.scheme != "https" || !uri.host.equals("cnnews.chosun.com", ignoreCase = true)) {
             return false
