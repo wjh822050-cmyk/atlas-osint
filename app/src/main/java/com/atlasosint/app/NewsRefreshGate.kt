@@ -9,28 +9,27 @@ import java.util.concurrent.atomic.AtomicLong
  */
 internal object NewsRefreshGate {
     private val nextToken = AtomicLong(0L)
-    private var activeToken = 0L
+    @Volatile private var activeToken = 0L
     private var pendingForegroundCallback: ((shouldRefresh: Boolean) -> Unit)? = null
     private var lastReleaseShouldResume = true
 
     fun tryAcquire(onBusy: ((shouldRefresh: Boolean) -> Unit)? = null): Long? {
         val token = nextToken.incrementAndGet()
+        val observedBusyLease = activeToken != 0L
         var callbackToRun: ((Boolean) -> Unit)? = null
         var shouldResume = true
         synchronized(this) {
             if (activeToken == 0L) {
-                activeToken = token
-                return token
-            }
-            if (onBusy != null) {
-                pendingForegroundCallback = onBusy
-                // The active lease may have been released just before this request
-                // entered the monitor; honor that round's stop/continue decision.
-                if (activeToken == 0L) {
-                    callbackToRun = pendingForegroundCallback
-                    pendingForegroundCallback = null
+                if (observedBusyLease && onBusy != null) {
+                    // The lease ended between the initial observation and this lock.
+                    callbackToRun = onBusy
                     shouldResume = lastReleaseShouldResume
+                } else {
+                    activeToken = token
+                    return token
                 }
+            } else if (onBusy != null) {
+                pendingForegroundCallback = onBusy
             }
         }
         callbackToRun?.invoke(shouldResume)
