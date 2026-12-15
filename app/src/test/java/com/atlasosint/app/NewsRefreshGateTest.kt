@@ -42,6 +42,21 @@ class NewsRefreshGateTest {
     }
 
     @Test
+    fun partialSourceFailureReleasesGateAndResumesPendingForegroundRequest() {
+        val workerToken = NewsRefreshGate.tryAcquire()
+        assertNotNull(workerToken)
+        var shouldRefresh: Boolean? = null
+        val callback: (Boolean) -> Unit = { shouldRefresh = it }
+
+        assertNull(NewsRefreshGate.tryAcquire(callback))
+        val resumePending = NewsRefreshDecision.shouldResumePendingForeground(
+            succeededSources = 4, failedSources = 1, totalSources = 5
+        )
+        assertTrue(NewsRefreshGate.release(workerToken!!, resumePending = resumePending))
+        assertEquals(true, shouldRefresh)
+    }
+
+    @Test
     fun pendingForegroundRequestCanBeCancelledWhenActivityStops() {
         val workerToken = NewsRefreshGate.tryAcquire()
         assertNotNull(workerToken)
