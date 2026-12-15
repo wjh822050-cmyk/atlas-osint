@@ -5,6 +5,8 @@ import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
+import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
@@ -24,6 +26,7 @@ class NewsRefreshWorker(
         var roundCompleted = false
         val feedExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_FEEDS)
         val articlePageExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_ARTICLE_PAGES)
+        val activeConnections = ConcurrentHashMap.newKeySet<HttpsURLConnection>()
         try {
             val db = NewsArchiveDbHelper.getInstance(applicationContext)
             val (round, insertedCount) = runInterruptible {
@@ -32,7 +35,9 @@ class NewsRefreshWorker(
                     executor = feedExecutor,
                     ensureActive = {
                         if (!active()) throw InterruptedException("后台新闻采集已取消")
-                    }
+                    },
+                    onConnectionsOpened = { activeConnections.add(it) },
+                    onConnectionsClosed = { activeConnections.remove(it) }
                 )
                 val inserted = NewsRefreshPipeline.saveNewArticles(db, collected.articles, active)
                 NewsRefreshPipeline.enrichPendingArticleBodies(db, articlePageExecutor, active)
@@ -70,6 +75,7 @@ class NewsRefreshWorker(
             Log.e(TAG, "Background news refresh failed; waiting for the next periodic window", error)
             Result.success(NewsRefreshWorkerStatus.forFailure(error))
         } finally {
+            activeConnections.forEach { it.disconnect() }
             feedExecutor.shutdownNow()
             articlePageExecutor.shutdownNow()
             // The archive helper is process-wide and shared with the foreground Activity.
