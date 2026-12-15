@@ -3,17 +3,43 @@ package com.atlasosint.app
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Prevents foreground and WorkManager refreshes from collecting the same sources concurrently.
- * Tokens make stale cleanup safe: an old activity cannot release a newer worker's lock.
+ * One process-wide refresh lease shared by the foreground activity and WorkManager.
+ * A foreground request that meets a busy worker is queued and resumed when its lease ends.
  */
 internal object NewsRefreshGate {
     private val nextToken = AtomicLong(0L)
     private val activeToken = AtomicLong(0L)
+    @Volatile private var pendingForegroundCallback: (() -> Unit)? = null
 
-    fun tryAcquire(): Long? {
+    fun tryAcquire(onBusy: (() -> Unit)? = null): Long? {
         val token = nextToken.incrementAndGet()
-        return if (activeToken.compareAndSet(0L, token)) token else null
+        if (activeToken.compareAndSet(0L, token)) return token
+        if (onBusy != null) {
+            var runNow: (() -> Unit)? = null
+            synchronized(this) {
+                pendingForegroundCallback = onBusy
+                if (activeToken.get() == 0L) {
+                    runNow = pendingForegroundCallback
+                    pendingForegroundCallback = null
+                }
+            }
+            runNow?.invoke()
+        }
+        return null
     }
 
-    fun release(token: Long): Boolean = activeToken.compareAndSet(token, 0L)
+    fun cancelPending(callback: () -> Unit) {
+        synchronized(this) {
+            if (pendingForegroundCallback === callback) pendingForegroundCallback = null
+        }
+    }
+
+    fun release(token: Long): Boolean {
+        if (!activeToken.compareAndSet(token, 0L)) return false
+        val callback = synchronized(this) {
+            pendingForegroundCallback.also { pendingForegroundCallback = null }
+        }
+        callback?.invoke()
+        return true
+    }
 }
