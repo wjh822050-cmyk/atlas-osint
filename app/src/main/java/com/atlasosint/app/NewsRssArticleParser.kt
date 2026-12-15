@@ -29,6 +29,8 @@ internal object NewsRssArticleParser {
     fun parse(input: InputStream, feed: NewsRssFeed): List<ParsedRssArticle> {
         val parser = Xml.newPullParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+            // RSS feeds are untrusted input: do not process document declarations or DTD entities.
+            setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
             setInput(BoundedInputStream(input, MAX_FEED_BYTES.toLong()), null)
         }
         val articles = mutableListOf<ParsedRssArticle>()
