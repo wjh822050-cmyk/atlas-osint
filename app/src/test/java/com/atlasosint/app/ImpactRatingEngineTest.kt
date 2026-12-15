@@ -327,6 +327,19 @@ class ImpactRatingEngineTest {
     }
 
     @Test
+    fun unrelatedGridConsequenceWithoutExplicitCausalReferenceIsNotJoined() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "城市电网发生停电",
+                content = "另一起城市电网停电；医院和公共服务受到严重影响，抢修困难。"
+            )
+        )
+
+        assertNotEquals(4, result.level)
+        assertTrue(result.level == null || result.level == 2)
+    }
+
+    @Test
     fun explicitlyReferencedFollowOnConsequenceCanBeJoinedToHeadlineEvent() {
         val result = ImpactRatingEngine.rate(
             ImpactArticle(
