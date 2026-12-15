@@ -1,7 +1,8 @@
 package com.atlasosint.app
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,15 +17,18 @@ class NewsSourceCatalogTest {
             NewsRssFeeds.all.size + ChosunChineseSectionFeeds.all.size + GeneratedNewsSectionFeeds.all.size,
             sources.size
         )
+        assertTrue(sources.map { it.id }.distinct().size == sources.size)
     }
 
     @Test
     fun refreshGateAllowsOnlyOneRefreshAtATime() {
-        NewsRefreshGate.release()
-        assertTrue(NewsRefreshGate.tryAcquire())
-        assertFalse(NewsRefreshGate.tryAcquire())
-        NewsRefreshGate.release()
-        assertTrue(NewsRefreshGate.tryAcquire())
-        NewsRefreshGate.release()
+        val firstToken = NewsRefreshGate.tryAcquire()
+        assertNotNull(firstToken)
+        assertNull(NewsRefreshGate.tryAcquire())
+        assertTrue(NewsRefreshGate.release(firstToken!!))
+
+        val secondToken = NewsRefreshGate.tryAcquire()
+        assertNotNull(secondToken)
+        assertTrue(NewsRefreshGate.release(secondToken!!))
     }
 }
