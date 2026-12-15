@@ -70,6 +70,7 @@ object NewsRefreshScheduler {
         .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
         .build()
 
-    private const val REFRESH_INTERVAL_MINUTES = 15L
+    internal const val REFRESH_INTERVAL_MINUTES = 15L
+    internal const val REFRESH_INTERVAL_MILLIS = REFRESH_INTERVAL_MINUTES * 60 * 1000L
     private const val REFRESH_FLEX_MINUTES = 5L
 }
