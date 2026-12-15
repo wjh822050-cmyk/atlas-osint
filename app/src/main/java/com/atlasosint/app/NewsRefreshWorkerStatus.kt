@@ -1,6 +1,5 @@
 package com.atlasosint.app
 
-import androidx.work.Data
 import androidx.work.workDataOf
 
 internal object NewsRefreshWorkerStatus {
