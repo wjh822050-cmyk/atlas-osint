@@ -4,8 +4,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * One process-wide refresh lease shared by the foreground activity and WorkManager.
- * A foreground request that meets a busy worker is resumed when its lease ends,
- * unless that worker already found and saved new articles.
+ * A foreground request that meets a busy refresh is resumed when its lease ends
+ * unsuccessfully; a complete successful source round satisfies the pending request.
  */
 internal object NewsRefreshGate {
     private val nextToken = AtomicLong(0L)
