@@ -80,8 +80,8 @@ class NewsRefreshWorker(
         } catch (error: Exception) {
             if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
         } finally {
-            NewsRefreshGate.release(gateToken)
             archiveDb?.close()
+            NewsRefreshGate.release(gateToken)
         }
     }
 
