@@ -265,4 +265,32 @@ class ImpactRatingEngineTest {
         assertTrue(result.evidence.contains("多个国家出现持续能源供应中断"))
     }
 
+
+    @Test
+    fun unrelatedGenericConsequenceCannotBeAttachedToHeadlineEvent() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "某地区发生局部火灾",
+                content = "工业生产受到严重影响，多个行业持续收缩。"
+            )
+        )
+
+        assertNotEquals(4, result.level)
+        assertNotEquals(5, result.level)
+        assertNull(result.level)
+        assertEquals(ImpactRatingStatus.INSUFFICIENT_EVIDENCE, result.ratingStatus)
+    }
+
+    @Test
+    fun explicitlyReferencedFollowOnConsequenceCanBeJoinedToHeadlineEvent() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "城市电网发生严重事故",
+                content = "该事故导致医院和公共服务持续中断，抢修困难。"
+            )
+        )
+
+        assertEquals(ImpactRatingStatus.RATED, result.ratingStatus)
+        assertEquals(2, result.level ?: -1)
+    }
 }
