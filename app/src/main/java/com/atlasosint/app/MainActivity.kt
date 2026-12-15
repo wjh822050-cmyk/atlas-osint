@@ -206,7 +206,7 @@ class MainActivity : Activity() {
                     retryAfterFailure = true
                     if (appIsForeground) showRefreshFailure(error)
                 } finally {
-                    releaseRefreshGate(gateToken, resumePending = !foundNewArticles)
+                    releaseRefreshGate(gateToken, resumePending = false)
                 }
                 if (appIsForeground && retryAfterFailure) {
                     mainHandler.post { if (appIsForeground) statusView.text = "本轮采集未完整完成；将在下一个固定检查周期重试。" }
