@@ -49,7 +49,7 @@ object ImpactRatingEngine {
 
     private val globalScope = listOf(
         "全球范围", "全球范围内", "全球性", "全球安全秩序", "全球社会运行",
-        "全球贸易", "全球金融", "跨洲", "多个关键地区", "世界范围"
+        "全球主要金融结算", "全球贸易和安全机制", "跨洲", "多个关键地区", "世界范围"
     )
     private val crossBorderScope = listOf(
         "多个国家", "多国", "多个经济体", "跨国", "跨境", "三国", "两国",
