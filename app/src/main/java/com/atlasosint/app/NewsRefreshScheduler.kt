@@ -16,9 +16,6 @@ object NewsRefreshScheduler {
     private const val UNIQUE_WORK_NAME = "atlas-news-background-refresh-periodic-v3"
     private const val LEGACY_CHAIN_WORK_NAME = "atlas-news-background-refresh-v2"
     private const val LEGACY_PERIODIC_WORK_NAME = "atlas-news-background-refresh"
-    private const val PREFS_NAME = "atlas_news_refresh_state"
-    private const val KEY_AUTO_REFRESH_STOPPED = "auto_refresh_stopped"
-
     fun schedule(context: Context) {
         val appContext = context.applicationContext
         val workManager = WorkManager.getInstance(appContext)
@@ -32,29 +29,7 @@ object NewsRefreshScheduler {
     }
 
     fun resumeAutoRefresh(context: Context) {
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_AUTO_REFRESH_STOPPED, false)
-            .apply()
         schedule(context)
-    }
-
-    fun isAutoRefreshStopped(context: Context): Boolean =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_AUTO_REFRESH_STOPPED, false)
-
-    /** Stop future rounds after at least one genuinely new article is saved. */
-    fun markAutoRefreshStopped(context: Context) {
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_AUTO_REFRESH_STOPPED, true)
-            .apply()
-    }
-
-    fun stopBackgroundRefresh(context: Context) {
-        markAutoRefreshStopped(context)
-        WorkManager.getInstance(context.applicationContext)
-            .cancelUniqueWork(UNIQUE_WORK_NAME)
     }
 
     private fun buildRequest() = PeriodicWorkRequestBuilder<NewsRefreshWorker>(
