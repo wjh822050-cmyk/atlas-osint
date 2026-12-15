@@ -103,7 +103,8 @@ object ImpactRatingEngine {
         val factSegments = splitSegments(evidenceText)
         val realizedSegments = factSegments.filter(::isConfirmedRealizedSegment)
         val hasRealizedEvidence = realizedSegments.isNotEmpty()
-        val analysisText = if (hasRealizedEvidence) realizedSegments.joinToString("。") else text
+        val analysisSegments = factSegments.filter(::isNonNegatedEvidenceSegment)
+        val analysisText = if (hasRealizedEvidence) analysisSegments.joinToString("。") else text
 
         if (!hasRealizedEvidence && factSegments.any { containsAny(it, insufficientEvidence) }) {
             return unrated(
@@ -276,14 +277,16 @@ object ImpactRatingEngine {
     private val negationMarkers = listOf(
         "没有", "并没有", "并未", "未曾", "尚未", "未见", "未出现",
         "未发生", "未造成", "未导致", "未受到", "没有受到", "无实际",
-        "不曾", "不存在"
+        "不曾", "不存在", "不影响", "不受影响", "没有扩展", "未扩展"
     )
 
-    private fun isConfirmedRealizedSegment(segment: String): Boolean =
-        containsAny(segment, realizedEvent) &&
-            !containsAny(segment, explicitNoRealizedImpact) &&
+    private fun isNonNegatedEvidenceSegment(segment: String): Boolean =
+        !containsAny(segment, explicitNoRealizedImpact) &&
             !containsAny(segment, negationMarkers) &&
             !containsAny(segment, speculativeMarkers)
+
+    private fun isConfirmedRealizedSegment(segment: String): Boolean =
+        containsAny(segment, realizedEvent) && isNonNegatedEvidenceSegment(segment)
 
     private fun extractSupportingEvidence(value: String): String {
         val supporting = splitSegments(value).filter(::isConfirmedRealizedSegment)
