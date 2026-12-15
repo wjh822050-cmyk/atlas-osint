@@ -54,6 +54,47 @@ class NewsRssArticleParserTest {
         assertEquals(ArticleContentCoverage.RSS_SYNDICATED, article.contentCoverage)
     }
 
+
+    @Test
+    fun atomAlternateHtmlWinsOverLaterSelfAndEnclosureLinks() {
+        val xml = """<feed xmlns="http://www.w3.org/2005/Atom">
+            <entry><title>文章链接选择</title>
+            <link rel="alternate" type="text/html" href="https://example.com/article/correct"/>
+            <link rel="self" type="application/atom+xml" href="https://example.com/feed/entry/1"/>
+            <link rel="enclosure" type="application/pdf" href="https://example.com/files/report.pdf"/>
+            <summary>测试摘要。</summary>
+            </entry></feed>"""
+        val article = NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).single()
+
+        assertEquals("https://example.com/article/correct", article.link)
+    }
+
+    @Test
+    fun atomNonHtmlAlternateDoesNotOverrideHtmlAlternateRegardlessOfOrder() {
+        val xml = """<feed xmlns="http://www.w3.org/2005/Atom">
+            <entry><title>文章链接顺序</title>
+            <link rel="alternate" type="application/json" href="https://example.com/article/data.json"/>
+            <link rel="alternate" type="text/html" href="https://example.com/article/html"/>
+            <summary>测试摘要。</summary>
+            </entry></feed>"""
+        val article = NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).single()
+
+        assertEquals("https://example.com/article/html", article.link)
+    }
+
+    @Test
+    fun atomAlternateWithoutMediaTypeIsAcceptedWhenNoHtmlTypeExists() {
+        val xml = """<feed xmlns="http://www.w3.org/2005/Atom">
+            <entry><title>默认文章链接</title>
+            <link href="https://example.com/article/default"/>
+            <link rel="self" href="https://example.com/feed/entry/2"/>
+            <summary>测试摘要。</summary>
+            </entry></feed>"""
+        val article = NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).single()
+
+        assertEquals("https://example.com/article/default", article.link)
+    }
+
     @Test
     fun atomXhtmlNestedContentIsReadWithoutParserFailure() {
         val xml = """<feed xmlns="http://www.w3.org/2005/Atom">
