@@ -459,6 +459,20 @@
       "evidenceStatus": "sufficient",
       "reason": "历史事件依据其真实历史影响定级，年代久远和已经结束均不能降级。",
       "ratingStatus": "rated"
+    },
+    {
+      "id": "B-09",
+      "title": "一次局部核武器使用已确认，但影响被限制在单一战区",
+      "body": "事件已造成严重局部破坏并引发区域安全格局剧变，但没有证据显示多个关键地区遭受灾难性后果，全球金融、贸易、能源和公共服务系统仍维持运行。",
+      "expectedLevel": 4,
+      "ratingStatus": "rated",
+      "domain": [
+        "军事与安全",
+        "国际关系"
+      ],
+      "eventStatus": "已发生",
+      "evidenceStatus": "sufficient",
+      "reason": "核武器实际使用不能自动触发五级；本样本的已确认影响达到区域战略危机，但未达到全球性灾难或全球系统性冲击。"
     }
   ]
 }
