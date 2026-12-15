@@ -296,4 +296,43 @@ class NewsArchiveRatingIntegrationTest {
         }
     }
 
+    @Test
+    fun archiveInsertCountDrivesTheSameStopOrContinuePolicyAsRefresh() {
+        val first = ArchivedArticle(
+            title = "第一篇新报道",
+            link = "https://example.com/new-one",
+            publishedAt = "2026-12-15T08:00:00Z",
+            summary = "摘要",
+            categories = listOf("国际关系"),
+            classificationVersion = 11
+        )
+        val second = first.copy(
+            title = "第二篇新报道",
+            link = "https://example.com/new-two"
+        )
+
+        val firstRoundInserted = database.saveArticles(listOf(first, second))
+        assertEquals(2, firstRoundInserted)
+        assertEquals(
+            NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES,
+            NewsRefreshDecision.decide(firstRoundInserted, 4, 0, 4)
+        )
+
+        // Replaying the same RSS entries must not count as new articles.
+        val duplicateRoundInserted = database.saveArticles(listOf(first, second))
+        assertEquals(0, duplicateRoundInserted)
+        assertEquals(
+            NewsRefreshDecision.CONTINUE_IMMEDIATELY,
+            NewsRefreshDecision.decide(duplicateRoundInserted, 4, 0, 4)
+        )
+
+        // A truly new link is counted once even when the round also includes an old link.
+        val mixedRoundInserted = database.saveArticles(listOf(first, first.copy(link = "https://example.com/new-three")))
+        assertEquals(1, mixedRoundInserted)
+        assertEquals(
+            NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES,
+            NewsRefreshDecision.decide(mixedRoundInserted, 4, 0, 4)
+        )
+    }
+
 }
