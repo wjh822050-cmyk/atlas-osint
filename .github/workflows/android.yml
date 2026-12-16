@@ -50,7 +50,7 @@ jobs:
           set -euo pipefail
           report="$RUNNER_TEMP/atlas-debug-runtime-dependencies.txt"
           gradle --no-daemon :app:dependencies --configuration debugRuntimeClasspath > "$report"
-          if grep -Eiq 'litertlm|com\\.google\\.ai\\.edge\\.litert|firebase-ai|tensorflow-lite|tflite|onnxruntime|mlkit-genai|prompt-api|gemini|qwen' "$report"; then
+          if grep -Eiq 'litert|litertlm|firebase-ai|tensorflow-lite|tflite|onnxruntime|mlkit-genai|prompt-api|gemini|qwen' "$report"; then
             cat "$report"
             echo "Unexpected AI model/runtime dependency found in debugRuntimeClasspath." >&2
             exit 1
