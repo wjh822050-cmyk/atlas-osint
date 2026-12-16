@@ -169,7 +169,6 @@ class NewsArchiveDbHelper(context: Context) :
                     "SELECT 1 FROM articles WHERE link = ? LIMIT 1",
                     arrayOf(article.link)
                 ).use { it.moveToFirst() }
-                if (!existedBefore) newlyInserted++
                 val categories = article.categories
                     .map { it.trim() }
                     .filter { it.isNotBlank() }
@@ -191,9 +190,10 @@ class NewsArchiveDbHelper(context: Context) :
                     put("classification_version", article.classificationVersion)
                     put("publisher", "")
                 }
-                db.insertWithOnConflict(
+                val insertedRowId = db.insertWithOnConflict(
                     "articles", null, values, SQLiteDatabase.CONFLICT_REPLACE
                 )
+                if (!existedBefore && insertedRowId != -1L) newlyInserted++
 
                 // Replace the article's previous assignments with every automatic category.
                 db.delete("article_categories", "article_link = ?", arrayOf(article.link))
