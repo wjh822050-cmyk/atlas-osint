@@ -75,10 +75,9 @@ class NewsRefreshWorker(
                     Result.success()
                 }
                 NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE -> Result.retry()
-                NewsRefreshDecision.CONTINUE_AFTER_COOLDOWN -> {
-                    // A successful empty round queues the next one-time collection after the shared cooldown.
-                    NewsRefreshScheduler.scheduleNextRound(applicationContext)
-                    Result.success()
+                NewsRefreshDecision.RETRY_AFTER_NO_NEW_ARTICLES -> {
+                    // No new article means keep checking; WorkManager applies the configured backoff.
+                    Result.retry()
                 }
             }
             completedRoundSuccessfully = round.failedSources == 0 && round.succeededSources == NewsSourceCatalog.all.size
