@@ -333,11 +333,12 @@ object ImpactRatingEngine {
     private fun inferEventStatus(text: String): String = when {
         containsAny(text, listOf("没有发生", "未发生", "目前没有军事行动", "没有实际破坏")) -> "未发生/否认"
         containsAny(text, listOf("专家预测", "预测", "预计", "未来可能")) -> "预测"
+        containsAny(text, listOf("报道声称", "仅有匿名转述", "匿名转述", "据称", "传闻")) -> "报道声称/尚未核实"
         containsAny(text, listOf("威胁", "不排除采取", "不排除使用", "公开表态", "警告")) -> "威胁/表态"
         containsAny(text, listOf("计划", "拟", "提议", "尚未通过", "尚未签署", "即将表决", "决策尚未公布", "投票尚未进行")) -> "计划/程序待进行"
         containsAny(text, listOf("已结束", "迅速扑灭", "随后停火", "当日恢复", "已经结束")) -> "已结束"
         containsAny(text, listOf("持续中", "长期", "连续数日", "持续军事行动", "持续受影响")) -> "持续中"
-        else -> "已发生或已确认"
+        else -> "报道描述为已发生"
     }
 
     private fun inferVerificationStatus(text: String): String = when {
