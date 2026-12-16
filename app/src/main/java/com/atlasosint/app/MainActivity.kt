@@ -55,9 +55,6 @@ class MainActivity : Activity() {
         override fun run() {
             if (appIsForeground && !isFinishing && !isDestroyed) {
                 loadNewsFeeds()
-                if (appIsForeground && !isFinishing && !isDestroyed) {
-                    mainHandler.postDelayed(this, AUTO_REFRESH_INTERVAL_MS)
-                }
             }
         }
     }
@@ -196,6 +193,10 @@ class MainActivity : Activity() {
             } catch (error: Exception) {
                 refreshInProgress.set(false)
                 showRefreshFailure(error)
+                if (appIsForeground) {
+                    mainHandler.removeCallbacks(autoRefreshRunnable)
+                    mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
+                }
             }
         }
     }
