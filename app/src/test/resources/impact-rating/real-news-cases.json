@@ -130,9 +130,9 @@
       "title": "美国与越南计划在G20期间签署贸易协议",
       "body": "美国与越南计划在G20领导人峰会期间签署贸易协议，拟降低部分关税并扩大采购；报道发布时协议尚未签署，实际影响尚未发生。",
       "ratingStatus": "rated",
-      "expectedLevel": 2,
+      "expectedLevel": 1,
       "labelConfidence": "high",
-      "humanRationale": "报道描述美越拟签双边贸易协议，按有限跨国经济影响评级；协议尚未签署，属于计划。",
+      "humanRationale": "签署协议仍是未来计划，当前只有宣布计划这一外交/经济信号，尚无协议或贸易后果。",
       "verificationStatus": "报道状态按正文说明；等级按报道所述影响评定"
     },
     {
@@ -182,9 +182,9 @@
       "title": "欧洲央行预计本周再次加息",
       "body": "市场预计欧洲央行将在12月17日会议上上调基准利率，决策尚未公布，实际利率调整尚未发生。",
       "ratingStatus": "rated",
-      "expectedLevel": 2,
+      "expectedLevel": 1,
       "labelConfidence": "high",
-      "humanRationale": "预期中的欧洲央行利率调整可能影响欧元区金融条件，属于区域性有限影响；决策尚未公布。",
+      "humanRationale": "加息仅为市场预测，央行尚未作出决定，报道未描述已经发生的市场或政策影响。",
       "verificationStatus": "报道状态按正文说明；等级按报道所述影响评定"
     },
     {
