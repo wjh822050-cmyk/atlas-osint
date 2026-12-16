@@ -68,7 +68,7 @@ internal object NewsRssArticleParser {
                         if (tag == "rss") rssVersion = parser.getAttributeValue(null, "version").orEmpty()
                     }
                     val namespace = parser.namespace.orEmpty()
-                    if (rootElement == "rss" && tag == "channel" && parser.depth == 2) {
+                    if (rootElement == "rss" && namespace.isBlank() && tag == "channel" && parser.depth == 2) {
                         hasRssChannel = true
                         rssChannelDepth = parser.depth
                     }
@@ -129,8 +129,8 @@ internal object NewsRssArticleParser {
                                 }
                             }
                         }
-                    } else if (rootElement == "rss" && rssChannelDepth > 0 &&
-                        parser.depth == rssChannelDepth + 1
+                    } else if (rootElement == "rss" && namespace.isBlank() &&
+                        rssChannelDepth > 0 && parser.depth == rssChannelDepth + 1
                     ) {
                         when (tag) {
                             "title" -> { rssHasTitle = parser.nextText().isNotBlank() }
