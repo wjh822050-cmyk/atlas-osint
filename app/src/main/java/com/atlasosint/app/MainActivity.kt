@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var contentContainer: LinearLayout
     private lateinit var archiveDb: NewsArchiveDbHelper
     @Volatile private var appIsForeground = false
+    @Volatile private var refreshStoppedAfterNew = false
     private val refreshInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
     private val refreshCoordinator = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_FEEDS)
@@ -55,9 +56,6 @@ class MainActivity : Activity() {
         override fun run() {
             if (appIsForeground && !isFinishing && !isDestroyed) {
                 loadNewsFeeds()
-                if (appIsForeground && !isFinishing && !isDestroyed) {
-                    mainHandler.postDelayed(this, AUTO_REFRESH_INTERVAL_MS)
-                }
             }
         }
     }
@@ -66,7 +64,6 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         archiveDb = NewsArchiveDbHelper(this)
         LegacyAiModelCleanup.remove(filesDir)
-        NewsRefreshScheduler.schedule(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -75,7 +72,7 @@ class MainActivity : Activity() {
 
         // Keep only concise technical guidance above the category list.
         root.addView(TextView(this).apply {
-            text = "分类说明：每篇报道可匹配一个或多个类别；每个类别都必须有标题内容依据。\n更新机制：前台定时检查，后台联网自动刷新；报道保存在本机。"
+            text = "分类说明：每篇报道可匹配一个或多个类别；每个类别都必须有标题内容依据。\n更新机制：发现新报道后停止检查；没有新报道时继续检查；报道保存在本机。"
             textSize = 13f
             setTextColor(Color.rgb(85, 98, 115))
             setPadding(0, 0, 0, 8)
@@ -103,6 +100,8 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         appIsForeground = true
+        refreshStoppedAfterNew = false
+        NewsRefreshScheduler.cancel(this)
 
         // Load the existing local category index first. Network refresh and
         // archive reclassification must never gate the first category render.
@@ -140,12 +139,12 @@ class MainActivity : Activity() {
 
         loadNewsFeeds()
         mainHandler.removeCallbacks(autoRefreshRunnable)
-        mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
     }
 
     override fun onStop() {
         appIsForeground = false
         mainHandler.removeCallbacks(autoRefreshRunnable)
+        if (!refreshStoppedAfterNew) NewsRefreshScheduler.schedule(this)
         activeFeedConnections.forEach { connection -> connection.disconnect() }
         super.onStop()
     }
@@ -161,6 +160,7 @@ class MainActivity : Activity() {
         // Network waits run independently from database/UI work. A bounded pool
         // fetches subscriptions concurrently without creating one thread per feed.
         refreshCoordinator.execute {
+            var inserted = 0
             try {
                 var received = 0
                 fetchAllNewsArticles { batch, completed, sourceTotal, failed ->
@@ -168,32 +168,49 @@ class MainActivity : Activity() {
                     received += batch.size
                     mainHandler.post {
                         if (isFinishing || isDestroyed || !appIsForeground) return@post
-                        statusView.text = "后台实时更新：已完成 $completed/$sourceTotal 个新闻源，获取 $received 条报道，失败 $failed 个；新报道正在陆续入库…"
+                        statusView.text = "后台检查：已完成 $completed/$sourceTotal 个新闻源，获取 $received 条报道，失败 $failed 个…"
                     }
                     if (batch.isNotEmpty()) {
-                        articleProcessingExecutor.execute { processFetchedArticles(batch, finishRefresh = false) }
+                        inserted += articleProcessingExecutor.submit<Int> {
+                            processFetchedArticles(batch, finishRefresh = false)
+                        }.get()
                     }
                 }
-                articleProcessingExecutor.execute {
-                    if (appIsForeground) {
-                        mainHandler.post {
-                            if (isFinishing || isDestroyed || !appIsForeground) return@post
-                            val now = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                            statusView.text = "本轮更新完成：共获取 $received 条报道（$now）。"
-                        }
+                if (!appIsForeground) return@execute
+                if (inserted == 0) {
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed || !appIsForeground) return@post
+                        statusView.text = "本轮没有发现新报道；继续检查。"
                     }
-                    refreshInProgress.set(false)
+                    mainHandler.removeCallbacks(autoRefreshRunnable)
+                    mainHandler.post(autoRefreshRunnable)
+                } else {
+                    refreshStoppedAfterNew = true
+                    mainHandler.removeCallbacks(autoRefreshRunnable)
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed || !appIsForeground) return@post
+                        statusView.text = "发现并保存 $inserted 条新报道；自动检查已停止。"
+                    }
                 }
+                refreshInProgress.set(false)
             } catch (error: Exception) {
                 refreshInProgress.set(false)
                 showRefreshFailure(error)
+                if (inserted > 0) {
+                    refreshStoppedAfterNew = true
+                    mainHandler.removeCallbacks(autoRefreshRunnable)
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed || !appIsForeground) return@post
+                        statusView.text = "本轮已保存 $inserted 条新报道；自动检查已停止。"
+                    }
+                }
             }
         }
     }
 
-    private fun processFetchedArticles(articles: List<NewsFeedArticle>, finishRefresh: Boolean = true) {
+    private fun processFetchedArticles(articles: List<NewsFeedArticle>, finishRefresh: Boolean = true): Int {
         try {
-            if (!appIsForeground) return
+            if (!appIsForeground) return 0
             val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
             val candidates = articles.filterNot { it.link in knownLinks }
             // Persist feed-validated articles immediately; reachability checks run after titles are visible.
@@ -206,8 +223,8 @@ class MainActivity : Activity() {
                     )
                 )
             }
-            if (!appIsForeground) return
-            archiveDb.saveArticles(classifiedArticles.map { article ->
+            if (!appIsForeground) return 0
+            val insertedCount = archiveDb.saveArticles(classifiedArticles.map { article ->
                 ArchivedArticle(
                     title = article.title,
                     link = article.link,
@@ -227,12 +244,14 @@ class MainActivity : Activity() {
                 val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
                 categoryCounts = counts
                 statusView.text =
-                    "已入库 ${newArticles.size} 条新报道；本机累计保存 ${totalArchived} 条（${updatedAt}），其余新闻源继续加载…"
+                    "本批次实际新增 ${insertedCount} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。"
                 renderCurrentScreen()
             }
+            return insertedCount
 
         } catch (error: Exception) {
             showRefreshFailure(error)
+            throw error
         } finally {
             if (finishRefresh) refreshInProgress.set(false)
         }
@@ -520,8 +539,8 @@ class MainActivity : Activity() {
                 onFeedCompleted(emptyList(), completed, fetchTasks.size, failed)
             }
         }
-        if (received == 0) {
-            throw IOException("所有新闻来源均未获取到有效报道（失败 " + failed + "/" + fetchTasks.size + " 个）")
+        if (failed > 0) {
+            throw IOException("部分新闻来源采集失败（失败 " + failed + "/" + fetchTasks.size + " 个）；稍后重试，不能将其视为无新报道。")
         }
     }
 
@@ -724,8 +743,7 @@ class MainActivity : Activity() {
     )
 
     companion object {
-        private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
-        private const val MAX_PARALLEL_FEEDS = 12
+                private const val MAX_PARALLEL_FEEDS = 12
         private const val MAX_PARALLEL_LINK_CHECKS = 8
         private const val LINK_CHECK_CACHE_MS = 24 * 60 * 60 * 1000L
         private const val CATEGORY_PAGE_SIZE = 50
