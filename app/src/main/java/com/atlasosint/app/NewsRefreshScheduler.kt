@@ -1,49 +1,65 @@
 package com.atlasosint.app
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
-import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
 
 /**
- * One fixed-interval background schedule. A successful empty round waits for
- * the next periodic window; it never appends another immediate one-time request.
+ * Background collection follows the same conditional chain as foreground:
+ * an empty successful round appends another one-time request; a new article
+ * ends the chain; source failures are retried by WorkManager backoff.
  */
 object NewsRefreshScheduler {
-    internal const val UNIQUE_WORK_NAME = "atlas-news-background-refresh-periodic-v3"
+    internal const val UNIQUE_WORK_NAME = "atlas-news-background-refresh-chain-v4"
     internal const val LEGACY_CHAIN_WORK_NAME = "atlas-news-background-refresh-v2"
     internal const val LEGACY_PERIODIC_WORK_NAME = "atlas-news-background-refresh"
+    internal const val LEGACY_PERIODIC_V3_WORK_NAME = "atlas-news-background-refresh-periodic-v3"
+
     fun schedule(context: Context) {
-        val appContext = context.applicationContext
-        val workManager = WorkManager.getInstance(appContext)
+        val workManager = WorkManager.getInstance(context.applicationContext)
         workManager.cancelUniqueWork(LEGACY_CHAIN_WORK_NAME)
         workManager.cancelUniqueWork(LEGACY_PERIODIC_WORK_NAME)
-        workManager.enqueueUniquePeriodicWork(
+        workManager.cancelUniqueWork(LEGACY_PERIODIC_V3_WORK_NAME)
+        workManager.enqueueUniqueWork(
             UNIQUE_WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingWorkPolicy.KEEP,
             buildRequest()
         )
     }
 
-    fun resumeAutoRefresh(context: Context) {
-        schedule(context)
+    internal fun scheduleNextRound(context: Context) {
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+            UNIQUE_WORK_NAME,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            buildRequest()
+        )
     }
 
-    private fun buildRequest() = PeriodicWorkRequestBuilder<NewsRefreshWorker>(
-        REFRESH_INTERVAL_MINUTES, TimeUnit.MINUTES,
-        REFRESH_FLEX_INTERVAL_MINUTES, TimeUnit.MINUTES
-    )
+    fun stopBackgroundRefresh(context: Context) {
+        val workManager = WorkManager.getInstance(context.applicationContext)
+        workManager.cancelUniqueWork(UNIQUE_WORK_NAME)
+        workManager.cancelUniqueWork(LEGACY_CHAIN_WORK_NAME)
+        workManager.cancelUniqueWork(LEGACY_PERIODIC_WORK_NAME)
+        workManager.cancelUniqueWork(LEGACY_PERIODIC_V3_WORK_NAME)
+    }
+
+    private fun buildRequest() = OneTimeWorkRequestBuilder<NewsRefreshWorker>()
         .setConstraints(
             Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
         )
+        .setBackoffCriteria(
+            BackoffPolicy.EXPONENTIAL,
+            REFRESH_FAILURE_BACKOFF_SECONDS,
+            TimeUnit.SECONDS
+        )
         .build()
 
-    internal const val REFRESH_INTERVAL_MINUTES = 15L
-    internal const val REFRESH_INTERVAL_MILLIS = REFRESH_INTERVAL_MINUTES * 60 * 1000L
-    internal const val REFRESH_FLEX_INTERVAL_MINUTES = 5L
+    internal const val REFRESH_FAILURE_BACKOFF_SECONDS = 30L
 }
