@@ -28,7 +28,8 @@ class NewsArchiveDbHelper(context: Context) :
         val contentCoverage: String,
         val contentFetchAttemptedAt: Long,
         val linkStatus: ArticleLinkStatus,
-        val linkCheckedAt: Long
+        val linkCheckedAt: Long,
+        val identity: String
     )
 
     override fun onConfigure(db: SQLiteDatabase) {
@@ -215,7 +216,7 @@ class NewsArchiveDbHelper(context: Context) :
                     .filter { it.isNotBlank() }
                     .distinct()
                 val existingMetadata = db.rawQuery(
-                    "SELECT content_compressed, content_coverage, content_fetch_attempted_at, link_status, link_checked_at FROM articles WHERE link = ?",
+                    "SELECT content_compressed, content_coverage, content_fetch_attempted_at, link_status, link_checked_at, article_identity FROM articles WHERE link = ?",
                     arrayOf(article.link)
                 ).use { cursor ->
                     if (cursor.moveToFirst()) {
@@ -224,7 +225,8 @@ class NewsArchiveDbHelper(context: Context) :
                             contentCoverage = cursor.getString(1).orEmpty(),
                             contentFetchAttemptedAt = cursor.getLong(2),
                             linkStatus = ArticleLinkStatus.fromDb(cursor.getString(3)),
-                            linkCheckedAt = cursor.getLong(4)
+                            linkCheckedAt = cursor.getLong(4),
+                            identity = cursor.getString(5).orEmpty()
                         )
                     } else null
                 }
@@ -237,7 +239,7 @@ class NewsArchiveDbHelper(context: Context) :
 
                 val values = ContentValues().apply {
                     put("link", article.link)
-                    put("article_identity", article.identity)
+                    put("article_identity", article.identity.ifBlank { existingMetadata?.identity.orEmpty() })
                     put("title", article.title)
                     put("published_at", article.publishedAt)
                     put("published_at_epoch", NewsPublicationTime.parseEpochMillis(article.publishedAt) ?: 0L)
