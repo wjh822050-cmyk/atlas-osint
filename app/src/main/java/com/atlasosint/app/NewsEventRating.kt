@@ -189,7 +189,7 @@ internal data class NewsEventRating(
             }.maxOrNull() ?: 0
 
         private fun normalize(value: String): String =
-            Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace(Regex("\s+"), " ").trim()
+            Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim()
 
         private fun contains(text: String, phrases: List<String>) = phrases.any(text::contains)
 
