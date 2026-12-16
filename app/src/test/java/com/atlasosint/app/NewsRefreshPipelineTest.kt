@@ -77,7 +77,12 @@ class NewsRefreshPipelineTest {
 
         // Simulate process/activity interruption before the source round reaches its decision.
         val reopenedDb = NewsArchiveDbHelper(context)
-        assertEquals(1, reopenedDb.getPendingNewArticleCount())
+        val pendingNewCount = reopenedDb.getPendingNewArticleCount()
+        assertEquals(1, pendingNewCount)
+        assertEquals(
+            NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES,
+            NewsRefreshDecision.decide(pendingNewCount, succeededSources = 5, failedSources = 0, totalSources = 5)
+        )
         reopenedDb.clearPendingNewArticleCount()
         assertEquals(0, db.getPendingNewArticleCount())
     }
