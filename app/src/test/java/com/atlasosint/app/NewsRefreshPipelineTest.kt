@@ -32,4 +32,24 @@ class NewsRefreshPipelineTest {
         assertEquals(1, db.getTotalArticleCount())
         assertTrue(db.getKnownArticleLinks(listOf(article.link)).contains(article.link))
     }
+
+    @Test
+    fun sameFeedIdentityWithChangedArticleUrlDoesNotCountAsNew() {
+        val context = RuntimeEnvironment.getApplication()
+        context.deleteDatabase("atlas_news_archive.db")
+        val db = NewsArchiveDbHelper(context)
+        val first = NewsFeedArticle(
+            title = "Same report",
+            link = "https://example.com/news/old-url",
+            publishedAt = "2026-12-16T08:00:00Z",
+            summary = "Summary",
+            publisher = "Example",
+            identity = "https://example.com/rss|tag:example.com,2026:item-42"
+        )
+        val updatedUrl = first.copy(link = "https://example.com/news/new-url")
+
+        assertEquals(1, NewsRefreshPipeline.saveNewArticles(db, listOf(first)))
+        assertEquals(0, NewsRefreshPipeline.saveNewArticles(db, listOf(updatedUrl)))
+        assertEquals(1, db.getTotalArticleCount())
+    }
 }
