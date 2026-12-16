@@ -48,3 +48,16 @@
 `ImpactRatingEngineTest` 直接读取冻结的 JSON fixture，逐项核对全部34个样本的 `ratingStatus` 和 `expectedLevel`，并检查解释字段完整。另有反例测试，防止核威胁、未来风险预测被提前升为高等级，以及防止已发生的严重影响被同一报道中的未来预测语句压低。Robolectric 集成测试覆盖 RSS XML 解析、压缩归档保存、分类读取、正文解压、评级调用、网页正文补充队列冷却，以及数据库 v10 升级到 v13 时保留正文和分类，并覆盖链接软隐藏、保留归档和恢复显示。
 
 样本通过只证明规则符合当前冻结样本，不等于真实新闻的准确率已经得到证明。17 条真实样本仅作为回归样本，不足以证明全领域准确率，且当前缺少真实五级样本。正式校准必须增加独立人工标注集，按五个等级分别报告混淆矩阵、precision、recall、F1 和每级样本数；不能只报告总体通过率。网页提取目前是限量、尽力而为的补充，不保证每篇报道都能获得全文。
+
+
+## 官方技术与评估依据
+
+- Android 本地单元测试：纯 Kotlin 评级规则应优先通过 JVM 单元测试验证输入/输出和边界行为。https://developer.android.com/training/testing/local-tests
+- Android 设备测试：标题评级、点击详情和 Activity 实际交互属于设备/UI 行为，应通过 instrumented tests 在模拟器或真机验证。https://developer.android.com/training/testing/instrumented-tests
+- Kotlin 官方编码规范：https://kotlinlang.org/docs/coding-conventions.html
+- NIST SP 800-30 Rev.1：风险评估将影响后果与发生可能性分别分析；本项目借鉴“影响与不确定性分开记录”的方法，不将 NIST 风险等级直接当作新闻五级标准。https://csrc.nist.gov/pubs/sp/800/30/r1/final
+- scikit-learn 官方评估文档：多类别结果应检查混淆矩阵及逐类 precision、recall、F1 和 support，而不是只看总体准确率。https://scikit-learn.org/stable/modules/model_evaluation.html
+
+## 真实新闻校准要求
+
+当前 17 条真实新闻仅作回归样本，不构成全领域准确率证明，且缺少真实五级样本。正式校准必须使用独立人工标注集，按事件去重并隔离调参集与验收集；五个等级均须有真实样本，并按来源、领域、事件阶段及正文覆盖状态检查。每次报告逐级混淆矩阵、precision、recall、F1、support，并单独列出跨两级以上的严重误差。不得为了让算法通过而修改人工标签。
