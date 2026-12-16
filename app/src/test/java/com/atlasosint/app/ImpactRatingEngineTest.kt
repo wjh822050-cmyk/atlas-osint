@@ -327,6 +327,33 @@ class ImpactRatingEngineTest {
         assertFalse(result.evidence.contains("背景资料"))
     }
 
+    @Test
+    fun linkedBodySentencesAggregateScopeSeverityAndDurationForOneEvent() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "多个国家能源供应中断",
+                content = "多个国家能源供应中断已持续数周。该中断导致工业生产和居民生活受到严重影响。"
+            )
+        )
+
+        assertEquals(4, result.level)
+        assertTrue(result.evidence.contains("多个国家能源供应中断"))
+        assertTrue(result.evidence.contains("严重影响"))
+        assertTrue(result.reason.contains("跨国") || result.reason.contains("区域"))
+    }
+
+    @Test
+    fun unrelatedBodyEventsDoNotAggregateTheirScopeAndSeverity() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "多个国家举行例行会晤",
+                content = "某地区能源供应中断。另一个地区的工业生产受到严重影响。"
+            )
+        )
+
+        assertTrue(result.requireLevel() < 4)
+    }
+
     private fun ImpactRating.requireLevel(): Int =
         level ?: error("Expected a numeric impact level, got status=$ratingStatus")
 }
