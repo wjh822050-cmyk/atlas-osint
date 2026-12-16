@@ -23,7 +23,7 @@ class NewsRefreshDecisionTest {
     @Test
     fun duplicateOldArticlesAreTreatedAsNoNewArticlesAndContinueRefreshing() {
         assertEquals(
-            NewsRefreshDecision.CONTINUE_AFTER_COOLDOWN,
+            NewsRefreshDecision.RETRY_AFTER_NO_NEW_ARTICLES,
             NewsRefreshDecision.decide(savedArticleCount = 0, succeededSources = 3, failedSources = 0, totalSources = 3)
         )
     }
