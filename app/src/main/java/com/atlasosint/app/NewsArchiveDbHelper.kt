@@ -16,7 +16,8 @@ data class ArchivedArticle(
     val publisher: String = "",
     val contentCoverage: ArticleContentCoverage = ArticleContentCoverage.UNKNOWN,
     val linkStatus: ArticleLinkStatus = ArticleLinkStatus.UNKNOWN,
-    val contentFetchAttemptedAt: Long = 0L
+    val contentFetchAttemptedAt: Long = 0L,
+    val identity: String = ""
 )
 
 class NewsArchiveDbHelper(context: Context) :
@@ -51,10 +52,12 @@ class NewsArchiveDbHelper(context: Context) :
                 content_coverage TEXT NOT NULL DEFAULT 'unknown',
                 content_fetch_attempted_at INTEGER NOT NULL DEFAULT 0,
                 link_status TEXT NOT NULL DEFAULT 'unknown',
-                link_checked_at INTEGER NOT NULL DEFAULT 0
+                link_checked_at INTEGER NOT NULL DEFAULT 0,
+                article_identity TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent()
         )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_articles_identity ON articles(article_identity) WHERE article_identity != ''")
         db.execSQL(
             """
             CREATE TABLE IF NOT EXISTS categories (
@@ -183,6 +186,11 @@ class NewsArchiveDbHelper(context: Context) :
             db.execSQL("ALTER TABLE articles ADD COLUMN link_checked_at INTEGER NOT NULL DEFAULT 0")
             db.execSQL("CREATE INDEX idx_articles_link_status_checked_at ON articles(link_status, link_checked_at)")
         }
+        if (oldVersion < 14) {
+            // RSS GUID and Atom id remain stable when an article URL changes.
+            db.execSQL("ALTER TABLE articles ADD COLUMN article_identity TEXT NOT NULL DEFAULT ''")
+        }
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_articles_identity ON articles(article_identity) WHERE article_identity != ''")
     }
 
     fun saveArticles(articles: List<ArchivedArticle>): Int {
@@ -209,8 +217,16 @@ class NewsArchiveDbHelper(context: Context) :
                         )
                     } else null
                 }
+                val identityAlreadyArchived = article.identity.isNotBlank() &&
+                    db.rawQuery(
+                        "SELECT 1 FROM articles WHERE article_identity = ? AND link != ? LIMIT 1",
+                        arrayOf(article.identity, article.link)
+                    ).use { it.moveToFirst() }
+                if (identityAlreadyArchived) return@forEach
+
                 val values = ContentValues().apply {
                     put("link", article.link)
+                    put("article_identity", article.identity)
                     put("title", article.title)
                     put("published_at", article.publishedAt)
                     put("published_at_epoch", NewsPublicationTime.parseEpochMillis(article.publishedAt) ?: 0L)
@@ -238,9 +254,13 @@ class NewsArchiveDbHelper(context: Context) :
                     put("classification_version", article.classificationVersion)
                     put("publisher", "")
                 }
-                val insertedRowId = db.insertWithOnConflict(
-                    "articles", null, values, SQLiteDatabase.CONFLICT_REPLACE
-                )
+                val insertedRowId = if (existingMetadata != null) {
+                    db.update("articles", values, "link = ?", arrayOf(article.link)).toLong()
+                } else {
+                    db.insertWithOnConflict(
+                        "articles", null, values, SQLiteDatabase.CONFLICT_IGNORE
+                    )
+                }
                 if (existingMetadata == null && insertedRowId != -1L) insertedCount++
 
                 // Replace the article's previous assignments with every automatic category.
@@ -500,7 +520,7 @@ class NewsArchiveDbHelper(context: Context) :
             }
 
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 13
+        private const val DATABASE_VERSION = 14
         private const val MAX_SQLITE_BIND_PARAMETERS = 400
         private const val MAX_SUMMARY_LENGTH = 400
         private const val MAX_CONTENT_LENGTH = 100_000
