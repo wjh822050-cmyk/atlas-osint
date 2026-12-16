@@ -129,7 +129,6 @@ class MainActivity : Activity() {
 
         // A foreground re-entry supersedes any stale failure retry from the previous session.
         mainHandler.removeCallbacks(failureRetryRunnable)
-        mainHandler.removeCallbacks(emptyRoundRetryRunnable)
         // Render local data first; start collection immediately without blocking the UI.
         loadNewsFeeds()
     }
@@ -137,7 +136,6 @@ class MainActivity : Activity() {
     override fun onStop() {
         appIsForeground = false
         mainHandler.removeCallbacks(failureRetryRunnable)
-        mainHandler.removeCallbacks(emptyRoundRetryRunnable)
         NewsRefreshGate.cancelPending(pendingRefreshCallback)
         activeFeedTasks.forEach { task -> task.cancel(true) }
         activeFeedTasks.clear()
@@ -157,10 +155,6 @@ class MainActivity : Activity() {
         if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds()
     }
 
-    private val emptyRoundRetryRunnable = Runnable {
-        if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds()
-    }
-
     private fun loadNewsFeeds() {
         if (!appIsForeground || isFinishing || isDestroyed) return
         val gateToken = NewsRefreshGate.tryAcquire(pendingRefreshCallback) ?: return
@@ -168,7 +162,6 @@ class MainActivity : Activity() {
         statusView.text = "正在等待全部新闻源完成采集…"
         try {
             refreshCoordinator.execute {
-                var retryAfterEmptyRound = false
                 var retryAfterFailure = false
                 var foundNewArticles = false
                 try {
@@ -188,8 +181,7 @@ class MainActivity : Activity() {
                             mainHandler.post { if (appIsForeground) statusView.text = "本轮有 ${round.failedSources}/${round.totalSources} 个来源失败；稍后重试。" }
                         }
                         NewsRefreshDecision.CONTINUE_AFTER_COOLDOWN -> {
-                            retryAfterEmptyRound = true
-                            mainHandler.post { if (appIsForeground) statusView.text = "全部 ${round.totalSources} 个新闻源均已完成，没有新报道；5 分钟后再次检查。" }
+                            mainHandler.post { if (appIsForeground) statusView.text = "全部 ${round.totalSources} 个新闻源均已完成，没有新报道；后台已安排 5 分钟后再次检查。" }
                         }
                     }
                 } catch (error: Exception) {
@@ -198,10 +190,7 @@ class MainActivity : Activity() {
                 } finally {
                     releaseRefreshGate(gateToken, resumePending = !foundNewArticles)
                 }
-                if (appIsForeground && retryAfterEmptyRound) {
-                    mainHandler.removeCallbacks(emptyRoundRetryRunnable)
-                    mainHandler.postDelayed(emptyRoundRetryRunnable, NewsRefreshScheduler.EMPTY_ROUND_COOLDOWN_MS)
-                } else if (appIsForeground && retryAfterFailure) {
+                if (appIsForeground && retryAfterFailure) {
                     mainHandler.removeCallbacks(failureRetryRunnable)
                     mainHandler.postDelayed(failureRetryRunnable, REFRESH_FAILURE_BACKOFF_MS)
                 }
