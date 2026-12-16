@@ -193,9 +193,7 @@ class MainActivity : Activity() {
                         statusView.text = "发现并保存 $inserted 条新报道；自动检查已停止。"
                     }
                 }
-                refreshInProgress.set(false)
             } catch (error: Exception) {
-                refreshInProgress.set(false)
                 showRefreshFailure(error)
                 if (inserted > 0) {
                     refreshStoppedAfterNew = true
@@ -205,6 +203,9 @@ class MainActivity : Activity() {
                         statusView.text = "本轮已保存 $inserted 条新报道；自动检查已停止。"
                     }
                 }
+            } finally {
+                // Always release the single-flight gate, including lifecycle cancellation.
+                refreshInProgress.set(false)
             }
         }
     }
