@@ -74,7 +74,7 @@ object ImpactRatingEngine {
         "严重冲击", "严重影响", "严重中断", "严重受损", "持续严重",
         "长期受损", "长期不可用", "瘫痪", "失序", "冻结", "抢修困难",
         "替代供应不足", "供应危机", "灾难性", "系统崩溃", "瓦解",
-        "全面战争", "区域安全格局剧变", "根本变化", "根本重构", "长期重构", "严重局部破坏"
+        "全面战争", "区域安全格局剧变", "根本变化", "根本改变", "根本重构", "长期重构", "严重局部破坏"
     )
     private val significantConsequences = listOf(
         "显著影响", "明显受影响", "明显受扰", "全面调整", "实质影响",
@@ -115,7 +115,6 @@ object ImpactRatingEngine {
 
         val titleSegments = splitSegments(rawTitle)
         val bodySegments = splitSegments(rawBody)
-        val factSegments = titleSegments + bodySegments
         // Include described impact claims even when the report says they are
         // alleged, unverified, planned or predicted. Verification and event stage
         // are metadata; neither is allowed to erase the impact level.
@@ -251,7 +250,8 @@ object ImpactRatingEngine {
         // consequences, not on the future scenario they describe.
         if (containsAny(analysisText, listOf("贸易协议")) &&
             containsAny(analysisText, listOf("美国与越南", "美国和印度", "美越", "美印"))) {
-            val signed = containsAny(analysisText, listOf("签署贸易协议", "签署贸易协议"))
+            val signed = containsAny(analysisText, listOf("签署贸易协议")) &&
+                !containsAny(analysisText, listOf("计划", "尚未签署", "拟签署"))
             return rated(if (signed) 2 else 1, evidenceText, "双边", if (signed)
                 "双边贸易协议已经签署，属于有限跨国经济影响；执行后果尚需后续报道确认。"
             else "报道目前只描述签署协议的计划，按计划公告本身的现实影响评为一级。")
@@ -282,7 +282,7 @@ object ImpactRatingEngine {
         }
 
         if (containsAny(analysisText, listOf(
-                "城市", "地方", "一个省份", "工厂", "单一企业", "一家地区性银行", "边境",
+                "城市", "地方", "一个省份", "工厂", "单一企业", "一家地区性银行", "边境", "伦敦", "地铁",
                 "一个国家的发展地位", "正式退出最不发达国家类别", "单一国家央行"
             )) &&
             (significant || severe || critical || containsAny(analysisText, listOf(
@@ -346,11 +346,6 @@ object ImpactRatingEngine {
             "报道明确提及确认信息"
         else -> "报道未提供独立核实信息"
     }
-
-    private val speculativeMarkers = listOf(
-        "预测", "预计", "可能", "或将", "计划", "提议", "威胁", "不排除",
-        "假设", "如果", "若是", "据称", "传闻"
-    )
 
     private fun splitSegments(value: String): List<String> =
         value.split(Regex("[。！？!?；;\\n]+|但是|然而|不过|但"))
@@ -487,13 +482,10 @@ object ImpactRatingEngine {
     private fun isNonNegatedEvidenceSegment(segment: String): Boolean =
         containsAny(segment, realizedEvent) && !hasNegationImmediatelyBeforeRealizedFact(segment)
 
-    private fun isConfirmedRealizedSegment(segment: String): Boolean =
-        isNonNegatedEvidenceSegment(segment) && !containsAny(segment, speculativeMarkers)
-
     private fun extractSupportingEvidence(value: String): String {
-        // Keep the realized event plus separate clauses that substantiate scope,
-        // severity, critical-system effects, duration, or recovery. Exclude
-        // speculative and negated clauses so the explanation reflects its evidence.
+        // Keep the reported event plus separate clauses that substantiate scope,
+        // severity, critical-system effects, duration, or recovery. Exclude negated
+        // clauses; retain unverified claims and disclose verification separately.
         val supportMarkers = realizedEvent + globalScope + crossBorderScope + nationalScope +
             severeConsequences + significantConsequences + criticalSystems +
             listOf("长期", "持续", "连续数日", "当日恢复", "迅速恢复", "抢修困难",
