@@ -62,7 +62,8 @@ internal object NewsRefreshPipeline {
         onConnectionsOpened: (HttpsURLConnection) -> Unit = {},
         onConnectionsClosed: (HttpsURLConnection) -> Unit = {},
         onTasksSubmitted: (Collection<Future<List<NewsFeedArticle>>>) -> Unit = {},
-        onTasksFinished: (Collection<Future<List<NewsFeedArticle>>>) -> Unit = {}
+        onTasksFinished: (Collection<Future<List<NewsFeedArticle>>>) -> Unit = {},
+        onSourceCompleted: (List<NewsFeedArticle>) -> Unit = {}
     ): NewsFeedRound {
         val completion: CompletionService<List<NewsFeedArticle>> =
             ExecutorCompletionService(executor)
@@ -82,8 +83,11 @@ internal object NewsRefreshPipeline {
             repeat(sources.size) {
                 ensureActive()
                 try {
-                    articles += completion.take().get()
+                    val sourceArticles = completion.take().get().distinctBy { it.link }
+                    articles += sourceArticles
                     succeeded++
+                    ensureActive()
+                    onSourceCompleted(sourceArticles)
                 } catch (interrupted: InterruptedException) {
                     Thread.currentThread().interrupt()
                     throw interrupted
