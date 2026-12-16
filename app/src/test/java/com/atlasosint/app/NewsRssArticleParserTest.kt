@@ -79,6 +79,16 @@ class NewsRssArticleParserTest {
         assertTrue(NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).isEmpty())
     }
 
+    @Test
+    fun emptyAtomFeedWithXhtmlTitleIsStillRecognizedAsValid() {
+        val xml = """<feed xmlns="http://www.w3.org/2005/Atom">
+            <id>tag:example.com,2026:feed</id>
+            <title type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">Example</div></title>
+            <updated>2026-12-16T08:00:00Z</updated>
+            </feed>"""
+        assertTrue(NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).isEmpty())
+    }
+
     @Test(expected = IOException::class)
     fun emptyRssFeedMissingRequiredChannelMetadataIsRejected() {
         val xml = """<rss version="2.0"><channel><title>不完整源</title></channel></rss>"""
