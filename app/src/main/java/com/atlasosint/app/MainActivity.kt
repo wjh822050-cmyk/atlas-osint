@@ -199,7 +199,10 @@ class MainActivity : Activity() {
                     retryAfterFailure = true
                     if (appIsForeground) showRefreshFailure(error)
                 } finally {
-                    releaseRefreshGate(gateToken, resumePending = !foundNewArticles)
+                    releaseRefreshGate(
+                        gateToken,
+                        resumePending = !foundNewArticles && !continueAfterEmptyRound
+                    )
                 }
                 if (appIsForeground && continueAfterEmptyRound) {
                     mainHandler.removeCallbacks(emptyRoundRetryRunnable)
