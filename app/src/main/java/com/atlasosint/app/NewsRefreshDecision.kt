@@ -1,9 +1,10 @@
 package com.atlasosint.app
 
-/** Pure policy for deciding what happens after a complete source-collection round. */
+/** Shared policy for foreground and background collection rounds. */
 internal enum class NewsRefreshDecision {
-    CONTINUE_ON_NEXT_INTERVAL,
-    RETRY_ON_NEXT_INTERVAL;
+    STOP_AFTER_NEW_ARTICLES,
+    CONTINUE_IMMEDIATELY,
+    RETRY_AFTER_SOURCE_FAILURE;
 
     companion object {
         fun decide(
@@ -15,11 +16,15 @@ internal enum class NewsRefreshDecision {
             require(savedArticleCount >= 0)
             require(succeededSources >= 0 && failedSources >= 0 && totalSources >= 0)
             require(succeededSources + failedSources == totalSources)
-            // New articles are archived, but they must never disable future refreshes.
+
             return when {
-                failedSources > 0 || succeededSources == 0 -> RETRY_ON_NEXT_INTERVAL
-                succeededSources == totalSources -> CONTINUE_ON_NEXT_INTERVAL
-                else -> RETRY_ON_NEXT_INTERVAL
+                // A genuinely inserted article ends the automatic collection chain.
+                savedArticleCount > 0 -> STOP_AFTER_NEW_ARTICLES
+                // A failed source is unknown data, not proof that no news exists.
+                failedSources > 0 || succeededSources == 0 -> RETRY_AFTER_SOURCE_FAILURE
+                // Only a fully successful, empty round can immediately continue.
+                succeededSources == totalSources -> CONTINUE_IMMEDIATELY
+                else -> RETRY_AFTER_SOURCE_FAILURE
             }
         }
 
