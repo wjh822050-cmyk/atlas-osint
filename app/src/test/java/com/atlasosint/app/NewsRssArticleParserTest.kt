@@ -35,6 +35,41 @@ class NewsRssArticleParserTest {
         NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed)
     }
 
+    @Test(expected = IOException::class)
+    fun emptyRssOneZeroRdfDocumentIsRejectedBecauseItMustContainAnItem() {
+        val xml = """<rdf:RDF
+            xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+            xmlns="http://purl.org/rss/1.0/">
+            <channel rdf:about="https://example.com/feed">
+                <title>Example</title><link>https://example.com/</link>
+                <description>Example feed</description>
+                <items><rdf:Seq/></items>
+            </channel>
+            </rdf:RDF>"""
+        NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed)
+    }
+
+    @Test
+    fun validRssOneZeroRdfFeedWithAnItemIsAccepted() {
+        val xml = """<rdf:RDF
+            xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+            xmlns="http://purl.org/rss/1.0/">
+            <channel rdf:about="https://example.com/feed">
+                <title>Example</title><link>https://example.com/</link>
+                <description>Example feed</description>
+                <items><rdf:Seq><rdf:li resource="https://example.com/article/1"/></rdf:Seq></items>
+            </channel>
+            <item rdf:about="https://example.com/article/1">
+                <title>RDF item</title><link>https://example.com/article/1</link>
+                <description>Summary</description>
+            </item>
+            </rdf:RDF>"""
+        assertEquals(
+            "https://example.com/article/1",
+            NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).single().link
+        )
+    }
+
     @Test
     fun validEmptyAtomFeedReturnsAnEmptyList() {
         val xml = """<feed xmlns="http://www.w3.org/2005/Atom">
