@@ -36,6 +36,7 @@ internal object NewsRssArticleParser {
         }
         val articles = mutableListOf<ParsedRssArticle>()
         var rootElement = ""
+        var hasRssChannel = false
         var insideEntry = false
         var title = ""
         var link = ""
@@ -45,12 +46,14 @@ internal object NewsRssArticleParser {
         var syndicatedBody = ""
         var sourceUrl = ""
         var entryIdentity = ""
+        var entryIdentityIsAtom = false
 
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             when (parser.eventType) {
                 XmlPullParser.START_TAG -> {
                     val tag = parser.name.substringAfter(':').lowercase(Locale.ROOT)
                     if (rootElement.isEmpty()) rootElement = tag
+                    if (rootElement == "rss" && tag == "channel") hasRssChannel = true
                     val namespace = parser.namespace.orEmpty()
                     if (tag == "item" || tag == "entry") {
                         insideEntry = true
@@ -62,6 +65,7 @@ internal object NewsRssArticleParser {
                         syndicatedBody = ""
                         sourceUrl = ""
                         entryIdentity = ""
+                        entryIdentityIsAtom = false
                     } else if (insideEntry) {
                         when (tag) {
                             "title" -> title = parser.nextText().trim()
@@ -72,6 +76,7 @@ internal object NewsRssArticleParser {
                             "guid", "id" -> {
                                 if (tag == "guid" || namespace == ATOM_NAMESPACE) {
                                     entryIdentity = parser.nextText().trim()
+                                    entryIdentityIsAtom = tag == "id"
                                 }
                             }
                             "link" -> {
@@ -129,8 +134,9 @@ internal object NewsRssArticleParser {
                                 content = availableText.take(MAX_CONTENT_LENGTH),
                                 publisher = feed.sourceName,
                                 contentCoverage = coverage,
-                                identity = entryIdentity.takeIf { it.isNotBlank() }
-                                    ?.let { "${feed.url}|$it" }.orEmpty()
+                                identity = entryIdentity.takeIf { it.isNotBlank() }?.let {
+                                    if (entryIdentityIsAtom) "atom:$it" else "rss:${feed.url}|$it"
+                                }.orEmpty()
                             )
                         }
                         insideEntry = false
@@ -138,7 +144,7 @@ internal object NewsRssArticleParser {
                 }
             }
         }
-        if (rootElement !in setOf("rss", "feed", "rdf")) {
+        if (rootElement !in setOf("rss", "feed", "rdf") || (rootElement == "rss" && !hasRssChannel)) {
             throw IOException("响应不是有效的 RSS/Atom XML 文档")
         }
         // RSS and Atom both permit a well-formed feed with zero entries. An empty
