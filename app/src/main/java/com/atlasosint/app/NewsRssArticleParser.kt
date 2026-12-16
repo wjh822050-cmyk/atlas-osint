@@ -23,6 +23,7 @@ internal data class ParsedRssArticle(
 internal object NewsRssArticleParser {
     private const val CONTENT_MODULE_NAMESPACE = "http://purl.org/rss/1.0/modules/content/"
     private const val ATOM_NAMESPACE = "http://www.w3.org/2005/Atom"
+    private const val RDF_NAMESPACE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
     private const val MAX_SUMMARY_LENGTH = 400
     private const val MAX_CONTENT_LENGTH = 100_000
     internal const val MAX_FEED_BYTES = 2 * 1024 * 1024
@@ -180,7 +181,8 @@ internal object NewsRssArticleParser {
         val validRoot = when (rootElement) {
             "rss" -> rootNamespace.isBlank() && rssVersion == "2.0" && hasRssChannel
             "feed" -> rootNamespace == ATOM_NAMESPACE
-            "rdf" -> true
+            // RSS 1.0 requires an RDF root and at least one item in each document.
+            "rdf" -> rootNamespace == RDF_NAMESPACE && articles.isNotEmpty()
             else -> false
         }
         if (!validRoot) throw IOException("响应不是有效的 RSS/Atom XML 文档")
