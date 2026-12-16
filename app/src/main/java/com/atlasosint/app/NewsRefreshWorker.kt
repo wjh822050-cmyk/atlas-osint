@@ -74,8 +74,8 @@ class NewsRefreshWorker(
                     Result.success()
                 }
                 NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE -> Result.retry()
-                NewsRefreshDecision.CONTINUE_IMMEDIATELY -> {
-                    // A successful empty round immediately queues the next one-time collection.
+                NewsRefreshDecision.CONTINUE_AFTER_COOLDOWN -> {
+                    // A successful empty round queues the next one-time collection after the shared cooldown.
                     NewsRefreshScheduler.scheduleNextRound(applicationContext)
                     Result.success()
                 }
