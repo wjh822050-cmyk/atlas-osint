@@ -13,17 +13,17 @@ class NewsRefreshDecisionTest {
     }
 
     @Test
-    fun fullySuccessfulRoundWithNoNewArticlesContinuesImmediately() {
+    fun fullySuccessfulRoundWithNoNewArticlesWaitsForCooldown() {
         assertEquals(
-            NewsRefreshDecision.CONTINUE_IMMEDIATELY,
+            NewsRefreshDecision.CONTINUE_AFTER_COOLDOWN,
             NewsRefreshDecision.decide(savedArticleCount = 0, succeededSources = 5, failedSources = 0, totalSources = 5)
         )
     }
 
     @Test
-    fun duplicateOldArticlesAreRepresentedByZeroSavedArticlesAndContinue() {
+    fun duplicateOldArticlesAreRepresentedByZeroSavedArticlesAndWaitForCooldown() {
         assertEquals(
-            NewsRefreshDecision.CONTINUE_IMMEDIATELY,
+            NewsRefreshDecision.CONTINUE_AFTER_COOLDOWN,
             NewsRefreshDecision.decide(savedArticleCount = 0, succeededSources = 3, failedSources = 0, totalSources = 3)
         )
     }
