@@ -185,7 +185,8 @@ class QwenNewsRater(
 
                     override fun onDone() {
                         val parsed = QwenRatingOutput.parse(response.toString())
-                        finish(parsed?.toResult() ?: failure(title, "AI 模型未能完成有效推理。"))
+                        val modelResult = parsed?.toResult() ?: failure(title, "AI 模型未能完成有效推理。")
+                        finish(calibrateAgainstDeterministicSignals(modelResult, title, summary, content))
                     }
 
                     override fun onError(throwable: Throwable) {
@@ -210,11 +211,34 @@ class QwenNewsRater(
         usedFallback = false
     )
 
+    /**
+     * Explicit deterministic signals act as a floor for the small on-device model.
+     * Weak/no-match rules never lower or replace the model's assessment.
+     */
+    private fun calibrateAgainstDeterministicSignals(
+        model: Result, title: String, summary: String, content: String
+    ): Result {
+        val ruleLevel = NewsEventRating.classify(title, summary, content).level
+        if (ruleLevel !in 3..5 || ruleLevel <= model.level) return model
+        val label = when (ruleLevel) { 5 -> "极高"; 4 -> "高"; else -> "中等" }
+        return model.copy(
+            level = ruleLevel,
+            label = label,
+            rationale = (model.rationale + " 本地规则校准：报道包含明确的重大影响事件信号。").take(240)
+        )
+    }
+
     private fun buildPrompt(title: String, summary: String, content: String): String =
         """
-        请对下面这条新闻报道进行事件级别评估。只评估报道中实际发生或正在发生的事件，不因单个敏感词、国家名称或政治立场抬高等级。
-        等级必须始终给出 1 到 5 的整数：1 极低、2 低、3 中等、4 高、5 极高。
-        结合事件性质、行为主体、实际行动、影响范围、战略后果和可验证事实判断。信息不完整时仍给出当前最合理等级，但必须把未知和推断写入 uncertainties，不得把缺少伤亡数字直接视为低影响。
+        请评估新闻中事件本身的现实影响，不评估新闻来源可信度、报道热度或所谓情报价值。
+        必须按以下固定锚点给出 1 到 5 的整数，不得把“没有伤亡数字”“尚未独立核实”或“影响仍在发展”自动判为低级：
+        1 极低：娱乐、消费、体育赛果、常规发布等几乎没有公共事务后果的内容。
+        2 低：局部、常规、可控的行政/治安/商业事件，影响范围有限且没有明显外溢。
+        3 中等：具有实质公共影响的国家政策或法律变化、全国选举结果、重要司法裁决、重大外交行动、显著地区冲突、全国性大规模抗议、重要宏观经济决定。
+        4 高：国家级政治危机或政权变化、重大跨境军事行动/战争、广泛经济或外交冲击、关键基础设施大范围中断、重大灾害或大规模伤亡。
+        5 极高：系统性或灾难性后果，例如核战争、国家金融体系崩溃、全球性大流行、极大规模伤亡、多个国家关键基础设施同时遭受严重冲击。
+        按实际行动、行为主体、地理范围、持续时间、受影响人口/国家、关键系统和可预见后果综合判断。单纯提及国家/领导人/战争关键词不能抬高等级；国家级政策和外交/军事行动即使没有伤亡数字，也不能默认低级。
+        对威胁、计划、提议或预测，评估其当前已发生的行为及其所述潜在影响，不得把尚未发生的结果写成事实；把未证实内容放入 uncertainties，不用降低影响等级来表达不确定性。
         为了更快返回：summary 用一句话（不超过40个汉字）；rationale 不超过80个汉字；facts、inferences、uncertainties 各用简短要点（每项不超过50个汉字）。confidence 是 0 到 1 的小数，表示对本次判断的把握，不得用低置信度代替等级。
         只输出一个 JSON 对象，不要 Markdown、代码围栏或额外文字，字段必须为：
         {"level":1,"summary":"事件核心概述","rationale":"评级依据","facts":"报道明确事实","inferences":"分析推断","uncertainties":"未知与限制","confidence":0.0}
@@ -243,7 +267,7 @@ class QwenNewsRater(
             Thread(runnable, "qwen-inference-timeout").apply { isDaemon = true }
         }
         private const val SYSTEM_INSTRUCTION =
-            "你是严谨的公开信息事件分析员。区分事实与推断，按实际影响评估，不夸大、不低估。"
+            "你是严谨的公开信息事件影响评估员。严格使用用户给出的五级影响锚点；事实、推断和不确定性分开表达；不得因缺少伤亡数字或低置信度而自动给低分。"
     }
 }
 
