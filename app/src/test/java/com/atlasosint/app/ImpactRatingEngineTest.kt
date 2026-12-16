@@ -148,14 +148,16 @@ class ImpactRatingEngineTest {
     }
 
     @Test
-    fun aVagueEventWithoutDescribedConsequencesDoesNotBecomeHighImpact() {
+    fun aVagueUnidentifiedEventIsNotInventedAsLevelOne() {
         val result = ImpactRatingEngine.rate(
             ImpactArticle(
                 title = "某项事件已经发生",
-                content = "报道只确认事件发生，没有说明实际影响范围、持续时间或后果。"
+                content = "报道只确认事件发生，没有说明具体事件、实际影响范围、持续时间或后果。"
             )
         )
-        assertEquals(1, result.level)
+        assertEquals(ImpactRatingStatus.MATERIAL_INSUFFICIENT, result.ratingStatus)
+        assertEquals(null, result.level)
+        assertEquals("暂无可评级材料", result.label)
     }
 
     @Test
