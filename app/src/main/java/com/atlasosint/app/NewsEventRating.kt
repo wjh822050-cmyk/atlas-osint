@@ -80,12 +80,12 @@ internal data class NewsEventRating(
             ))
             val incident = contains(text, listOf("爆炸", "枪击", "袭击", "事故", "火灾", "地震", "洪水", "坠机", "空难", "列车脱轨", "踩踏", "explosion", "shooting", "attack", "crash", "earthquake", "flood", "fire"))
             val deaths = maxCount(text, listOf(
-                Regex("""(\\d[\\d,，]*)\\s*(?:人)?\\s*(?:死亡|死|遇难|丧生|killed|dead)"""),
-                Regex("""(?:死亡人数|遇难人数)(?:增至|达到|为|升至)?\\s*(\\d[\\d,，]*)""")
+                Regex("""(\d[\d,，]*)\s*(?:人)?\s*(?:死亡|死|遇难|丧生|killed|dead)"""),
+                Regex("""(?:死亡人数|遇难人数)(?:增至|达到|为|升至)?\s*(\d[\d,，]*)""")
             ))
             val injured = maxCount(text, listOf(
-                Regex("""(?:逾|超过|近)?\\s*(\\d[\\d,，]*)\\s*(?:人)?\\s*(?:受伤|伤|injured|wounded)"""),
-                Regex("""(?:受伤人数|伤者)(?:增至|达到|为|超过|逾)?\\s*(\\d[\\d,，]*)""")
+                Regex("""(?:逾|超过|近)?\s*(\d[\d,，]*)\s*(?:人)?\s*(?:受伤|伤|injured|wounded)"""),
+                Regex("""(?:受伤人数|伤者)(?:增至|达到|为|超过|逾)?\s*(\d[\d,，]*)""")
             ))
             val casualtyLevel = if (incident) when {
                 deaths >= 1_000 || injured >= 1_000 -> 5
@@ -180,7 +180,7 @@ internal data class NewsEventRating(
             }.maxOrNull() ?: 0
 
         private fun normalize(value: String): String =
-            Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim()
+            Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace(Regex("\s+"), " ").trim()
 
         private fun contains(text: String, phrases: List<String>) = phrases.any(text::contains)
 
