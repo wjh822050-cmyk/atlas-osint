@@ -53,6 +53,8 @@ object NewsEventRating {
             Regex("""majority of the national grid fails|nationwide banking crisis|sovereign debt default"""),
             Regex("""full.scale invasion|full.scale war|government collapses|successful coup"""),
             Regex("""genocide|crimes against humanity|global internet outage"""),
+            Regex("""全球(?:范围内)?能源(?:供应|贸易)(?:遭受|受到|出现)?(?:严重)?冲击"""),
+            Regex("""全球能源供应(?:中断|危机|短缺)"""),
             Regex("""(?:国家级|全国).{0,12}(?:能源系统|电力系统|供水系统|铁路系统|金融系统)(?:瘫痪|崩溃|全面中断)""")
         )),
         Rule(3, "具有全国性、跨地区或重要公共后果的事件", listOf(
@@ -62,7 +64,6 @@ object NewsEventRating {
             Regex("""通过新宪法|宪法修正案通过|宪法法院作出重大裁决"""),
             Regex("""全国性(?:重大)?法律(?:通过|生效)|国家级政策(?:出台|实施)"""),
             Regex("""政府公布(?:新)?国家预算|国家财政预算案(?:获批|通过|公布)"""),
-            Regex("""(?:央行|中央银行).{0,12}(?:加息|降息|上调基准利率|下调基准利率)"""),
             Regex("""(?:签署|达成)(?:和平协议|停火协议)|正式签署停火协议"""),
             Regex("""(?:联合国安理会|欧盟|美国).{0,30}(?:通过|宣布|实施).{0,8}(?:制裁|禁运)"""),
             Regex("""多国(?:联合)?实施(?:经济)?制裁|多国签署国际条约"""),
@@ -83,6 +84,7 @@ object NewsEventRating {
         Rule(2, "存在具体事件，但目前体现为局部或有限影响", listOf(
             Regex("""(?:当地|地方|单一城市|一个地区).{0,12}(?:事故|火灾|爆炸|停电|抗议|罢工)"""),
             Regex("""(?:警方|检方).{0,12}(?:逮捕|起诉|调查)"""),
+            Regex("""(?:央行|中央银行).{0,12}(?:加息|降息|上调基准利率|下调基准利率)"""),
             Regex("""地方选举结果|市长选举结果|地方议会通过法案"""),
             Regex("""小规模军事演习|例行军事演习|边境例行部署"""),
             Regex("""局部停电|部分道路封闭|局部交通中断"""),
@@ -92,6 +94,10 @@ object NewsEventRating {
 
     private val lowImpactRules = listOf(
         Regex("""(?:公司|厂商|品牌).{0,12}(?:发布|推出|展示)(?:新款|新产品|新品)"""),
+        Regex("""(?:单一|一个).{0,12}市场.{0,12}(?:短暂|单日|短时).{0,10}(?:下跌|波动)"""),
+        Regex("""(?:小规模|单一目标|一个目标).{0,10}网络攻击.{0,20}(?:影响有限|未威胁|未造成)"""),
+        Regex("""(?:推出|开放|上线).{0,18}(?:免费)?(?:课程|培训项目|公共教育项目)"""),
+        Regex("""免费.{0,12}(?:课程|培训项目)"""),
         Regex("""新款(?:手机|汽车|电脑|家电)正式发布"""),
         Regex("""电影首映|新剧开播|音乐专辑发行|艺术展览开幕"""),
         Regex("""常规联赛(?:结束|赛果)|友谊赛(?:结束|结果公布)"""),
@@ -99,7 +105,7 @@ object NewsEventRating {
     )
 
     private val futureMarkers = listOf(
-        "计划", "拟", "准备", "考虑", "威胁", "扬言", "可能", "或将", "预计将",
+        "计划", "拟", "准备", "考虑", "威胁", "扬言", "可能", "或将", "预计将", "预计", "即将",
         "计划发动", "拟发动", "准备发动", "threatens to", "plans to", "may launch", "could launch"
     )
     private val completedMarkers = listOf(
@@ -145,7 +151,7 @@ object NewsEventRating {
 
         rules.forEach { rule ->
             rule.patterns.forEach { pattern ->
-                val match = pattern.findAll(text).firstOrNull { isRealizedMatch(text, it.range.first) }
+                val match = pattern.findAll(text).firstOrNull { isRealizedMatch(text, it) }
                 if (match != null) {
                     matches += match.value
                     if (rule.level > eventLevel) {
@@ -188,9 +194,17 @@ object NewsEventRating {
 
         val scopeBoost = if (eventLevel == 3 && crossBorderScope.any(headline::contains)) 1 else 0
         val level = maxOf(eventLevel + scopeBoost, casualtyLevel).coerceIn(1, 5)
+        val futureOnly = futureMarkers.any(text::contains) && matches.isEmpty() &&
+            eventLevel == 0 && casualtyLevel == 0
+        val highConsequencePlan = listOf(
+            "战争", "入侵", "军事", "核", "弹劾", "刑事责任", "宪法",
+            "司法", "国家安全", "紧急状态", "主权", "全国"
+        ).any(text::contains)
         val finalLevel = when {
+            futureOnly && highConsequencePlan -> 2
+            futureOnly -> 1
             level >= 3 -> level
-            lowImpactRules.any { it.containsMatchIn(headline) } -> 1
+            lowImpactRules.any { it.containsMatchIn(text) } -> 1
             eventLevel > 0 -> level
             else -> 2
         }
@@ -214,10 +228,11 @@ object NewsEventRating {
         return result(finalLevel, rationale, evidence)
     }
 
-    private fun isRealizedMatch(text: String, start: Int): Boolean {
-        val prefix = text.substring(0, start).takeLast(20)
+    private fun isRealizedMatch(text: String, match: MatchResult): Boolean {
+        val prefix = text.substring(0, match.range.first).takeLast(20)
         if (negationPattern.containsMatchIn(prefix)) return false
         if (futurePrefixPattern.containsMatchIn(prefix)) return false
+        if (futureMarkers.any(match.value::contains)) return false
         return true
     }
 
