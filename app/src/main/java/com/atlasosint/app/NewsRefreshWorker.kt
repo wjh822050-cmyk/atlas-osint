@@ -47,7 +47,7 @@ class NewsRefreshWorker(
                     publisher = article.publisher
                 )
             }
-            if (classified.isNotEmpty()) db.saveArticles(classified)
+            val insertedCount = if (classified.isNotEmpty()) db.saveArticles(classified) else 0
 
             // Keep existing saved reports on the current deterministic rules as well.
             while (true) {
@@ -63,11 +63,13 @@ class NewsRefreshWorker(
                     )
                 })
             }
-            Result.success()
+            if (insertedCount > 0) Result.success() else Result.retry()
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Exception) {
-            if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
+        } catch (_: Exception) {
+            // Collection and storage errors are incomplete checks, never evidence
+            // that no new reports exist. Retry using WorkManager's default backoff.
+            Result.retry()
         } finally {
             db.close()
         }
@@ -95,8 +97,11 @@ class NewsRefreshWorker(
         }
         val failedFeeds = results.count { it.second }
         val uniqueArticles = results.flatMap { it.first }.distinctBy { it.link }
+        if (failedFeeds > 0) {
+            throw IOException("News source collection incomplete: " + failedFeeds + "/" + fetchTasks.size + " sources failed")
+        }
         if (uniqueArticles.isEmpty()) {
-            throw IOException("All configured news sources failed: " + failedFeeds + "/" + fetchTasks.size)
+            throw IOException("No valid articles were parsed from configured news sources")
         }
         return uniqueArticles
     }
@@ -265,6 +270,5 @@ class NewsRefreshWorker(
         private const val CLASSIFICATION_VERSION = 11
         private const val MAX_SUMMARY_LENGTH = 400
         private const val MAX_CONTENT_LENGTH = 100_000
-        private const val MAX_RETRIES = 5
     }
 }
