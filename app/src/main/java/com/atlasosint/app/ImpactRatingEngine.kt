@@ -160,8 +160,15 @@ object ImpactRatingEngine {
             "计划", "拟", "提议", "尚未通过", "尚未签署", "即将表决",
             "威胁", "不排除使用", "公开表态", "警告"
         )
+        val realizedOutcomeMarkers = listOf(
+            "已经发生", "已发生", "已确认发生", "已经造成", "已经实施", "正式生效",
+            "出现持续", "发生停电", "发生火情", "持续能源供应中断",
+            "持续军事行动", "全国通信系统瘫痪", "受到严重影响", "正在发生", "持续受影响"
+        )
+        val futureMarkers = listOf("专家预测", "预测", "预计", "未来可能", "可能进一步")
         val adjacentQualifier = bodySegments.firstOrNull { segment ->
-            !containsAny(segment, realizedEvent) && containsAny(segment, metadataMarkers)
+            containsAny(segment, metadataMarkers) &&
+                (!containsAny(segment, realizedOutcomeMarkers) || containsAny(segment, futureMarkers))
         }.orEmpty()
         val metadataText = listOf(analysisText, adjacentQualifier)
             .filter(String::isNotBlank)
@@ -182,8 +189,9 @@ object ImpactRatingEngine {
                 4,
                 evidenceText,
                 "区域",
-                "核武器实际使用已确认，并造成严重局部破坏及区域战略格局剧变；没有全球性灾难证据。"
-            , assessmentText = metadataText)
+                "核武器实际使用已确认，并造成严重局部破坏及区域战略格局剧变；没有全球性灾难证据。",
+                assessmentText = metadataText
+            )
         }
 
         if (!hasImpactDescription) {
