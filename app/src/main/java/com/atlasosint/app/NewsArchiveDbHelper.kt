@@ -13,8 +13,7 @@ data class ArchivedArticle(
     val categories: List<String>,
     val classificationVersion: Int = 0,
     val content: String = "",
-    val publisher: String = "",
-    val impactRating: ArticleImpactRating? = null
+    val publisher: String = ""
 )
 
 class NewsArchiveDbHelper(context: Context) :
@@ -61,20 +60,6 @@ class NewsArchiveDbHelper(context: Context) :
         )
         db.execSQL("CREATE INDEX idx_article_categories_category ON article_categories(category)")
         db.execSQL("CREATE INDEX idx_articles_published_at ON articles(published_at)")
-
-        db.execSQL(
-            """
-            CREATE TABLE article_impact_ratings (
-                link TEXT PRIMARY KEY NOT NULL,
-                level INTEGER NOT NULL,
-                label TEXT NOT NULL,
-                rationale TEXT NOT NULL,
-                evidence TEXT NOT NULL,
-                engine_version INTEGER NOT NULL,
-                updated_at INTEGER NOT NULL
-            )
-            """.trimIndent()
-        )
 
     }
 
@@ -173,20 +158,9 @@ class NewsArchiveDbHelper(context: Context) :
             // Remove the obsolete model-based rating table without affecting archived articles.
             db.execSQL("DROP TABLE IF EXISTS article_ratings")
         }
-        if (oldVersion < 13) {
-            db.execSQL(
-                """
-                CREATE TABLE IF NOT EXISTS article_impact_ratings (
-                    link TEXT PRIMARY KEY NOT NULL,
-                    level INTEGER NOT NULL,
-                    label TEXT NOT NULL,
-                    rationale TEXT NOT NULL,
-                    evidence TEXT NOT NULL,
-                    engine_version INTEGER NOT NULL,
-                    updated_at INTEGER NOT NULL
-                )
-                """.trimIndent()
-            )
+        if (oldVersion < 14) {
+            // Remove all legacy article impact ratings while preserving the news archive.
+            db.execSQL("DROP TABLE IF EXISTS article_impact_ratings")
         }
     }
 
@@ -252,22 +226,6 @@ class NewsArchiveDbHelper(context: Context) :
         return newlyInserted
     }
 
-
-    fun saveImpactRating(link: String, rating: ArticleImpactRating) {
-        val values = ContentValues().apply {
-            put("link", link)
-            put("level", rating.level)
-            put("label", rating.label)
-            put("rationale", rating.rationale)
-            put("evidence", rating.evidence)
-            put("engine_version", rating.engineVersion)
-            put("updated_at", System.currentTimeMillis())
-        }
-        writableDatabase.insertWithOnConflict(
-            "article_impact_ratings", null, values, SQLiteDatabase.CONFLICT_REPLACE
-        )
-    }
-
     fun getKnownArticleLinks(links: List<String>): Set<String> {
         val uniqueLinks = links.distinct()
         if (uniqueLinks.isEmpty()) return emptySet()
@@ -296,7 +254,6 @@ class NewsArchiveDbHelper(context: Context) :
             uniqueLinks.chunked(MAX_SQLITE_BIND_PARAMETERS).forEach { batch ->
                 val placeholders = batch.joinToString(",") { "?" }
                 db.delete("articles", "link IN ($placeholders)", batch.toTypedArray())
-                db.delete("article_impact_ratings", "link IN ($placeholders)", batch.toTypedArray())
             }
             db.execSQL(
                 "DELETE FROM categories WHERE NOT EXISTS (" +
@@ -331,11 +288,9 @@ class NewsArchiveDbHelper(context: Context) :
         val result = mutableListOf<ArchivedArticle>()
         readableDatabase.rawQuery(
             """
-            SELECT a.title, a.link, a.published_at, a.summary, a.publisher, a.content_compressed,
-                   r.level, r.label, r.rationale, r.evidence, r.engine_version
+            SELECT a.title, a.link, a.published_at, a.summary, a.publisher, a.content_compressed
             FROM articles a
             INNER JOIN article_categories c ON c.article_link = a.link
-            LEFT JOIN article_impact_ratings r ON r.link = a.link
             WHERE c.category = ?
             ORDER BY
                 a.published_at_epoch DESC,
@@ -354,16 +309,7 @@ class NewsArchiveDbHelper(context: Context) :
                         categories = listOf(category),
                         publisher = cursor.getString(4).orEmpty(),
                         content = if (cursor.isNull(5)) "" else
-                            ArticleContentCompression.decompress(cursor.getBlob(5)),
-                        impactRating = if (cursor.isNull(6) ||
-                            cursor.getInt(10) != NewsEventRating.ENGINE_VERSION
-                        ) null else ArticleImpactRating(
-                            level = cursor.getInt(6),
-                            label = cursor.getString(7),
-                            rationale = cursor.getString(8),
-                            evidence = cursor.getString(9),
-                            engineVersion = cursor.getInt(10)
-                        )
+                            ArticleContentCompression.decompress(cursor.getBlob(5))
                     )
                 )
             }
@@ -417,7 +363,7 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 13
+        private const val DATABASE_VERSION = 14
         private const val MAX_SQLITE_BIND_PARAMETERS = 400
         private const val MAX_SUMMARY_LENGTH = 400
 
