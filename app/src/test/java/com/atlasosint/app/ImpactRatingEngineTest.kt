@@ -75,7 +75,7 @@ class ImpactRatingEngineTest {
             .use { it.readText() }
         val cases = JsonParser.parseString(fixture).asJsonObject.getAsJsonArray("cases")
 
-        assertEquals("The real-news fixture must contain 17 independently labeled cases", 17, cases.size())
+        assertEquals("The real-news fixture must contain 18 independently labeled cases", 18, cases.size())
         val mismatches = mutableListOf<String>()
         val coveredLevels = mutableSetOf<Int>()
 
@@ -104,7 +104,7 @@ class ImpactRatingEngineTest {
             coveredLevels += result.requireLevel()
         }
 
-        assertEquals(setOf(1, 2, 3, 4), coveredLevels)
+        assertEquals(setOf(1, 2, 3, 4, 5), coveredLevels)
         assertTrue(
             "Real-news mismatches (do not change labels to fit the engine): ${mismatches.joinToString()}",
             mismatches.isEmpty()
