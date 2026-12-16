@@ -196,10 +196,7 @@ class MainActivity : Activity() {
             } catch (error: Exception) {
                 refreshInProgress.set(false)
                 showRefreshFailure(error)
-                if (appIsForeground && inserted == 0) {
-                    mainHandler.removeCallbacks(autoRefreshRunnable)
-                    mainHandler.post(autoRefreshRunnable)
-                } else if (inserted > 0) {
+                if (inserted > 0) {
                     refreshStoppedAfterNew = true
                     mainHandler.removeCallbacks(autoRefreshRunnable)
                     mainHandler.post {
@@ -254,7 +251,7 @@ class MainActivity : Activity() {
 
         } catch (error: Exception) {
             showRefreshFailure(error)
-            return 0
+            throw error
         } finally {
             if (finishRefresh) refreshInProgress.set(false)
         }
