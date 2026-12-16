@@ -1,8 +1,9 @@
 pluginManagement {
     repositories {
+        // Resolve Kotlin Gradle plugins from the Plugin Portal first.
+        gradlePluginPortal()
         google()
         mavenCentral()
-        gradlePluginPortal()
     }
 }
 dependencyResolutionManagement {

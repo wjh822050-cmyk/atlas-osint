@@ -74,58 +74,32 @@ class NewsRefreshWorker(
     }
 
     private suspend fun fetchFeed(): List<FeedArticle> {
-        val combined = mutableListOf<FeedArticle>()
-        var failedFeeds = 0
-        NewsRssFeeds.all.forEach { feed ->
-            try {
-                combined += fetchSingleFeed(feed)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                failedFeeds++
-            }
+        // Run every RSS feed and generated official section page concurrently.
+        // A bounded semaphore prevents the full source list from overwhelming the device/network.
+        val fetchTasks = buildList<() -> List<FeedArticle>> {
+            NewsRssFeeds.all.forEach { feed -> add { fetchSingleFeed(feed) } }
+            ChosunChineseSectionFeeds.all.forEach { source -> add { fetchChosunSection(source) } }
+            GeneratedNewsSectionFeeds.all.forEach { source -> add { fetchGeneratedSection(source) } }
         }
-        // Generate per-section RSS-equivalent entries from the Chinese site's live listing pages.
-        ChosunChineseSectionFeeds.all.forEach { source ->
-            try {
-                combined += fetchChosunSection(source)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                failedFeeds++
-            }
-        }
-
-        // Fetch the uncovered CCTV and Xinhua section pages concurrently, with a
-        // small bound so a full refresh does not create dozens of simultaneous requests.
-        val sectionResults = coroutineScope {
-            val semaphore = Semaphore(6)
-            GeneratedNewsSectionFeeds.all.map { source ->
+        val results = coroutineScope {
+            val semaphore = Semaphore(12)
+            fetchTasks.map { task ->
                 async(Dispatchers.IO) {
                     semaphore.withPermit {
-                        try {
-                            fetchGeneratedSection(source) to false
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            emptyList<FeedArticle>() to true
-                        }
+                        try { task() to false }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { emptyList<FeedArticle>() to true }
                     }
                 }
             }.awaitAll()
         }
-        failedFeeds += sectionResults.count { it.second }
-        sectionResults.forEach { (articles, _) -> combined += articles }
-        val uniqueArticles = combined.distinctBy { it.link }
+        val failedFeeds = results.count { it.second }
+        val uniqueArticles = results.flatMap { it.first }.distinctBy { it.link }
         if (uniqueArticles.isEmpty()) {
-            throw IOException(
-                "All configured news sources failed: $failedFeeds/" +
-                    (NewsRssFeeds.all.size + ChosunChineseSectionFeeds.all.size + GeneratedNewsSectionFeeds.all.size)
-            )
+            throw IOException("All configured news sources failed: " + failedFeeds + "/" + fetchTasks.size)
         }
         return uniqueArticles
     }
-
 
     private fun fetchChosunSection(source: ChosunSectionSource): List<FeedArticle> {
         val connection = (URL(source.listingUrl).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
