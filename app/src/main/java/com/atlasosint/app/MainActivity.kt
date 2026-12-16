@@ -180,8 +180,8 @@ class MainActivity : Activity() {
                             retryAfterFailure = true
                             mainHandler.post { if (appIsForeground) statusView.text = "本轮有 ${round.failedSources}/${round.totalSources} 个来源失败；稍后重试。" }
                         }
-                        NewsRefreshDecision.CONTINUE_AFTER_COOLDOWN -> {
-                            mainHandler.post { if (appIsForeground) statusView.text = "全部 ${round.totalSources} 个新闻源均已完成，没有新报道；后台按冷却与重试策略继续检查。" }
+                        NewsRefreshDecision.RETRY_AFTER_NO_NEW_ARTICLES -> {
+                            mainHandler.post { if (appIsForeground) statusView.text = "全部 ${round.totalSources} 个新闻源均已完成，没有新报道；后台继续自动检查。" }
                         }
                     }
                 } catch (error: Exception) {
