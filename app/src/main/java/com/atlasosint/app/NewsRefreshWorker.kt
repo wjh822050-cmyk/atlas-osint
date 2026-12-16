@@ -50,6 +50,9 @@ class NewsRefreshWorker(
 
             // The count is accumulated from actual inserts after each source finishes.
             // Already archived links and duplicates from later sources do not count again.
+            // Include discoveries persisted by a foreground round that was cancelled
+            // during onStop; otherwise those rows would look old on this worker retry.
+            insertedCount = db.getPendingNewArticleCount()
             val decision = NewsRefreshDecision.decide(
                 insertedCount,
                 round.succeededSources,
@@ -72,6 +75,7 @@ class NewsRefreshWorker(
 
             when (decision) {
                 NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> {
+                    db.clearPendingNewArticleCount()
                     Log.i(TAG, "Saved $insertedCount new articles; automatic background collection stopped")
                     Result.success(
                         NewsRefreshWorkerStatus.forSourceRound(
@@ -84,6 +88,7 @@ class NewsRefreshWorker(
                     Result.retry()
                 }
                 NewsRefreshDecision.CONTINUE_IMMEDIATELY -> {
+                    db.clearPendingNewArticleCount()
                     NewsRefreshScheduler.scheduleNextRound(applicationContext)
                     Result.success(
                         NewsRefreshWorkerStatus.forSourceRound(
