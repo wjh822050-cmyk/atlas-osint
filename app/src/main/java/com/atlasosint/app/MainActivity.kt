@@ -510,6 +510,7 @@ class MainActivity : Activity() {
             append("\n材料覆盖：").append(coverageNote)
             append("\n影响范围：").append(rating.scope)
             append("\n事件状态：").append(rating.eventStatus)
+            append("\n事实核实：").append(rating.verificationStatus)
             append("\n\n判断依据：").append(rating.reason)
             if (rating.evidence.isNotBlank()) {
                 append("\n\n事实片段：").append(rating.evidence)
