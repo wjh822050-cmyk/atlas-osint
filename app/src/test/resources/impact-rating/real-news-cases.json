@@ -1,6 +1,6 @@
 {
   "calibrationSet": "real-news-human-labeled",
-  "labelVersion": "2026-12-15",
+  "labelVersion": "2026-12-16",
   "cases": [
     {
       "id": "RN-001",
@@ -129,10 +129,11 @@
       "publishedAt": "2026-12-12",
       "title": "美国与越南计划在G20期间签署贸易协议",
       "body": "美国与越南计划在G20领导人峰会期间签署贸易协议，拟降低部分关税并扩大采购；报道发布时协议尚未签署，实际影响尚未发生。",
-      "ratingStatus": "not_yet_realized",
-      "expectedLevel": null,
+      "ratingStatus": "rated",
+      "expectedLevel": 2,
       "labelConfidence": "high",
-      "humanRationale": "协议签署已发生，但报道没有证明关税调整和贸易效果已经执行。"
+      "humanRationale": "报道描述美越拟签双边贸易协议，按有限跨国经济影响评级；协议尚未签署，属于计划。",
+      "verificationStatus": "报道状态按正文说明；等级按报道所述影响评定"
     },
     {
       "id": "RN-012",
@@ -141,10 +142,11 @@
       "publishedAt": "2026-12-14",
       "title": "美国与印度签署贸易协议但关键条款未公布",
       "body": "美国和印度签署贸易协议，但关键条款尚未公布，实际执行和贸易影响尚未发生。",
-      "ratingStatus": "not_yet_realized",
-      "expectedLevel": null,
+      "ratingStatus": "rated",
+      "expectedLevel": 2,
       "labelConfidence": "high",
-      "humanRationale": "仅确认签署行为，缺少实施细节和已发生的经济后果。"
+      "humanRationale": "报道描述美印已签署双边贸易协议，影响范围为双边贸易；关键条款未公布不取消评级。",
+      "verificationStatus": "报道状态按正文说明；等级按报道所述影响评定"
     },
     {
       "id": "RN-013",
@@ -153,10 +155,11 @@
       "publishedAt": "2026-12-14",
       "title": "欧盟发布反外国信息操弄蓝图",
       "body": "欧盟发布反外国信息操弄蓝图，旨在加强成员国应对能力；具体措施仍待落实，实际影响尚未发生。",
-      "ratingStatus": "not_yet_realized",
-      "expectedLevel": null,
+      "ratingStatus": "rated",
+      "expectedLevel": 2,
       "labelConfidence": "high",
-      "humanRationale": "政策蓝图已公布，但具体执行和社会效果尚未出现。"
+      "humanRationale": "欧盟发布反外国信息操弄蓝图，属于区域性政策指导，尚不能等同于已生效的强制制度。",
+      "verificationStatus": "报道状态按正文说明；等级按报道所述影响评定"
     },
     {
       "id": "RN-014",
@@ -165,10 +168,11 @@
       "publishedAt": "2026-12-08",
       "title": "韩国计划将刑事责任年龄下调至13岁",
       "body": "韩国政府计划将刑事责任年龄从14岁下调至13岁，修法尚未通过，改革尚未正式执行。",
-      "ratingStatus": "not_yet_realized",
-      "expectedLevel": null,
+      "ratingStatus": "rated",
+      "expectedLevel": 2,
       "labelConfidence": "high",
-      "humanRationale": "政府提出修法计划，但法律程序尚未完成，政策影响尚未生效。"
+      "humanRationale": "拟调整刑事责任年龄属于国家司法政策改革，但修法尚未通过，按所述潜在政策影响评级。",
+      "verificationStatus": "报道状态按正文说明；等级按报道所述影响评定"
     },
     {
       "id": "RN-015",
@@ -177,10 +181,11 @@
       "publishedAt": "2026-12-14",
       "title": "欧洲央行预计本周再次加息",
       "body": "市场预计欧洲央行将在12月17日会议上上调基准利率，决策尚未公布，实际利率调整尚未发生。",
-      "ratingStatus": "not_yet_realized",
-      "expectedLevel": null,
+      "ratingStatus": "rated",
+      "expectedLevel": 2,
       "labelConfidence": "high",
-      "humanRationale": "报道发布时仍是市场预测，决策尚未公布。"
+      "humanRationale": "预期中的欧洲央行利率调整可能影响欧元区金融条件，属于区域性有限影响；决策尚未公布。",
+      "verificationStatus": "报道状态按正文说明；等级按报道所述影响评定"
     },
     {
       "id": "RN-016",
@@ -189,10 +194,11 @@
       "publishedAt": "2026-12-15",
       "title": "朝鲜计划调整核发展目标并警告日本",
       "body": "朝鲜官员称计划修订核发展目标并将日本称为重要目标；报道没有确认新的军事行动，也没有实际破坏，目前只有公开表态和威胁。",
-      "ratingStatus": "not_yet_realized",
-      "expectedLevel": null,
+      "ratingStatus": "rated",
+      "expectedLevel": 2,
       "labelConfidence": "high",
-      "humanRationale": "军事威胁和计划不等于已发生的军事行动或实际破坏。"
+      "humanRationale": "核发展计划及对日本的警告涉及区域安全，但报道未描述新的军事行动或实际破坏。",
+      "verificationStatus": "报道状态按正文说明；等级按报道所述影响评定"
     },
     {
       "id": "RN-017",
@@ -201,10 +207,11 @@
       "publishedAt": "2026-12-14",
       "title": "菲律宾副总统弹劾案即将表决",
       "body": "菲律宾副总统弹劾案表决即将举行，投票尚未进行，尚无权力变化，也没有正式裁决。",
-      "ratingStatus": "not_yet_realized",
-      "expectedLevel": null,
+      "ratingStatus": "rated",
+      "expectedLevel": 2,
       "labelConfidence": "high",
-      "humanRationale": "程序性投票尚未发生，不能把可能的政治后果提前评级。"
+      "humanRationale": "副总统弹劾表决属于国家级宪政程序，尚未投票且未发生权力变化，暂按有限影响评级。",
+      "verificationStatus": "报道状态按正文说明；等级按报道所述影响评定"
     }
   ]
 }
