@@ -3,7 +3,7 @@ package com.atlasosint.app
 import java.text.Normalizer
 import java.util.Locale
 
-internal data class ArticleImpactRating(
+data class ArticleImpactRating(
     val level: Int,
     val label: String,
     val rationale: String,
@@ -16,7 +16,7 @@ internal data class ArticleImpactRating(
  * It evaluates event type, realized action, scale, duration/disruption and consequences.
  * It does not use a model, network service, publisher identity or political viewpoint.
  */
-internal object NewsEventRating {
+object NewsEventRating {
     const val ENGINE_VERSION = 2
 
     private data class Rule(val level: Int, val description: String, val patterns: List<Regex>)
