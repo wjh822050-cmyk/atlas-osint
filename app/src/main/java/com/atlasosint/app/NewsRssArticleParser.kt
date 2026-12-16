@@ -189,7 +189,7 @@ internal object NewsRssArticleParser {
         if (articles.isEmpty()) {
             val validEmptyFeed = when (rootElement) {
                 "rss" -> rssHasTitle && rssHasLink && rssHasDescription
-                "feed" -> atomHasId && atomHasTitle && atomHasUpdated && atomHasAuthor
+                "feed" -> atomHasId && atomHasTitle && atomHasUpdated
                 else -> false
             }
             if (!validEmptyFeed) {
