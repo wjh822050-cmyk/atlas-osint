@@ -60,6 +60,7 @@ class ImpactRatingEngineTest {
 
         assertEquals(4, result.level)
         assertEquals("未独立核实", result.verificationStatus)
+        assertEquals("报道声称/尚未核实", result.eventStatus)
         assertTrue(result.reason.contains("报道所述") || result.reason.contains("声称"))
         assertFalse(result.label.contains("待核实"))
     }
