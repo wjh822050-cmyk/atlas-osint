@@ -21,6 +21,16 @@ class NewsRefreshDecisionTest {
     }
 
     @Test
+    fun pendingDiscoveryFromAnInterruptedEarlierRoundStillStopsAfterCurrentRound() {
+        // The durable pending count is passed as the new-article count after the next
+        // complete round, even if this round itself inserted no additional rows.
+        assertEquals(
+            NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES,
+            NewsRefreshDecision.decide(1, succeededSources = 5, failedSources = 0, totalSources = 5)
+        )
+    }
+
+    @Test
     fun completelySuccessfulRoundWithoutNewArticlesContinuesImmediately() {
         assertEquals(
             NewsRefreshDecision.CONTINUE_IMMEDIATELY,
