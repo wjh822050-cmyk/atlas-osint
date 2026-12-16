@@ -215,7 +215,7 @@ object NewsEventRating {
             futureOnly -> 1
             level >= 3 -> level
             eventLevel > 0 || casualtyLevel > 0 -> level
-            lowImpactRules.any { it.containsMatchIn(text) } -> 1
+            lowImpactRules.any { it.containsMatchIn(headline) } -> 1
             else -> 2
         }
 
