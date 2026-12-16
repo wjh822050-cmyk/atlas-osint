@@ -6,6 +6,9 @@ internal enum class NewsRefreshDecision {
     RETRY_AFTER_NO_NEW_ARTICLES,
     RETRY_AFTER_SOURCE_FAILURE;
 
+    fun shouldContinueForegroundRefresh(): Boolean =
+        this == RETRY_AFTER_NO_NEW_ARTICLES
+
     companion object {
         fun decide(
             savedArticleCount: Int,

@@ -21,6 +21,13 @@ class NewsRefreshDecisionTest {
     }
 
     @Test
+    fun onlyAnEmptySuccessfulRoundSchedulesAnotherForegroundRound() {
+        assertEquals(true, NewsRefreshDecision.RETRY_AFTER_NO_NEW_ARTICLES.shouldContinueForegroundRefresh())
+        assertEquals(false, NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES.shouldContinueForegroundRefresh())
+        assertEquals(false, NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE.shouldContinueForegroundRefresh())
+    }
+
+    @Test
     fun duplicateOldArticlesAreTreatedAsNoNewArticlesAndContinueRefreshing() {
         assertEquals(
             NewsRefreshDecision.RETRY_AFTER_NO_NEW_ARTICLES,

@@ -129,6 +129,7 @@ class MainActivity : Activity() {
 
         // A foreground re-entry supersedes any stale failure retry from the previous session.
         mainHandler.removeCallbacks(failureRetryRunnable)
+        mainHandler.removeCallbacks(emptyRoundRetryRunnable)
         // Render local data first; start collection immediately without blocking the UI.
         loadNewsFeeds()
     }
@@ -136,6 +137,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         appIsForeground = false
         mainHandler.removeCallbacks(failureRetryRunnable)
+        mainHandler.removeCallbacks(emptyRoundRetryRunnable)
         NewsRefreshGate.cancelPending(pendingRefreshCallback)
         activeFeedTasks.forEach { task -> task.cancel(true) }
         activeFeedTasks.clear()
@@ -155,6 +157,12 @@ class MainActivity : Activity() {
         if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds()
     }
 
+    // Queue the next empty round on the main queue after releasing the current lease.
+    // This avoids recursive calls and guarantees the next round starts only after this one ends.
+    private val emptyRoundRetryRunnable = Runnable {
+        if (appIsForeground && !isFinishing && !isDestroyed) loadNewsFeeds()
+    }
+
     private fun loadNewsFeeds() {
         if (!appIsForeground || isFinishing || isDestroyed) return
         val gateToken = NewsRefreshGate.tryAcquire(pendingRefreshCallback) ?: return
@@ -163,6 +171,7 @@ class MainActivity : Activity() {
         try {
             refreshCoordinator.execute {
                 var retryAfterFailure = false
+                var continueAfterEmptyRound = false
                 var foundNewArticles = false
                 try {
                     val round = fetchAllNewsArticles()
@@ -172,6 +181,7 @@ class MainActivity : Activity() {
                     when (NewsRefreshDecision.decide(savedCount, round.succeededSources, round.failedSources, round.totalSources)) {
                         NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> {
                             mainHandler.removeCallbacks(failureRetryRunnable)
+                            mainHandler.removeCallbacks(emptyRoundRetryRunnable)
                             NewsRefreshScheduler.stopBackgroundRefresh(applicationContext)
                             mainHandler.post { if (appIsForeground) statusView.text = "发现并保存 $savedCount 条新报道，自动采集已停止。" }
                             articleProcessingExecutor.execute { runCatching { enrichPendingArticleBodies() }; if (appIsForeground) reclassificationExecutor.execute { reclassifyArchive() } }
@@ -181,7 +191,8 @@ class MainActivity : Activity() {
                             mainHandler.post { if (appIsForeground) statusView.text = "本轮有 ${round.failedSources}/${round.totalSources} 个来源失败；稍后重试。" }
                         }
                         NewsRefreshDecision.RETRY_AFTER_NO_NEW_ARTICLES -> {
-                            mainHandler.post { if (appIsForeground) statusView.text = "全部 ${round.totalSources} 个新闻源均已完成，没有新报道；后台继续自动检查。" }
+                            continueAfterEmptyRound = true
+                            mainHandler.post { if (appIsForeground) statusView.text = "全部 ${round.totalSources} 个新闻源均已完成，没有新报道；立即开始下一轮检查。" }
                         }
                     }
                 } catch (error: Exception) {
@@ -189,6 +200,10 @@ class MainActivity : Activity() {
                     if (appIsForeground) showRefreshFailure(error)
                 } finally {
                     releaseRefreshGate(gateToken, resumePending = !foundNewArticles)
+                }
+                if (appIsForeground && continueAfterEmptyRound) {
+                    mainHandler.removeCallbacks(emptyRoundRetryRunnable)
+                    mainHandler.post(emptyRoundRetryRunnable)
                 }
                 if (appIsForeground && retryAfterFailure) {
                     mainHandler.removeCallbacks(failureRetryRunnable)
