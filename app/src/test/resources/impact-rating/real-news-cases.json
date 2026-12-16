@@ -212,6 +212,19 @@
       "labelConfidence": "high",
       "humanRationale": "副总统弹劾表决属于国家级宪政程序，尚未投票且未发生权力变化，暂按有限影响评级。",
       "verificationStatus": "报道状态按正文说明；等级按报道所述影响评定"
+    },
+    {
+      "id": "RN-018",
+      "sourceName": "World Health Organization",
+      "sourceUrl": "https://cdn.who.int/media/docs/default-source/documents/ihr/final-report-rc-srs-covid-19.pdf",
+      "publishedAt": "2023-08-04",
+      "title": "WHO评审委员会报告新冠疫情造成全球性重大公共卫生冲击",
+      "body": "世界卫生组织2023年评审委员会报告指出，截至2023年8月，全球已报告超过7.68亿例新冠病例和约695万例死亡；疫情造成数千万例重症及长期病症和死亡，扰乱各国医疗服务，并对全球各地经济、人口健康和福祉造成持续严重影响。这是已经发生并产生全球范围后果的公共卫生事件。",
+      "ratingStatus": "rated",
+      "expectedLevel": 5,
+      "labelConfidence": "high",
+      "humanRationale": "WHO正式评审报告记录全球数亿病例、数百万死亡、医疗服务受扰及各国经济和人群健康福祉受损，符合五级中全球性公共卫生灾难的历史性系统冲击标准。该等级评估的是截至报告时已发生的历史影响，不是2023年仍处于紧急状态的判断。",
+      "verificationStatus": "WHO官方评审报告确认；数字为截至报告日期的全球报告值"
     }
   ]
 }
