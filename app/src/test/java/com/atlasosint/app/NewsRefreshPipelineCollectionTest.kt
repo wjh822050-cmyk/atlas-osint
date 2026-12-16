@@ -44,6 +44,35 @@ class NewsRefreshPipelineCollectionTest {
     }
 
     @Test
+    fun eachCompletedSourceIsReportedBeforeTheWholeRoundReturns() {
+        val executor = Executors.newFixedThreadPool(2)
+        val first = NewsSource.Rss(NewsRssFeed("https://example.com/first.xml", "First", "example.com"))
+        val second = NewsSource.Rss(NewsRssFeed("https://example.com/second.xml", "Second", "example.com"))
+        val article = NewsFeedArticle(
+            title = "Incremental headline",
+            link = "https://example.com/article/incremental",
+            publishedAt = "2026-12-16T08:00:00Z",
+            summary = "Summary",
+            publisher = "Example"
+        )
+        val completed = mutableListOf<List<NewsFeedArticle>>()
+        try {
+            val round = NewsRefreshPipeline.collectFeeds(
+                executor = executor,
+                sources = listOf(first, second),
+                sourceFetcher = { source -> if (source == first) listOf(article) else emptyList() },
+                onSourceCompleted = { completed += it }
+            )
+            assertEquals(2, completed.size)
+            assertEquals(1, completed.sumOf { it.size })
+            assertEquals(1, round.articles.size)
+            assertEquals(2, round.succeededSources)
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
     fun generatedSectionArticlesAreExplicitlySummaryOnly() {
         val article = generatedSectionFeedArticle(
             title = "Generated source headline",
