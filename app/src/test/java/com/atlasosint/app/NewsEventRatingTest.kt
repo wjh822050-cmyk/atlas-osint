@@ -65,8 +65,8 @@ class NewsEventRatingTest {
         assertEquals(2, NewsEventRating.classify("当地警方逮捕5名嫌疑人").level)
     }
 
-    @Test fun futureThreatIsNotAnAccomplishedCatastrophe() {
-        assertEquals(2, NewsEventRating.classify("某国威胁可能发动全面战争").level)
+    @Test fun futureThreatIsGradedByPotentialImpactWithoutCallingItCompleted() {
+        assertEquals(3, NewsEventRating.classify("某国威胁可能发动全面战争").level)
     }
 
     @Test fun casualtyCountsInSummaryAreIncluded() {
@@ -165,8 +165,8 @@ class NewsEventRatingTest {
         ).level)
     }
 
-    @Test fun explicitlyPlannedWarIsNotTreatedAsOccurred() {
-        assertEquals(2, NewsEventRating.classify("某国计划发动全面战争").level)
+    @Test fun explicitlyPlannedWarIsNotTreatedAsOccurredButItsImpactIsNotIgnored() {
+        assertEquals(3, NewsEventRating.classify("某国计划发动全面战争").level)
     }
 
     @Test fun nationwideBlackoutOutranksLocalPowerOutage() {
@@ -200,9 +200,21 @@ class NewsEventRatingTest {
         assertEquals(4, NewsEventRating.classify("全国通信网络瘫痪，多个主要城市断网").level)
     }
 
-    @Test fun futureHeadlineDoesNotEraseCompletedEventFromArticleContext() {
-        assertEquals(2, NewsEventRating.classify(
+    @Test fun futureHeadlineIsNotAutomaticallyDowngradedToLow() {
+        assertEquals(3, NewsEventRating.classify(
             "某国可能发动全面战争", "分析人士认为冲突已经造成严重后果。"
         ).level)
+    }
+
+    @Test fun enactedNationalPolicyIsAtLeastModerate() {
+        assertEquals(3, NewsEventRating.classify("总统签署行政命令，新的全国性政策正式生效").level)
+    }
+
+    @Test fun nationwideMassProtestsAreHighImpact() {
+        assertEquals(4, NewsEventRating.classify("全国多地爆发大规模反政府抗议").level)
+    }
+
+    @Test fun majorCrossBorderAirstrikesAreHighImpact() {
+        assertEquals(4, NewsEventRating.classify("某国对邻国发动大规模空袭").level)
     }
 }
