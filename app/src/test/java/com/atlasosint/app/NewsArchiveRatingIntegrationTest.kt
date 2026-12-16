@@ -314,7 +314,7 @@ class NewsArchiveRatingIntegrationTest {
         val firstRoundInserted = database.saveArticles(listOf(first, second))
         assertEquals(2, firstRoundInserted)
         assertEquals(
-            NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL,
+            NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES,
             NewsRefreshDecision.decide(firstRoundInserted, 4, 0, 4)
         )
 
@@ -322,7 +322,7 @@ class NewsArchiveRatingIntegrationTest {
         val duplicateRoundInserted = database.saveArticles(listOf(first, second))
         assertEquals(0, duplicateRoundInserted)
         assertEquals(
-            NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL,
+            NewsRefreshDecision.CONTINUE_IMMEDIATELY,
             NewsRefreshDecision.decide(duplicateRoundInserted, 4, 0, 4)
         )
 
@@ -330,7 +330,7 @@ class NewsArchiveRatingIntegrationTest {
         val mixedRoundInserted = database.saveArticles(listOf(first, first.copy(link = "https://example.com/new-three")))
         assertEquals(1, mixedRoundInserted)
         assertEquals(
-            NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL,
+            NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES,
             NewsRefreshDecision.decide(mixedRoundInserted, 4, 0, 4)
         )
     }
