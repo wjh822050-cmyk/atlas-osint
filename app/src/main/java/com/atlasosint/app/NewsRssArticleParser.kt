@@ -36,7 +36,16 @@ internal object NewsRssArticleParser {
         }
         val articles = mutableListOf<ParsedRssArticle>()
         var rootElement = ""
+        var rootNamespace = ""
         var hasRssChannel = false
+        var rssChannelDepth = -1
+        var rssHasTitle = false
+        var rssHasLink = false
+        var rssHasDescription = false
+        var atomHasId = false
+        var atomHasTitle = false
+        var atomHasUpdated = false
+        var atomHasAuthor = false
         var insideEntry = false
         var title = ""
         var link = ""
@@ -52,9 +61,15 @@ internal object NewsRssArticleParser {
             when (parser.eventType) {
                 XmlPullParser.START_TAG -> {
                     val tag = parser.name.substringAfter(':').lowercase(Locale.ROOT)
-                    if (rootElement.isEmpty()) rootElement = tag
-                    if (rootElement == "rss" && tag == "channel") hasRssChannel = true
+                    if (rootElement.isEmpty()) {
+                        rootElement = tag
+                        rootNamespace = parser.namespace.orEmpty()
+                    }
                     val namespace = parser.namespace.orEmpty()
+                    if (rootElement == "rss" && tag == "channel" && parser.depth == 2) {
+                        hasRssChannel = true
+                        rssChannelDepth = parser.depth
+                    }
                     if (tag == "item" || tag == "entry") {
                         insideEntry = true
                         title = ""
@@ -68,6 +83,7 @@ internal object NewsRssArticleParser {
                         entryIdentityIsAtom = false
                     } else if (insideEntry) {
                         when (tag) {
+                            "author" -> Unit
                             "title" -> title = parser.nextText().trim()
                             "source" -> {
                                 sourceUrl = parser.getAttributeValue(null, "url").orEmpty()
@@ -111,6 +127,23 @@ internal object NewsRssArticleParser {
                                 }
                             }
                         }
+                    } else if (rootElement == "rss" && rssChannelDepth > 0 &&
+                        parser.depth == rssChannelDepth + 1
+                    ) {
+                        when (tag) {
+                            "title" -> { rssHasTitle = parser.nextText().isNotBlank() }
+                            "link" -> { rssHasLink = parser.nextText().isNotBlank() }
+                            "description" -> { rssHasDescription = parser.nextText().isNotBlank() }
+                        }
+                    } else if (rootElement == "feed" && namespace == ATOM_NAMESPACE &&
+                        parser.depth == 2
+                    ) {
+                        when (tag) {
+                            "id" -> atomHasId = parser.nextText().isNotBlank()
+                            "title" -> atomHasTitle = parser.nextText().isNotBlank()
+                            "updated" -> atomHasUpdated = parser.nextText().isNotBlank()
+                            "author" -> atomHasAuthor = true
+                        }
                     }
                 }
                 XmlPullParser.END_TAG -> {
@@ -144,11 +177,24 @@ internal object NewsRssArticleParser {
                 }
             }
         }
-        if (rootElement !in setOf("rss", "feed", "rdf") || (rootElement == "rss" && !hasRssChannel)) {
-            throw IOException("响应不是有效的 RSS/Atom XML 文档")
+        val validRoot = when (rootElement) {
+            "rss" -> rootNamespace.isBlank() && hasRssChannel
+            "feed" -> rootNamespace == ATOM_NAMESPACE
+            "rdf" -> true
+            else -> false
         }
-        // RSS and Atom both permit a well-formed feed with zero entries. An empty
-        // result is a successful collection, not a transport or parser failure.
+        if (!validRoot) throw IOException("响应不是有效的 RSS/Atom XML 文档")
+        if (articles.isEmpty()) {
+            val validEmptyFeed = when (rootElement) {
+                "rss" -> rssHasTitle && rssHasLink && rssHasDescription
+                "feed" -> atomHasId && atomHasTitle && atomHasUpdated && atomHasAuthor
+                else -> false
+            }
+            if (!validEmptyFeed) {
+                throw IOException("空新闻源缺少 RSS/Atom 规范要求的频道元数据")
+            }
+        }
+        // A structurally valid RSS/Atom feed may contain zero entries.
         return articles
     }
 
