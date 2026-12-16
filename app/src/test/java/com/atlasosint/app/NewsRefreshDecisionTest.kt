@@ -5,85 +5,55 @@ import org.junit.Test
 
 class NewsRefreshDecisionTest {
     @Test
-    fun foregroundAndBackgroundRefreshShareFifteenMinuteInterval() {
-        assertEquals(15L, NewsRefreshScheduler.REFRESH_INTERVAL_MINUTES)
-    }
-
-    @Test
-    fun savedNewArticlesDoNotStopFutureRefreshes() {
+    fun anyNewlyInsertedArticleStopsAutomaticCollection() {
         assertEquals(
-            NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL,
-            NewsRefreshDecision.decide(savedArticleCount = 1, succeededSources = 5, failedSources = 0, totalSources = 5)
+            NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES,
+            NewsRefreshDecision.decide(1, succeededSources = 5, failedSources = 0, totalSources = 5)
         )
     }
 
     @Test
-    fun partialSourceFailureRetriesOnTheNextScheduledIntervalEvenIfSomeArticlesWereSaved() {
+    fun aNewArticleStopsEvenWhenAnotherSourceFailed() {
         assertEquals(
-            NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL,
-            NewsRefreshDecision.decide(savedArticleCount = 1, succeededSources = 4, failedSources = 1, totalSources = 5)
+            NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES,
+            NewsRefreshDecision.decide(2, succeededSources = 4, failedSources = 1, totalSources = 5)
         )
     }
 
     @Test
-    fun fullySuccessfulRoundWithNoNewArticlesWaitsForNextInterval() {
+    fun completelySuccessfulRoundWithoutNewArticlesContinuesImmediately() {
         assertEquals(
-            NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL,
-            NewsRefreshDecision.decide(savedArticleCount = 0, succeededSources = 5, failedSources = 0, totalSources = 5)
+            NewsRefreshDecision.CONTINUE_IMMEDIATELY,
+            NewsRefreshDecision.decide(0, succeededSources = 5, failedSources = 0, totalSources = 5)
         )
     }
 
     @Test
-    fun duplicateOldArticlesWaitForNextScheduledInterval() {
+    fun duplicateOldArticlesCountAsNoNewInsertions() {
         assertEquals(
-            NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL,
-            NewsRefreshDecision.decide(savedArticleCount = 0, succeededSources = 3, failedSources = 0, totalSources = 3)
+            NewsRefreshDecision.CONTINUE_IMMEDIATELY,
+            NewsRefreshDecision.decide(0, succeededSources = 3, failedSources = 0, totalSources = 3)
         )
     }
 
     @Test
-    fun partialSourceFailureDoesNotMasqueradeAsAnEmptySuccessfulRound() {
+    fun partialSourceFailureIsRetriedInsteadOfBeingTreatedAsNoNews() {
         assertEquals(
-            NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL,
-            NewsRefreshDecision.decide(savedArticleCount = 0, succeededSources = 4, failedSources = 1, totalSources = 5)
+            NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE,
+            NewsRefreshDecision.decide(0, succeededSources = 4, failedSources = 1, totalSources = 5)
         )
     }
 
     @Test
-    fun partialSourceFailureRequestsOnePendingForegroundRefresh() {
+    fun allSourcesFailUsesRetryDecision() {
         assertEquals(
-            true,
-            NewsRefreshDecision.shouldResumePendingForeground(
-                succeededSources = 4, failedSources = 1, totalSources = 5
-            )
+            NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE,
+            NewsRefreshDecision.decide(0, succeededSources = 0, failedSources = 5, totalSources = 5)
         )
     }
 
-    @Test
-    fun completeSourceRoundDoesNotDuplicatePendingForegroundRefresh() {
-        assertEquals(
-            false,
-            NewsRefreshDecision.shouldResumePendingForeground(
-                succeededSources = 5, failedSources = 0, totalSources = 5
-            )
-        )
-    }
-
-    @Test
-    fun allSourcesFailRequestsPendingForegroundRefresh() {
-        assertEquals(
-            true,
-            NewsRefreshDecision.shouldResumePendingForeground(
-                succeededSources = 0, failedSources = 5, totalSources = 5
-            )
-        )
-    }
-
-    @Test
-    fun allSourcesFailUsesFailureRetry() {
-        assertEquals(
-            NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL,
-            NewsRefreshDecision.decide(savedArticleCount = 0, succeededSources = 0, failedSources = 5, totalSources = 5)
-        )
+    @Test(expected = IllegalArgumentException::class)
+    fun inconsistentSourceCountsAreRejected() {
+        NewsRefreshDecision.decide(0, succeededSources = 4, failedSources = 0, totalSources = 5)
     }
 }
