@@ -37,6 +37,7 @@ internal object NewsRssArticleParser {
         val articles = mutableListOf<ParsedRssArticle>()
         var rootElement = ""
         var rootNamespace = ""
+        var rssVersion = ""
         var hasRssChannel = false
         var rssChannelDepth = -1
         var rssHasTitle = false
@@ -64,6 +65,7 @@ internal object NewsRssArticleParser {
                     if (rootElement.isEmpty()) {
                         rootElement = tag
                         rootNamespace = parser.namespace.orEmpty()
+                        if (tag == "rss") rssVersion = parser.getAttributeValue(null, "version").orEmpty()
                     }
                     val namespace = parser.namespace.orEmpty()
                     if (rootElement == "rss" && tag == "channel" && parser.depth == 2) {
@@ -178,7 +180,7 @@ internal object NewsRssArticleParser {
             }
         }
         val validRoot = when (rootElement) {
-            "rss" -> rootNamespace.isBlank() && hasRssChannel
+            "rss" -> rootNamespace.isBlank() && rssVersion == "2.0" && hasRssChannel
             "feed" -> rootNamespace == ATOM_NAMESPACE
             "rdf" -> true
             else -> false
