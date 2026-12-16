@@ -153,6 +153,19 @@ class NewsEventRatingTest {
         }
     }
 
+    @Test fun broadNationalAndInternationalDecisionsAreNotDefaultedToLow() {
+        assertEquals(3, NewsEventRating.classify("议会通过全国性司法改革法案").level)
+        assertEquals(3, NewsEventRating.classify("政府正式实施全国性能源政策改革").level)
+        assertEquals(3, NewsEventRating.classify("国际法院作出具有约束力的最终裁决").level)
+        assertEquals(3, NewsEventRating.classify("多个国家正式签署重要国际条约").level)
+        assertEquals(3, NewsEventRating.classify("全国范围实施大规模公共交通停运措施").level)
+    }
+
+    @Test fun globalSystemicImpactCanReachLevelFiveWithoutNuclearWarKeyword() {
+        assertEquals(5, NewsEventRating.classify("全球金融体系发生系统性崩溃").level)
+        assertEquals(5, NewsEventRating.classify("全球互联网基础设施全面瘫痪").level)
+    }
+
     @Test fun rationaleExplainsTheContentSignals() {
         val rating = NewsEventRating.classify("全国通信网络瘫痪，多个主要城市断网")
         assertEquals(4, rating.level)
