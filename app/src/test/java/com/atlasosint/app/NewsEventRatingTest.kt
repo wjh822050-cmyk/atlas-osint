@@ -189,4 +189,52 @@ class NewsEventRatingTest {
             "某国可能发动全面战争", "分析人士认为冲突已经造成严重后果。"
         ).level)
     }
+
+    @Test
+    fun ratingIncludesChineseExplanationAndSeparateVerificationStatus() {
+        val rating = NewsEventRating.classify(
+            "报道声称全国通信网络瘫痪",
+            content = "全国通信网络瘫痪，多个主要城市通信服务中断；消息尚未独立核实。"
+        )
+        assertEquals(4, rating.level)
+        assertEquals("尚未独立核实", rating.verificationStatus)
+        assertTrue(rating.reason.isNotBlank())
+        assertTrue(rating.evidence.isNotBlank())
+        assertTrue(rating.scope.isNotBlank())
+        assertTrue(rating.eventStatus.isNotBlank())
+        assertTrue(rating.uncertainty.isNotBlank())
+    }
+
+    @Test
+    fun unknownEventDoesNotSilentlyDefaultToLevelOne() {
+        val rating = NewsEventRating.classify(
+            "某项事件已经发生",
+            content = "报道只确认事件发生，没有说明影响范围、持续时间或后果。"
+        )
+        assertEquals(2, rating.level)
+        assertTrue(rating.uncertainty.contains("临时") || rating.uncertainty.contains("重新评估"))
+    }
+
+    @Test
+    fun globalSystemCollapseRanksAboveRegionalCrisis() {
+        val regional = NewsEventRating.classify(
+            "多个国家能源供应中断",
+            content = "多个国家出现持续能源供应中断，关键能源供应和工业生产受到严重冲击。"
+        )
+        val global = NewsEventRating.classify(
+            "全球金融体系崩溃",
+            content = "全球金融体系崩溃，多个关键地区的支付和结算系统长期无法运行，全球社会运行严重失序。"
+        )
+        assertEquals(4, regional.level)
+        assertEquals(5, global.level)
+    }
+
+    @Test
+    fun threatAndPlanDoNotCountAsRealizedWar() {
+        val threat = NewsEventRating.classify("官员威胁可能发动全面入侵", content = "目前没有军事行动。")
+        val plan = NewsEventRating.classify("某国计划发动全面战争")
+        assertTrue(threat.level <= 2)
+        assertTrue(plan.level <= 2)
+    }
+
 }
