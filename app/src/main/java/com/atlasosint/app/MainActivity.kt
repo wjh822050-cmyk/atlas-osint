@@ -172,7 +172,8 @@ class MainActivity : Activity() {
                 var repeatImmediately = false
                 var retryAfterFailure = false
                 try {
-                    var savedCount = 0
+                    // Counts persisted by an interrupted earlier round are carried forward.
+                    var savedCount = archiveDb.getPendingNewArticleCount()
                     var completedSourceCount = 0
                     val totalSourceCount = NewsSourceCatalog.all.size
                     val round = fetchAllNewsArticles { sourceArticles ->
@@ -186,6 +187,9 @@ class MainActivity : Activity() {
                         }
                     }
                     if (!appIsForeground) return@execute
+                    // Read the durable total: a previous foreground round may have
+                    // inserted articles before onStop cancelled the remaining feeds.
+                    savedCount = archiveDb.getPendingNewArticleCount()
                     val decision = NewsRefreshDecision.decide(
                         savedCount, round.succeededSources, round.failedSources, round.totalSources
                     )
@@ -196,6 +200,7 @@ class MainActivity : Activity() {
                             stoppedAfterNewArticles = true
                             mainHandler.removeCallbacks(failureRetryRunnable)
                             NewsRefreshScheduler.stopBackgroundRefresh(applicationContext)
+                            archiveDb.clearPendingNewArticleCount()
                             mainHandler.post {
                                 if (appIsForeground) {
                                     statusView.text = "发现并保存 $savedCount 条新报道；自动刷新已停止。"
@@ -215,6 +220,7 @@ class MainActivity : Activity() {
                             }
                         }
                         NewsRefreshDecision.CONTINUE_IMMEDIATELY -> {
+                            archiveDb.clearPendingNewArticleCount()
                             repeatImmediately = true
                             mainHandler.post {
                                 if (appIsForeground) {
