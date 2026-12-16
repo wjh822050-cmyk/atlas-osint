@@ -20,7 +20,8 @@ internal data class NewsFeedArticle(
     val summary: String = "",
     val content: String = "",
     val publisher: String = "",
-    val contentCoverage: ArticleContentCoverage = ArticleContentCoverage.UNKNOWN
+    val contentCoverage: ArticleContentCoverage = ArticleContentCoverage.UNKNOWN,
+    val identity: String = ""
 )
 
 internal data class NewsFeedRound(
@@ -131,7 +132,8 @@ internal object NewsRefreshPipeline {
                 classificationVersion = CLASSIFICATION_VERSION,
                 content = article.content,
                 publisher = article.publisher,
-                contentCoverage = article.contentCoverage
+                contentCoverage = article.contentCoverage,
+                identity = article.identity
             )
         }
         return if (shouldContinue()) db.saveArticles(archived) else 0
@@ -247,7 +249,8 @@ internal object NewsRefreshPipeline {
                         summary = parsed.summary,
                         content = parsed.content,
                         publisher = parsed.publisher,
-                        contentCoverage = parsed.contentCoverage
+                        contentCoverage = parsed.contentCoverage,
+                        identity = parsed.identity
                     )
                 }
             }
