@@ -39,7 +39,7 @@ internal data class NewsEventRating(
 
             val global = contains(text, listOf("全球", "世界范围", "全球范围", "worldwide", "global"))
             val crossBorder = contains(text, listOf("多个国家", "多国", "跨国", "跨境", "区域战争", "邻国", "multiple countries", "cross-border", "regional"))
-            val national = contains(text, listOf("全国", "全国性", "国家级", "全国范围", "nationwide", "national"))
+            val national = contains(text, listOf("全国", "全国性", "国家级", "全国范围", "该国", "本国", "国内", "nationwide", "national"))
             val criticalSystem = contains(text, listOf("电网", "金融结算", "支付系统", "通信网络", "供水系统", "能源供应", "医疗系统", "关键基础设施", "国家核心系统", "national grid", "financial system", "critical infrastructure"))
             val severe = contains(text, listOf("瘫痪", "崩溃", "瓦解", "灾难性", "严重冲击", "严重中断", "大规模破坏", "长期失灵", "无法恢复", "collapse", "crippled", "catastrophic", "severe disruption"))
             val widespread = contains(text, listOf("多个主要城市", "多个地区", "多个行业", "大范围", "广泛影响", "持续数周", "持续数月", "multiple regions", "multiple sectors", "widespread"))
@@ -61,7 +61,7 @@ internal data class NewsEventRating(
             ))
             val regionalWar = contains(text, listOf(
                 "多个国家发生持续军事行动", "多国直接交战", "战争扩大并卷入多个国家",
-                "区域战争扩大", "全面入侵邻国", "regional war", "multiple countries at war"
+                "区域战争扩大", "全面入侵邻国", "多国卷入武装冲突", "地区战争爆发", "regional war", "multiple countries at war"
             ))
             val nationalSystemFailure = national && criticalSystem && severe
             val broadCrossBorderImpact = crossBorder && severe && (criticalSystem || widespread || regionalWar)
@@ -136,7 +136,7 @@ internal data class NewsEventRating(
 
             val hasRealizedImpact = contains(text, listOf(
                 "已经发生", "已造成", "已导致", "已经实施", "正式生效", "已确认发生",
-                "爆炸造成", "死亡", "遇难", "受伤", "瘫痪", "中断", "已签署",
+                "爆炸造成", "发动跨境导弹袭击", "跨境导弹袭击", "全面战争爆发", "政变成功", "死亡", "遇难", "受伤", "瘫痪", "中断", "已签署",
                 "has caused", "already occurred"
             ))
             val futureOnly = eventStatus in setOf("预测", "威胁/表态", "计划/程序待进行") && !hasRealizedImpact
