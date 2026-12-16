@@ -42,6 +42,28 @@ class NewsRssArticleParserTest {
         assertEquals("多个国家出现持续能源供应中断，工业和居民生活受到严重影响。", article.summary)
         assertEquals(article.summary, article.content)
         assertEquals(ArticleContentCoverage.SUMMARY_ONLY, article.contentCoverage)
+        assertEquals("", article.identity)
+    }
+
+    @Test
+    fun rssGuidIsStoredAsFeedScopedStableIdentity() {
+        val xml = """<rss version="2.0"><channel><item>
+            <title>GUID 新闻</title><link>https://example.com/article/guid</link>
+            <guid isPermaLink="false">tag:example.com,2026:news-42</guid>
+            <description>摘要</description>
+            </item></channel></rss>"""
+        val article = NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).single()
+        assertEquals("${feed.url}|tag:example.com,2026:news-42", article.identity)
+    }
+
+    @Test
+    fun atomIdIsStoredAsFeedScopedStableIdentity() {
+        val xml = """<feed xmlns="http://www.w3.org/2005/Atom"><entry>
+            <title>Atom ID 新闻</title><id>tag:example.com,2026:entry-8</id>
+            <link href="https://example.com/article/atom-id"/><summary>摘要</summary>
+            </entry></feed>"""
+        val article = NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).single()
+        assertEquals("${feed.url}|tag:example.com,2026:entry-8", article.identity)
     }
 
     @Test
