@@ -261,7 +261,13 @@ class NewsArchiveDbHelper(context: Context) :
                         "articles", null, values, SQLiteDatabase.CONFLICT_IGNORE
                     )
                 }
-                if (existingMetadata == null && insertedRowId != -1L) insertedCount++
+                if (existingMetadata == null && insertedRowId != -1L) {
+                    insertedCount++
+                } else if (existingMetadata == null) {
+                    // CONFLICT_IGNORE can reject an insert on the stable-identity index.
+                    // Do not write category rows for an article row that was not inserted.
+                    return@forEach
+                }
 
                 // Replace the article's previous assignments with every automatic category.
                 db.delete("article_categories", "article_link = ?", arrayOf(article.link))
