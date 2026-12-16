@@ -468,8 +468,8 @@ class MainActivity : Activity() {
 
     private fun showImpactRatingDetails(rating: ArticleImpactRating) {
         AlertDialog.Builder(this)
-            .setTitle("实际影响评级：\${rating.label}（\${rating.level}/5）")
-            .setMessage("\${rating.rationale}\n\n识别依据：\${rating.evidence}")
+            .setTitle("实际影响评级：${rating.label}（${rating.level}/5）")
+            .setMessage("${rating.rationale}\n\n识别依据：${rating.evidence}")
             .setPositiveButton("关闭", null)
             .show()
     }
