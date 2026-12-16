@@ -49,9 +49,10 @@ class NewsRefreshGateTest {
         val callback: (Boolean) -> Unit = { shouldRefresh = it }
 
         assertNull(NewsRefreshGate.tryAcquire(callback))
-        val resumePending = NewsRefreshDecision.shouldResumePendingForeground(
-            succeededSources = 4, failedSources = 1, totalSources = 5
+        val decision = NewsRefreshDecision.decide(
+            savedArticleCount = 0, succeededSources = 4, failedSources = 1, totalSources = 5
         )
+        val resumePending = decision == NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE
         assertTrue(NewsRefreshGate.release(workerToken!!, resumePending = resumePending))
         assertEquals(true, shouldRefresh)
     }
@@ -89,7 +90,7 @@ class NewsRefreshGateTest {
         val callback: (Boolean) -> Unit = { shouldRefresh = it }
 
         assertEquals(
-            NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL,
+            NewsRefreshDecision.CONTINUE_IMMEDIATELY,
             NewsRefreshDecision.decide(
                 savedArticleCount = 0, succeededSources = 5, failedSources = 0, totalSources = 5
             )
