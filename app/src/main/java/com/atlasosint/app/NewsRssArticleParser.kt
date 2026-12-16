@@ -86,7 +86,7 @@ internal object NewsRssArticleParser {
                     } else if (insideEntry) {
                         when (tag) {
                             "author" -> Unit
-                            "title" -> title = parser.nextText().trim()
+                            "title" -> title = readElementText(parser).trim()
                             "source" -> {
                                 sourceUrl = parser.getAttributeValue(null, "url").orEmpty()
                                 parser.nextText()
@@ -133,17 +133,17 @@ internal object NewsRssArticleParser {
                         rssChannelDepth > 0 && parser.depth == rssChannelDepth + 1
                     ) {
                         when (tag) {
-                            "title" -> { rssHasTitle = parser.nextText().isNotBlank() }
-                            "link" -> { rssHasLink = parser.nextText().isNotBlank() }
-                            "description" -> { rssHasDescription = parser.nextText().isNotBlank() }
+                            "title" -> { rssHasTitle = readElementText(parser).isNotBlank() }
+                            "link" -> { rssHasLink = readElementText(parser).isNotBlank() }
+                            "description" -> { rssHasDescription = readElementText(parser).isNotBlank() }
                         }
                     } else if (rootElement == "feed" && namespace == ATOM_NAMESPACE &&
                         parser.depth == 2
                     ) {
                         when (tag) {
-                            "id" -> atomHasId = parser.nextText().isNotBlank()
-                            "title" -> atomHasTitle = parser.nextText().isNotBlank()
-                            "updated" -> atomHasUpdated = parser.nextText().isNotBlank()
+                            "id" -> atomHasId = readElementText(parser).isNotBlank()
+                            "title" -> atomHasTitle = readElementText(parser).isNotBlank()
+                            "updated" -> atomHasUpdated = readElementText(parser).isNotBlank()
                         }
                     }
                 }
