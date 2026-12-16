@@ -46,7 +46,6 @@ internal object NewsRssArticleParser {
         var atomHasId = false
         var atomHasTitle = false
         var atomHasUpdated = false
-        var atomHasAuthor = false
         var insideEntry = false
         var title = ""
         var link = ""
@@ -144,7 +143,6 @@ internal object NewsRssArticleParser {
                             "id" -> atomHasId = parser.nextText().isNotBlank()
                             "title" -> atomHasTitle = parser.nextText().isNotBlank()
                             "updated" -> atomHasUpdated = parser.nextText().isNotBlank()
-                            "author" -> atomHasAuthor = true
                         }
                     }
                 }
