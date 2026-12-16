@@ -129,14 +129,44 @@ object ImpactRatingEngine {
         val hasImpactDescription = impactSegments.isNotEmpty()
         // Keep a headline and body together only when their event subject/context matches.
         // Never join unrelated body sentences to manufacture a larger impact.
+        // Build evidence clusters across title, RSS summary and body. A single event
+        // is often described across several sentences: one states the scope, another
+        // the consequence, and a later one the duration/recovery difficulty. The old
+        // implementation only paired title with body and could therefore discard
+        // severity/duration evidence that appeared in a separate body sentence.
+        // Join segments only when a concrete event identity or an explicit causal
+        // reference links them; unrelated events must remain separate.
         val analysisCandidates = buildList {
             addAll(impactSegments)
-            impactTitleSegments.forEach { headline ->
-                impactBodySegments.forEach { bodyFact ->
-                    if (sharesRealizedEvent(headline, bodyFact) || isExplicitlyLinkedConsequence(headline, bodyFact)) {
-                        add("$headline。$bodyFact")
+            val segments = impactSegments.distinct()
+            val adjacency = Array(segments.size) { mutableSetOf<Int>() }
+            for (firstIndex in segments.indices) {
+                for (secondIndex in firstIndex + 1 until segments.size) {
+                    val first = segments[firstIndex]
+                    val second = segments[secondIndex]
+                    val linked = sharesRealizedEvent(first, second) ||
+                        isExplicitlyLinkedConsequence(first, second) ||
+                        isExplicitlyLinkedConsequence(second, first)
+                    if (linked) {
+                        adjacency[firstIndex].add(secondIndex)
+                        adjacency[secondIndex].add(firstIndex)
                     }
                 }
+            }
+            val visited = mutableSetOf<Int>()
+            for (start in segments.indices) {
+                if (!visited.add(start)) continue
+                val component = mutableListOf<String>()
+                val pending = ArrayDeque<Int>()
+                pending.add(start)
+                while (pending.isNotEmpty()) {
+                    val current = pending.removeFirst()
+                    component += segments[current]
+                    adjacency[current].forEach { neighbor ->
+                        if (visited.add(neighbor)) pending.add(neighbor)
+                    }
+                }
+                if (component.size > 1) add(component.joinToString("。"))
             }
         }
         val analysisText = analysisCandidates.maxByOrNull { segment ->
