@@ -379,14 +379,14 @@
       "id": "B-02",
       "title": "政府提出未来三年全面改革能源政策的计划",
       "body": "计划尚未通过立法或执行，实际影响尚未发生。",
-      "expectedLevel": 3,
+      "expectedLevel": 2,
       "domain": [
         "政治",
         "能源与资源"
       ],
       "eventStatus": "仅提议",
       "evidenceStatus": "sufficient",
-      "reason": "报道描述的是覆盖全国能源政策的重大改革计划，按其所述潜在影响评级；必须标明仅提议、尚未执行。",
+      "reason": "全国能源改革提案本身具有政策议程影响，但尚未通过或执行，不计入未来实施后果。",
       "ratingStatus": "rated",
       "verificationStatus": "报道状态已明确，事实核实程度按正文说明"
     },
@@ -466,14 +466,14 @@
       "id": "B-08",
       "title": "专家预测某地区未来可能出现粮食危机",
       "body": "目前供应稳定，预测模型存在较大不确定性，没有实际短缺。",
-      "expectedLevel": 2,
+      "expectedLevel": 1,
       "domain": [
         "社会与民生",
         "经济与金融"
       ],
       "eventStatus": "预测",
       "evidenceStatus": "sufficient",
-      "reason": "报道预测单一地区可能发生粮食危机，按所述区域潜在影响评级；必须标明预测且当前没有实际短缺。",
+      "reason": "这是一项未来风险预测；当前供应稳定，按预测行为本身的现实影响评为一级。",
       "ratingStatus": "rated",
       "verificationStatus": "报道状态已明确，事实核实程度按正文说明"
     },
