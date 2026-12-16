@@ -15,6 +15,24 @@ class NewsRssArticleParserTest {
     private val feed = NewsRssFeed("https://feeds.example.com/news.xml", "示例新闻源", "example.com")
 
     @Test
+    fun validEmptyRssFeedReturnsAnEmptyList() {
+        val xml = """<rss version="2.0"><channel><title>示例源</title></channel></rss>"""
+        assertTrue(NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).isEmpty())
+    }
+
+    @Test
+    fun validEmptyAtomFeedReturnsAnEmptyList() {
+        val xml = """<feed xmlns="http://www.w3.org/2005/Atom"><title>示例源</title></feed>"""
+        assertTrue(NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).isEmpty())
+    }
+
+    @Test(expected = IOException::class)
+    fun nonFeedXmlDocumentIsRejected() {
+        val xml = """<html><body>not a feed</body></html>"""
+        NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed)
+    }
+
+    @Test
     fun descriptionOnlyFeedIsNotMistakenForVerifiedFullText() {
         val xml = """<rss version="2.0"><channel><item>
             <title>能源供应中断</title><link>https://example.com/article/1</link>
