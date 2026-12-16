@@ -72,6 +72,22 @@ class NewsRefreshPipelineCollectionTest {
         }
     }
 
+    @Test(expected = java.io.IOException::class)
+    fun sourcePersistenceCallbackFailureAbortsTheRoundInsteadOfBeingCountedAsFeedFailure() {
+        val executor = Executors.newFixedThreadPool(1)
+        val source = NewsSource.Rss(NewsRssFeed("https://example.com/callback.xml", "Callback", "example.com"))
+        try {
+            NewsRefreshPipeline.collectFeeds(
+                executor = executor,
+                sources = listOf(source),
+                sourceFetcher = { emptyList() },
+                onSourceCompleted = { throw java.io.IOException("database write failed") }
+            )
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
     @Test
     fun generatedSectionArticlesAreExplicitlySummaryOnly() {
         val article = generatedSectionFeedArticle(
