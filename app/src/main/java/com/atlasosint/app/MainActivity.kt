@@ -165,17 +165,19 @@ class MainActivity : Activity() {
         val gateToken = NewsRefreshGate.tryAcquire(pendingRefreshCallback) ?: return
         refreshGateToken = gateToken
         refreshInProgress = true
-        statusView.text = "正在检查新闻源；等待全部来源完成…"
+        statusView.text = "正在逐个检查新闻源；新报道会即时显示…"
         try {
             refreshCoordinator.execute {
                 var roundCompleted = false
                 var repeatImmediately = false
                 var retryAfterFailure = false
                 try {
-                    val round = fetchAllNewsArticles()
+                    var savedCount = 0
+                    val round = fetchAllNewsArticles { sourceArticles ->
+                        if (!appIsForeground) throw InterruptedException("应用已离开前台，停止处理新闻")
+                        savedCount += processFetchedArticles(sourceArticles)
+                    }
                     if (!appIsForeground) return@execute
-                    val savedCount = articleProcessingExecutor
-                        .submit<Int> { processFetchedArticles(round.articles) }.get()
                     val decision = NewsRefreshDecision.decide(
                         savedCount, round.succeededSources, round.failedSources, round.totalSources
                     )
@@ -596,7 +598,9 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun fetchAllNewsArticles(): NewsFeedRound {
+    private fun fetchAllNewsArticles(
+        onSourceCompleted: (List<NewsFeedArticle>) -> Unit
+    ): NewsFeedRound {
         if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
         val taskSession = activeFeedTaskRegistry.currentSession()
             ?: throw InterruptedException("应用已离开前台，取消本轮新闻更新")
@@ -612,7 +616,8 @@ class MainActivity : Activity() {
                     throw InterruptedException("应用已离开前台，取消本轮新闻更新")
                 }
             },
-            onTasksFinished = { tasks -> activeFeedTaskRegistry.remove(tasks) }
+            onTasksFinished = { tasks -> activeFeedTaskRegistry.remove(tasks) },
+            onSourceCompleted = onSourceCompleted
         )
     }
 
