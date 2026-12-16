@@ -5,9 +5,34 @@ import org.junit.Test
 
 class NewsRefreshWorkerStatusTest {
     @Test
-    fun partialSourceFailureIsVisibleInWorkManagerOutput() {
+    fun newArticlesAreReportedAsStoppingAutomaticCollection() {
         val output = NewsRefreshWorkerStatus.forSourceRound(
-            NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL,
+            NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES,
+            succeededSources = 5,
+            failedSources = 0
+        )
+
+        assertEquals("new_articles_found", output.getString("refresh_status"))
+        assertEquals(5, output.getInt("succeeded_source_count", -1))
+        assertEquals(0, output.getInt("failed_source_count", -1))
+    }
+
+    @Test
+    fun successfulEmptyRoundIsReportedAsContinuingImmediately() {
+        val output = NewsRefreshWorkerStatus.forSourceRound(
+            NewsRefreshDecision.CONTINUE_IMMEDIATELY,
+            succeededSources = 5,
+            failedSources = 0
+        )
+
+        assertEquals("no_new_articles_continue", output.getString("refresh_status"))
+        assertEquals(0, output.getInt("failed_source_count", -1))
+    }
+
+    @Test
+    fun sourceFailureIsReportedSeparately() {
+        val output = NewsRefreshWorkerStatus.forSourceRound(
+            NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE,
             succeededSources = 4,
             failedSources = 1
         )
@@ -18,22 +43,8 @@ class NewsRefreshWorkerStatusTest {
     }
 
     @Test
-    fun successfulRoundIsReportedAsComplete() {
-        val output = NewsRefreshWorkerStatus.forSourceRound(
-            NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL,
-            succeededSources = 5,
-            failedSources = 0
-        )
-
-        assertEquals("complete", output.getString("refresh_status"))
-        assertEquals(0, output.getInt("failed_source_count", -1))
-    }
-
-    @Test
-    fun operationalFailureIsReportedAndErrorTextIsBounded() {
-        val output = NewsRefreshWorkerStatus.forFailure(
-            IllegalStateException("x".repeat(800))
-        )
+    fun operationalFailureTextIsBounded() {
+        val output = NewsRefreshWorkerStatus.forFailure(IllegalStateException("x".repeat(800)))
 
         assertEquals("error", output.getString("refresh_status"))
         assertEquals(500, output.getString("error_message")?.length)
