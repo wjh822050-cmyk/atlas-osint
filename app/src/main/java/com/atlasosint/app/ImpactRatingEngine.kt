@@ -87,7 +87,7 @@ object ImpactRatingEngine {
         "医院", "交通", "基础设施", "金融机构", "能源贸易"
     )
     private val globalSystemBreakdown = listOf(
-        "全球范围严重失序", "全球安全秩序发生根本变化",
+        "全球范围严重失序", "全球安全秩序发生根本变化", "全球安全秩序根本改变",
         "全球贸易和安全机制严重瓦解", "全球社会运行受到灾难性影响",
         "全球秩序长期重构", "国际制度和全球秩序长期重构",
         "全球主要金融结算"
@@ -211,7 +211,7 @@ object ImpactRatingEngine {
 
         // Level 5 requires both global reach and confirmed systemic/catastrophic outcomes.
         if (global && catastrophicGlobal && severe &&
-            (containsAny(analysisText, listOf("长期", "持续", "根本变化", "根本重构", "瓦解", "灾难性")))) {
+            (containsAny(analysisText, listOf("长期", "持续", "根本变化", "根本改变", "根本重构", "瓦解", "灾难性")))) {
             return rated(5, evidenceText, "全球", "已确认的全球性灾难或关键系统性崩溃，达到极端影响门槛。")
         }
 
@@ -282,12 +282,12 @@ object ImpactRatingEngine {
         }
 
         if (containsAny(analysisText, listOf(
-                "城市", "地方", "一个省份", "工厂", "单一企业", "一家地区性银行", "边境", "伦敦", "地铁",
+                "城市", "地方", "一个省份", "工厂", "单一企业", "一家地区性银行", "边境", "伦敦", "地铁", "美联储",
                 "一个国家的发展地位", "正式退出最不发达国家类别", "单一国家央行"
             )) &&
             (significant || severe || critical || containsAny(analysisText, listOf(
                 "停产", "停电", "交火", "泄露", "条例", "移出出口管制名单",
-                "解除出口限制", "正式退出最不发达国家类别", "政策利率上调", "上调政策利率", "央行加息"
+                "解除出口限制", "正式退出最不发达国家类别", "政策利率上调", "上调政策利率", "央行加息", "罢工"
             )))) {
             return rated(2, evidenceText, "局部/地区/单一领域", "事件造成了可观察的局部或单一领域影响，但范围有限且仍可控制或恢复。")
         }
@@ -331,6 +331,7 @@ object ImpactRatingEngine {
     }
 
     private fun inferEventStatus(text: String): String = when {
+        containsAny(text, listOf("没有发生", "未发生", "目前没有军事行动", "没有实际破坏")) -> "未发生/否认"
         containsAny(text, listOf("专家预测", "预测", "预计", "未来可能")) -> "预测"
         containsAny(text, listOf("威胁", "不排除采取", "不排除使用", "公开表态", "警告")) -> "威胁/表态"
         containsAny(text, listOf("计划", "拟", "提议", "尚未通过", "尚未签署", "即将表决", "决策尚未公布", "投票尚未进行")) -> "计划/程序待进行"
