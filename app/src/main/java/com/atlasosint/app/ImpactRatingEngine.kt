@@ -38,6 +38,7 @@ object ImpactRatingEngine {
     // describe an action and cannot establish that a real-world impact occurred.
     private val realizedEvent = listOf(
         "开放时间调整", "常规人事任命", "例行会晤", "季度产品更新",
+        "已经发生", "事件发生", "供电风险",
         "公布公告", "举行会议", "发布计划", "公布计划", "宣布后续安排",
         "公开表态", "发出警告", "专家预测", "预测", "预计", "提议",
         "发生火情", "停产", "停电", "断电", "交火", "设备故障", "网络攻击",
