@@ -70,7 +70,7 @@ class NewsRefreshWorkerLifecycleTest {
     }
 
     @Test
-    fun workerSkipsDuplicateNetworkRoundWhenForegroundOwnsRefreshLease() {
+    fun workerRetriesLaterWhenForegroundOwnsRefreshLease() {
         val foregroundToken = NewsRefreshGate.tryAcquire()
         assertNotNull(foregroundToken)
         try {
@@ -79,7 +79,7 @@ class NewsRefreshWorkerLifecycleTest {
 
             val result = runBlocking { worker.doWork() }
 
-            assertTrue(result is ListenableWorker.Result.Success)
+            assertTrue(result is ListenableWorker.Result.Retry)
         } finally {
             NewsRefreshGate.release(foregroundToken!!)
         }
