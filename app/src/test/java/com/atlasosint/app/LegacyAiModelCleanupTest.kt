@@ -1,6 +1,7 @@
 package com.atlasosint.app
 
 import java.io.File
+import java.nio.file.Files
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,7 +9,7 @@ import org.junit.Test
 class LegacyAiModelCleanupTest {
     @Test
     fun removesLegacyModelAndPartialDownloadButPreservesUnrelatedFiles() {
-        val root = createTempDir(prefix = "atlas-ai-cleanup-")
+        val root = Files.createTempDirectory("atlas-ai-cleanup-").toFile()
         try {
             val modelDirectory = File(root, "models").apply { mkdirs() }
             val model = File(modelDirectory, "Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm")
