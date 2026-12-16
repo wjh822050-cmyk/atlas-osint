@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
 
 object NewsRefreshScheduler {
+    internal const val EMPTY_ROUND_COOLDOWN_MS = 5 * 60 * 1000L
     private const val UNIQUE_WORK_NAME = "atlas-news-background-refresh-v2"
     private const val LEGACY_PERIODIC_WORK_NAME = "atlas-news-background-refresh"
 
@@ -32,7 +33,7 @@ object NewsRefreshScheduler {
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
             UNIQUE_WORK_NAME,
             ExistingWorkPolicy.APPEND_OR_REPLACE,
-            buildRequest()
+            buildRequest(initialDelayMs = EMPTY_ROUND_COOLDOWN_MS)
         )
     }
 
@@ -45,7 +46,10 @@ object NewsRefreshScheduler {
         }
     }
 
-    private fun buildRequest() = OneTimeWorkRequestBuilder<NewsRefreshWorker>()
+    private fun buildRequest(initialDelayMs: Long = 0L) = OneTimeWorkRequestBuilder<NewsRefreshWorker>()
+        .apply {
+            if (initialDelayMs > 0L) setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
+        }
         .setConstraints(
             Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
