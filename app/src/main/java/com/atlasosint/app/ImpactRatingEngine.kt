@@ -15,11 +15,13 @@ data class ImpactArticle(
 )
 
 enum class ImpactRatingStatus(val wireValue: String) {
-    RATED("rated")
+    RATED("rated"),
+    MATERIAL_INSUFFICIENT("material_insufficient")
 }
 
 data class ImpactRating(
-    val level: Int,
+    // Null only when the input contains no identifiable event to rate.
+    val level: Int?,
     val ratingStatus: ImpactRatingStatus,
     val label: String,
     val reason: String,
@@ -36,6 +38,8 @@ object ImpactRatingEngine {
     // describe an action and cannot establish that a real-world impact occurred.
     private val realizedEvent = listOf(
         "开放时间调整", "常规人事任命", "例行会晤", "季度产品更新",
+        "公布公告", "举行会议", "发布计划", "公布计划", "宣布后续安排",
+        "公开表态", "发出警告", "专家预测", "预测", "预计", "提议",
         "发生火情", "停产", "停电", "断电", "交火", "设备故障", "网络攻击",
         "正式实施", "正式生效", "依法组阁", "执政联盟更替", "政策持续生效", "已确认影响", "限制已生效",
         "移出出口管制名单", "解除出口限制", "正式退出最不发达国家类别",
@@ -147,6 +151,21 @@ object ImpactRatingEngine {
                 listOf("核武器使用", "核武器实际使用")
             ).count { markers -> containsAny(segment, markers) }
         }.orEmpty()
+        // Attach verification and event-stage metadata to the selected event and its
+        // nearest qualifier-only sentence, rather than every paragraph in the article.
+        val metadataMarkers = listOf(
+            "仅有匿名转述", "匿名转述", "没有来源或证据", "尚未独立核实",
+            "无法确认事实真伪", "尚无法核实", "报道声称", "据称", "未经证实",
+            "专家预测", "预测", "预计", "未来可能", "可能进一步",
+            "计划", "拟", "提议", "尚未通过", "尚未签署", "即将表决",
+            "威胁", "不排除使用", "公开表态", "警告"
+        )
+        val adjacentQualifier = bodySegments.firstOrNull { segment ->
+            !containsAny(segment, realizedEvent) && containsAny(segment, metadataMarkers)
+        }.orEmpty()
+        val metadataText = listOf(analysisText, adjacentQualifier)
+            .filter(String::isNotBlank)
+            .joinToString("。")
 
         // Confirmed localized nuclear use is a regional strategic crisis, not automatically
         // a global level-five event. Require explicit confirmation plus concrete local damage
@@ -164,17 +183,11 @@ object ImpactRatingEngine {
                 evidenceText,
                 "区域",
                 "核武器实际使用已确认，并造成严重局部破坏及区域战略格局剧变；没有全球性灾难证据。"
-            )
+            , assessmentText = metadataText)
         }
 
         if (!hasImpactDescription) {
-            return rated(
-                1,
-                evidenceText,
-                inferScope(text),
-                if (evidenceText.isBlank()) "文章材料为空，当前无法识别更高影响；该等级仅是占位结果。" else
-                    "报道没有描述可识别的重大现实后果，按目前可识别的事件影响评为一级。"
-            )
+            return materialInsufficient(evidenceText, inferScope(text))
         }
 
         // Non-negated impact descriptions contribute to the scale. Unverified claims
@@ -199,20 +212,20 @@ object ImpactRatingEngine {
                 containsAny(analysisText, listOf("未威胁能源供应", "未影响能源供应", "没有威胁能源供应")) &&
                 !severe && !significant
         if (limitedCyberIncident) {
-            return rated(1, evidenceText, "局部", "已确认网络事件仅影响小规模目标，官方确认未威胁能源供应，实际后果有限。")
+            return rated(1, evidenceText, "局部", "已确认网络事件仅影响小规模目标，官方确认未威胁能源供应，实际后果有限。", assessmentText = metadataText)
         }
 
         if (containsAny(analysisText, listOf(
                 "仅一处", "常规人事任命", "例行会晤", "季度产品更新", "小型仓库",
                 "短暂下跌", "免费人工智能素养课程", "大规模军事演习", "演习按计划进行", "维护停机"
             )) && !severe && !significant && !critical) {
-            return rated(1, evidenceText, "局部", "已确认事件的实际后果轻微或常规，没有证据显示产生更广泛的系统影响。")
+            return rated(1, evidenceText, "局部", "已确认事件的实际后果轻微或常规，没有证据显示产生更广泛的系统影响。", assessmentText = metadataText)
         }
 
         // Level 5 requires both global reach and confirmed systemic/catastrophic outcomes.
         if (global && catastrophicGlobal && severe &&
             (containsAny(analysisText, listOf("长期", "持续", "根本变化", "根本改变", "根本重构", "瓦解", "灾难性")))) {
-            return rated(5, evidenceText, "全球", "已确认的全球性灾难或关键系统性崩溃，达到极端影响门槛。")
+            return rated(5, evidenceText, "全球", "已确认的全球性灾难或关键系统性崩溃，达到极端影响门槛。", assessmentText = metadataText)
         }
 
         // A confirmed localized nuclear use can be a level-4 regional strategic crisis,
@@ -220,30 +233,30 @@ object ImpactRatingEngine {
         val actualNuclearUse = containsAny(analysisText, listOf("核武器实际使用", "核武器使用", "核武器在"))
         val regionalStrategicShift = containsAny(analysisText, listOf("区域安全格局剧变", "区域安全格局改变"))
         if (actualNuclearUse && severe && regionalStrategicShift && !global) {
-            return rated(4, evidenceText, "区域", "实际后果造成严重局部破坏并引发区域战略格局剧变，但没有全球性灾难证据。")
+            return rated(4, evidenceText, "区域", "实际后果造成严重局部破坏并引发区域战略格局剧变，但没有全球性灾难证据。", assessmentText = metadataText)
         }
 
         if (crossBorder && severe &&
             (critical || containsAny(analysisText, listOf("持续军事行动", "供应危机", "金融危机", "基础设施", "难民")))) {
-            return rated(4, evidenceText, "跨国/区域", "多个国家或重要区域已遭受广泛、持续的严重冲击。")
+            return rated(4, evidenceText, "跨国/区域", "多个国家或重要区域已遭受广泛、持续的严重冲击。", assessmentText = metadataText)
         }
 
         if (national && severe && critical) {
-            return rated(4, evidenceText, "国家级", "报道所述国家关键基础设施或核心公共服务出现大范围严重失灵；事实核实程度另行标注。")
+            return rated(4, evidenceText, "国家级", "报道所述国家关键基础设施或核心公共服务出现大范围严重失灵；事实核实程度另行标注。", assessmentText = metadataText)
         }
 
         if (national && (significant || severe) &&
             (containsAny(analysisText, listOf("多个行业", "多个主要城市", "全国铁路", "全国性政策", "全国多个行业", "调整国内财政和外交政策")))) {
-            return rated(3, evidenceText, "国家/多地区", "影响已扩展到全国、多地区或多个重要行业，但基本制度和系统仍保持运行。")
+            return rated(3, evidenceText, "国家/多地区", "影响已扩展到全国、多地区或多个重要行业，但基本制度和系统仍保持运行。", assessmentText = metadataText)
         }
 
         if (crossBorder && significant && !global) {
-            return rated(3, evidenceText, "跨国", "已产生实质跨国影响，但现有事实未显示全球关键系统性冲击。")
+            return rated(3, evidenceText, "跨国", "已产生实质跨国影响，但现有事实未显示全球关键系统性冲击。", assessmentText = metadataText)
         }
 
         if (containsAny(analysisText, listOf("国际法院", "具有约束力的裁决")) &&
             containsAny(analysisText, listOf("两国", "双方", "法律义务", "正式执行"))) {
-            return rated(3, evidenceText, "跨国", "跨国司法裁决已改变相关方的法律义务并启动执行程序。")
+            return rated(3, evidenceText, "跨国", "跨国司法裁决已改变相关方的法律义务并启动执行程序。", assessmentText = metadataText)
         }
 
         // Proposals, announcements and forecasts are rated on their present
@@ -254,31 +267,31 @@ object ImpactRatingEngine {
                 !containsAny(analysisText, listOf("计划", "尚未签署", "拟签署"))
             return rated(if (signed) 2 else 1, evidenceText, "双边", if (signed)
                 "双边贸易协议已经签署，属于有限跨国经济影响；执行后果尚需后续报道确认。"
-            else "报道目前只描述签署协议的计划，按计划公告本身的现实影响评为一级。")
+            else "报道目前只描述签署协议的计划，按计划公告本身的现实影响评为一级。", assessmentText = metadataText)
         }
         if (containsAny(analysisText, listOf("反外国信息操弄蓝图", "信息操弄蓝图"))) {
-            return rated(2, evidenceText, "区域/多国", "区域性政策蓝图已经发布，具有政策议程影响，但具体措施尚未落实。")
+            return rated(2, evidenceText, "区域/多国", "区域性政策蓝图已经发布，具有政策议程影响，但具体措施尚未落实。", assessmentText = metadataText)
         }
         if (containsAny(analysisText, listOf("刑事责任年龄"))) {
-            return rated(2, evidenceText, "国家", "国家司法政策改革提案具有有限制度议程影响，修法尚未通过。")
+            return rated(2, evidenceText, "国家", "国家司法政策改革提案具有有限制度议程影响，修法尚未通过。", assessmentText = metadataText)
         }
         if (containsAny(analysisText, listOf("弹劾案"))) {
-            return rated(2, evidenceText, "国家", "国家级宪政程序正在推进，但投票和权力变化尚未发生。")
+            return rated(2, evidenceText, "国家", "国家级宪政程序正在推进，但投票和权力变化尚未发生。", assessmentText = metadataText)
         }
         if (containsAny(analysisText, listOf("核发展目标")) &&
             containsAny(analysisText, listOf("日本", "警告"))) {
-            return rated(2, evidenceText, "区域", "核政策表态和对邻国的警告形成有限区域安全影响，但报道未描述新的军事行动或实际破坏。")
+            return rated(2, evidenceText, "区域", "核政策表态和对邻国的警告形成有限区域安全影响，但报道未描述新的军事行动或实际破坏。", assessmentText = metadataText)
         }
         if (containsAny(analysisText, listOf("全面改革能源政策", "能源政策改革"))) {
-            return rated(2, evidenceText, "国家/能源领域", "全国能源改革计划具有政策议程影响，但尚未通过或执行，不计入未来实施后果。")
+            return rated(2, evidenceText, "国家/能源领域", "全国能源改革计划具有政策议程影响，但尚未通过或执行，不计入未来实施后果。", assessmentText = metadataText)
         }
         if (containsAny(analysisText, listOf("粮食危机")) &&
             containsAny(text, listOf("预测", "预计", "未来可能"))) {
-            return rated(1, evidenceText, inferScope(text), "报道仅描述未来粮食风险预测，当前没有实际短缺，按预测行为本身的现实影响评为一级。")
+            return rated(1, evidenceText, inferScope(text), "报道仅描述未来粮食风险预测，当前没有实际短缺，按预测行为本身的现实影响评为一级。", assessmentText = metadataText)
         }
         if (containsAny(analysisText, listOf("上调基准利率", "欧洲央行")) &&
             containsAny(text, listOf("预计", "预测", "决策尚未公布", "实际利率调整尚未发生"))) {
-            return rated(1, evidenceText, "欧元区", "加息尚属预测，决策尚未公布，报道未描述已经发生的政策或市场影响。")
+            return rated(1, evidenceText, "欧元区", "加息尚属预测，决策尚未公布，报道未描述已经发生的政策或市场影响。", assessmentText = metadataText)
         }
 
         if (containsAny(analysisText, listOf(
@@ -289,7 +302,7 @@ object ImpactRatingEngine {
                 "停产", "停电", "交火", "泄露", "条例", "移出出口管制名单",
                 "解除出口限制", "正式退出最不发达国家类别", "政策利率上调", "上调政策利率", "央行加息", "罢工"
             )))) {
-            return rated(2, evidenceText, "局部/地区/单一领域", "事件造成了可观察的局部或单一领域影响，但范围有限且仍可控制或恢复。")
+            return rated(2, evidenceText, "局部/地区/单一领域", "事件造成了可观察的局部或单一领域影响，但范围有限且仍可控制或恢复。", assessmentText = metadataText)
         }
 
         if (containsAny(analysisText, listOf(
@@ -297,29 +310,47 @@ object ImpactRatingEngine {
                 "短暂下跌", "免费人工智能素养课程", "大规模军事演习", "维护停机"
             )) ||
             (contained && !significant && !severe)) {
-            return rated(1, evidenceText, "局部", "已确认事件的实际后果轻微、局部或迅速受控，没有证据显示产生更广泛的系统影响。")
+            return rated(1, evidenceText, "局部", "已确认事件的实际后果轻微、局部或迅速受控，没有证据显示产生更广泛的系统影响。", assessmentText = metadataText)
         }
 
         if (global || crossBorder || national || severe || significant || critical) {
             return rated(2, evidenceText, inferScope(text),
-                "报道描述了有限或局部影响线索，但未满足三级及以上的范围与严重程度组合条件。")
+                "报道描述了有限或局部影响线索，但未满足三级及以上的范围与严重程度组合条件。", assessmentText = metadataText)
         }
 
         return rated(1, evidenceText, inferScope(text),
-            "报道目前描述的现实影响有限，未见达到更高等级的具体后果。")
+            "报道目前描述的现实影响有限，未见达到更高等级的具体后果。", assessmentText = metadataText)
     }
 
-    private fun rated(level: Int, evidence: String, scope: String, reason: String): ImpactRating =
+    private fun rated(
+        level: Int,
+        evidence: String,
+        scope: String,
+        reason: String,
+        assessmentText: String = evidence
+    ): ImpactRating = ImpactRating(
+        level = level,
+        ratingStatus = ImpactRatingStatus.RATED,
+        label = labels.getValue(level),
+        reason = reason,
+        evidence = extractSupportingEvidence(evidence).take(500),
+        scope = scope,
+        verificationStatus = inferVerificationStatus(assessmentText),
+        uncertainty = "影响等级按报道所述内容判定；事实核实情况独立记录，不代表未核实内容已经证实。",
+        eventStatus = inferEventStatus(assessmentText)
+    )
+
+    private fun materialInsufficient(evidence: String, scope: String): ImpactRating =
         ImpactRating(
-            level = level,
-            ratingStatus = ImpactRatingStatus.RATED,
-            label = labels.getValue(level),
-            reason = reason,
-            evidence = extractSupportingEvidence(evidence).take(500),
+            level = null,
+            ratingStatus = ImpactRatingStatus.MATERIAL_INSUFFICIENT,
+            label = "暂无可评级材料",
+            reason = "当前标题、摘要和正文均未提供可识别的具体事件或影响描述；不虚构事实，也不默认给一级。",
+            evidence = evidence.take(500),
             scope = scope,
-            verificationStatus = inferVerificationStatus(evidence),
-            uncertainty = "影响等级按报道所述内容判定；事实核实情况独立记录，不代表未核实内容已经证实。",
-            eventStatus = inferEventStatus(evidence)
+            verificationStatus = "材料未提供可用于核实的具体事实",
+            uncertainty = "输入材料缺失或内容不足。补充可识别的事件描述后才能进行一级至五级评级。",
+            eventStatus = "无法识别事件"
         )
 
     private fun inferScope(text: String): String = when {
@@ -330,15 +361,34 @@ object ImpactRatingEngine {
         else -> "局部或尚不明确"
     }
 
-    private fun inferEventStatus(text: String): String = when {
-        containsAny(text, listOf("专家预测", "预测", "预计", "未来可能")) -> "预测"
-        containsAny(text, listOf("威胁", "不排除采取", "不排除使用", "公开表态", "警告")) -> "威胁/表态"
-        containsAny(text, listOf("报道声称", "仅有匿名转述", "匿名转述", "据称", "传闻")) -> "报道声称/尚未核实"
-        containsAny(text, listOf("没有发生", "未发生", "目前没有军事行动", "没有实际破坏")) -> "未发生/否认"
-        containsAny(text, listOf("计划", "拟", "提议", "尚未通过", "尚未签署", "即将表决", "决策尚未公布", "投票尚未进行")) -> "计划/程序待进行"
-        containsAny(text, listOf("已结束", "迅速扑灭", "随后停火", "当日恢复", "已经结束")) -> "已结束"
-        containsAny(text, listOf("持续中", "长期", "连续数日", "持续军事行动", "持续受影响")) -> "持续中"
-        else -> "报道描述为已发生"
+    private fun inferEventStatus(text: String): String {
+        if (containsAny(text, listOf("报道声称", "仅有匿名转述", "匿名转述", "据称", "传闻"))) {
+            return "报道声称/尚未核实"
+        }
+        if (containsAny(text, listOf("已结束", "迅速扑灭", "随后停火", "当日恢复", "已经结束"))) {
+            return "已结束"
+        }
+        val hasRealizedOutcome = containsAny(text, listOf(
+            "已经发生", "已发生", "已确认发生", "已经造成", "已经实施", "正式生效",
+            "出现持续", "发生停电", "发生火情", "持续能源供应中断", "持续军事行动",
+            "全国通信系统瘫痪", "受到严重影响", "正在发生", "持续受影响"
+        ))
+        val hasFutureScenario = containsAny(text, listOf("专家预测", "预测", "预计", "未来可能", "可能进一步"))
+        if (hasRealizedOutcome && hasFutureScenario) return "已发生（另含预测）"
+        if (containsAny(text, listOf("持续中", "连续数日", "持续军事行动", "持续受影响"))) {
+            return "持续中"
+        }
+        if (containsAny(text, listOf("威胁", "不排除采取", "不排除使用", "公开表态", "警告"))) {
+            return "威胁/表态"
+        }
+        if (containsAny(text, listOf("没有发生", "未发生", "目前没有军事行动", "没有实际破坏"))) {
+            return "未发生/否认"
+        }
+        if (containsAny(text, listOf("计划", "拟", "提议", "尚未通过", "尚未签署", "即将表决", "决策尚未公布", "投票尚未进行"))) {
+            return "计划/程序待进行"
+        }
+        if (hasFutureScenario) return "预测"
+        return "报道描述为已发生"
     }
 
     private fun inferVerificationStatus(text: String): String = when {
