@@ -24,6 +24,12 @@ class NewsRssArticleParserTest {
     }
 
     @Test(expected = IOException::class)
+    fun rssDocumentWithoutVersionIsRejected() {
+        val xml = """<rss><channel><title>示例源</title></channel></rss>"""
+        NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed)
+    }
+
+    @Test(expected = IOException::class)
     fun rssDocumentWithoutChannelIsRejected() {
         val xml = """<rss version="2.0"><item><title>not a valid channel structure</title></item></rss>"""
         NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed)
