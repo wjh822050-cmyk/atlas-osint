@@ -1,6 +1,6 @@
 package com.atlasosint.app
 
-/** Pure policy for deciding what happens after a complete source-collection round. */
+/** Shared policy for foreground and background collection rounds. */
 internal enum class NewsRefreshDecision {
     STOP_AFTER_NEW_ARTICLES,
     CONTINUE_IMMEDIATELY,
@@ -16,6 +16,7 @@ internal enum class NewsRefreshDecision {
             require(savedArticleCount >= 0)
             require(succeededSources >= 0 && failedSources >= 0 && totalSources >= 0)
             require(succeededSources + failedSources == totalSources)
+
             return when {
                 savedArticleCount > 0 -> STOP_AFTER_NEW_ARTICLES
                 failedSources > 0 || succeededSources == 0 -> RETRY_AFTER_SOURCE_FAILURE

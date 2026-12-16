@@ -20,6 +20,14 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
+            // Robolectric downloads android-all-instrumented at test runtime,
+            // outside Gradle's normal dependency resolver. Use Maven Central's
+            // canonical hostname instead of the rate-limited repo1 endpoint.
+            it.systemProperty(
+                "robolectric.dependency.repo.url",
+                "https://repo.maven.apache.org/maven2"
+            )
+            it.systemProperty("robolectric.dependency.repo.id", "mavenCentralApache")
             it.jvmArgs(
                 "--add-opens=java.base/java.lang=ALL-UNNAMED",
                 "--add-opens=java.base/java.util=ALL-UNNAMED",
@@ -60,4 +68,5 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.google.code.gson:gson:2.13.2")
     testImplementation("org.robolectric:robolectric:4.18")
+    testImplementation("androidx.work:work-testing:2.12.0")
 }

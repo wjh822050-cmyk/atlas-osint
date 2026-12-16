@@ -28,17 +28,33 @@ class NewsRefreshGateTest {
         assertTrue(NewsRefreshGate.release(thirdToken!!))
     }
     @Test
-    fun foregroundRequestWaitingForWorkerLeaseRunsWhenLeaseIsReleased() {
+    fun failedWorkerLeaseResumesPendingForegroundLaunch() {
         val workerToken = NewsRefreshGate.tryAcquire()
         assertNotNull(workerToken)
-        var resumed = 0
-        val callback: (Boolean) -> Unit = { _ -> resumed++ }
+        var shouldRefresh: Boolean? = null
+        val callback: (Boolean) -> Unit = { shouldRefresh = it }
 
         assertNull(NewsRefreshGate.tryAcquire(callback))
-        assertEquals(0, resumed)
+        assertEquals(null, shouldRefresh)
 
-        assertTrue(NewsRefreshGate.release(workerToken!!))
-        assertEquals(1, resumed)
+        assertTrue(NewsRefreshGate.release(workerToken!!, resumePending = true))
+        assertEquals(true, shouldRefresh)
+    }
+
+    @Test
+    fun partialSourceFailureReleasesGateAndResumesPendingForegroundRequest() {
+        val workerToken = NewsRefreshGate.tryAcquire()
+        assertNotNull(workerToken)
+        var shouldRefresh: Boolean? = null
+        val callback: (Boolean) -> Unit = { shouldRefresh = it }
+
+        assertNull(NewsRefreshGate.tryAcquire(callback))
+        val decision = NewsRefreshDecision.decide(
+            savedArticleCount = 0, succeededSources = 4, failedSources = 1, totalSources = 5
+        )
+        val resumePending = decision == NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE
+        assertTrue(NewsRefreshGate.release(workerToken!!, resumePending = resumePending))
+        assertEquals(true, shouldRefresh)
     }
 
     @Test
@@ -61,6 +77,24 @@ class NewsRefreshGateTest {
         var shouldRefresh: Boolean? = null
         val callback: (Boolean) -> Unit = { shouldRefresh = it }
 
+        assertNull(NewsRefreshGate.tryAcquire(callback))
+        assertTrue(NewsRefreshGate.release(workerToken!!, resumePending = false))
+        assertEquals(false, shouldRefresh)
+    }
+
+    @Test
+    fun successfulBackgroundRoundWithNoNewArticlesSatisfiesPendingRequestWithoutDuplicateFetch() {
+        val workerToken = NewsRefreshGate.tryAcquire()
+        assertNotNull(workerToken)
+        var shouldRefresh: Boolean? = null
+        val callback: (Boolean) -> Unit = { shouldRefresh = it }
+
+        assertEquals(
+            NewsRefreshDecision.CONTINUE_IMMEDIATELY,
+            NewsRefreshDecision.decide(
+                savedArticleCount = 0, succeededSources = 5, failedSources = 0, totalSources = 5
+            )
+        )
         assertNull(NewsRefreshGate.tryAcquire(callback))
         assertTrue(NewsRefreshGate.release(workerToken!!, resumePending = false))
         assertEquals(false, shouldRefresh)

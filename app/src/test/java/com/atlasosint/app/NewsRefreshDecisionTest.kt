@@ -5,42 +5,55 @@ import org.junit.Test
 
 class NewsRefreshDecisionTest {
     @Test
-    fun anyActuallySavedNewArticleStopsEvenWhenAnotherSourceFailed() {
+    fun anyNewlyInsertedArticleStopsAutomaticCollection() {
         assertEquals(
             NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES,
-            NewsRefreshDecision.decide(savedArticleCount = 1, succeededSources = 4, failedSources = 1, totalSources = 5)
+            NewsRefreshDecision.decide(1, succeededSources = 5, failedSources = 0, totalSources = 5)
         )
     }
 
     @Test
-    fun fullySuccessfulRoundWithNoNewArticlesContinuesImmediately() {
+    fun aNewArticleStopsEvenWhenAnotherSourceFailed() {
+        assertEquals(
+            NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES,
+            NewsRefreshDecision.decide(2, succeededSources = 4, failedSources = 1, totalSources = 5)
+        )
+    }
+
+    @Test
+    fun completelySuccessfulRoundWithoutNewArticlesContinuesImmediately() {
         assertEquals(
             NewsRefreshDecision.CONTINUE_IMMEDIATELY,
-            NewsRefreshDecision.decide(savedArticleCount = 0, succeededSources = 5, failedSources = 0, totalSources = 5)
+            NewsRefreshDecision.decide(0, succeededSources = 5, failedSources = 0, totalSources = 5)
         )
     }
 
     @Test
-    fun duplicateOldArticlesAreRepresentedByZeroSavedArticlesAndContinue() {
+    fun duplicateOldArticlesCountAsNoNewInsertions() {
         assertEquals(
             NewsRefreshDecision.CONTINUE_IMMEDIATELY,
-            NewsRefreshDecision.decide(savedArticleCount = 0, succeededSources = 3, failedSources = 0, totalSources = 3)
+            NewsRefreshDecision.decide(0, succeededSources = 3, failedSources = 0, totalSources = 3)
         )
     }
 
     @Test
-    fun partialSourceFailureDoesNotMasqueradeAsAnEmptySuccessfulRound() {
+    fun partialSourceFailureIsRetriedInsteadOfBeingTreatedAsNoNews() {
         assertEquals(
             NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE,
-            NewsRefreshDecision.decide(savedArticleCount = 0, succeededSources = 4, failedSources = 1, totalSources = 5)
+            NewsRefreshDecision.decide(0, succeededSources = 4, failedSources = 1, totalSources = 5)
         )
     }
 
     @Test
-    fun allSourcesFailUsesFailureRetry() {
+    fun allSourcesFailUsesRetryDecision() {
         assertEquals(
             NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE,
-            NewsRefreshDecision.decide(savedArticleCount = 0, succeededSources = 0, failedSources = 5, totalSources = 5)
+            NewsRefreshDecision.decide(0, succeededSources = 0, failedSources = 5, totalSources = 5)
         )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun inconsistentSourceCountsAreRejected() {
+        NewsRefreshDecision.decide(0, succeededSources = 4, failedSources = 0, totalSources = 5)
     }
 }

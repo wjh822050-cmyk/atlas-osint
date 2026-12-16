@@ -16,7 +16,8 @@ data class ArchivedArticle(
     val publisher: String = "",
     val contentCoverage: ArticleContentCoverage = ArticleContentCoverage.UNKNOWN,
     val linkStatus: ArticleLinkStatus = ArticleLinkStatus.UNKNOWN,
-    val contentFetchAttemptedAt: Long = 0L
+    val contentFetchAttemptedAt: Long = 0L,
+    val identity: String = ""
 )
 
 class NewsArchiveDbHelper(context: Context) :
@@ -27,7 +28,8 @@ class NewsArchiveDbHelper(context: Context) :
         val contentCoverage: String,
         val contentFetchAttemptedAt: Long,
         val linkStatus: ArticleLinkStatus,
-        val linkCheckedAt: Long
+        val linkCheckedAt: Long,
+        val identity: String
     )
 
     override fun onConfigure(db: SQLiteDatabase) {
@@ -38,7 +40,7 @@ class NewsArchiveDbHelper(context: Context) :
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """
-            CREATE TABLE articles (
+            CREATE TABLE IF NOT EXISTS articles (
                 link TEXT PRIMARY KEY NOT NULL,
                 title TEXT NOT NULL,
                 published_at TEXT NOT NULL DEFAULT '',
@@ -51,13 +53,19 @@ class NewsArchiveDbHelper(context: Context) :
                 content_coverage TEXT NOT NULL DEFAULT 'unknown',
                 content_fetch_attempted_at INTEGER NOT NULL DEFAULT 0,
                 link_status TEXT NOT NULL DEFAULT 'unknown',
-                link_checked_at INTEGER NOT NULL DEFAULT 0
+                link_checked_at INTEGER NOT NULL DEFAULT 0,
+                article_identity TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent()
         )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_articles_identity ON articles(article_identity) WHERE article_identity != ''")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS refresh_state (id INTEGER PRIMARY KEY CHECK(id = 1), pending_new_count INTEGER NOT NULL DEFAULT 0)"
+        )
+        db.execSQL("INSERT OR IGNORE INTO refresh_state(id, pending_new_count) VALUES(1, 0)")
         db.execSQL(
             """
-            CREATE TABLE categories (
+            CREATE TABLE IF NOT EXISTS categories (
                 name TEXT PRIMARY KEY NOT NULL,
                 created_at INTEGER NOT NULL
             )
@@ -65,7 +73,7 @@ class NewsArchiveDbHelper(context: Context) :
         )
         db.execSQL(
             """
-            CREATE TABLE article_categories (
+            CREATE TABLE IF NOT EXISTS article_categories (
                 article_link TEXT NOT NULL,
                 category TEXT NOT NULL,
                 PRIMARY KEY (article_link, category),
@@ -73,9 +81,9 @@ class NewsArchiveDbHelper(context: Context) :
             )
             """.trimIndent()
         )
-        db.execSQL("CREATE INDEX idx_article_categories_category ON article_categories(category)")
-        db.execSQL("CREATE INDEX idx_articles_published_at ON articles(published_at)")
-        db.execSQL("CREATE INDEX idx_articles_link_status_checked_at ON articles(link_status, link_checked_at)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_article_categories_category ON article_categories(category)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_articles_published_at ON articles(published_at)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_articles_link_status_checked_at ON articles(link_status, link_checked_at)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -183,6 +191,18 @@ class NewsArchiveDbHelper(context: Context) :
             db.execSQL("ALTER TABLE articles ADD COLUMN link_checked_at INTEGER NOT NULL DEFAULT 0")
             db.execSQL("CREATE INDEX idx_articles_link_status_checked_at ON articles(link_status, link_checked_at)")
         }
+        if (oldVersion < 14) {
+            // RSS GUID and Atom id remain stable when an article URL changes.
+            db.execSQL("ALTER TABLE articles ADD COLUMN article_identity TEXT NOT NULL DEFAULT ''")
+        }
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_articles_identity ON articles(article_identity) WHERE article_identity != ''")
+        if (oldVersion < 15) {
+            // Preserve new-item detection when a foreground round is interrupted mid-feed.
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS refresh_state (id INTEGER PRIMARY KEY CHECK(id = 1), pending_new_count INTEGER NOT NULL DEFAULT 0)"
+            )
+            db.execSQL("INSERT OR IGNORE INTO refresh_state(id, pending_new_count) VALUES(1, 0)")
+        }
     }
 
     fun saveArticles(articles: List<ArchivedArticle>): Int {
@@ -196,7 +216,7 @@ class NewsArchiveDbHelper(context: Context) :
                     .filter { it.isNotBlank() }
                     .distinct()
                 val existingMetadata = db.rawQuery(
-                    "SELECT content_compressed, content_coverage, content_fetch_attempted_at, link_status, link_checked_at FROM articles WHERE link = ?",
+                    "SELECT content_compressed, content_coverage, content_fetch_attempted_at, link_status, link_checked_at, article_identity FROM articles WHERE link = ?",
                     arrayOf(article.link)
                 ).use { cursor ->
                     if (cursor.moveToFirst()) {
@@ -205,12 +225,21 @@ class NewsArchiveDbHelper(context: Context) :
                             contentCoverage = cursor.getString(1).orEmpty(),
                             contentFetchAttemptedAt = cursor.getLong(2),
                             linkStatus = ArticleLinkStatus.fromDb(cursor.getString(3)),
-                            linkCheckedAt = cursor.getLong(4)
+                            linkCheckedAt = cursor.getLong(4),
+                            identity = cursor.getString(5).orEmpty()
                         )
                     } else null
                 }
+                val identityAlreadyArchived = article.identity.isNotBlank() &&
+                    db.rawQuery(
+                        "SELECT 1 FROM articles WHERE article_identity = ? AND link != ? LIMIT 1",
+                        arrayOf(article.identity, article.link)
+                    ).use { it.moveToFirst() }
+                if (identityAlreadyArchived) return@forEach
+
                 val values = ContentValues().apply {
                     put("link", article.link)
+                    put("article_identity", article.identity.ifBlank { existingMetadata?.identity.orEmpty() })
                     put("title", article.title)
                     put("published_at", article.publishedAt)
                     put("published_at_epoch", NewsPublicationTime.parseEpochMillis(article.publishedAt) ?: 0L)
@@ -238,10 +267,20 @@ class NewsArchiveDbHelper(context: Context) :
                     put("classification_version", article.classificationVersion)
                     put("publisher", "")
                 }
-                val insertedRowId = db.insertWithOnConflict(
-                    "articles", null, values, SQLiteDatabase.CONFLICT_REPLACE
-                )
-                if (existingMetadata == null && insertedRowId != -1L) insertedCount++
+                val insertedRowId = if (existingMetadata != null) {
+                    db.update("articles", values, "link = ?", arrayOf(article.link)).toLong()
+                } else {
+                    db.insertWithOnConflict(
+                        "articles", null, values, SQLiteDatabase.CONFLICT_IGNORE
+                    )
+                }
+                if (existingMetadata == null && insertedRowId != -1L) {
+                    insertedCount++
+                } else if (existingMetadata == null) {
+                    // CONFLICT_IGNORE can reject an insert on the stable-identity index.
+                    // Do not write category rows for an article row that was not inserted.
+                    return@forEach
+                }
 
                 // Replace the article's previous assignments with every automatic category.
                 db.delete("article_categories", "article_link = ?", arrayOf(article.link))
@@ -262,11 +301,30 @@ class NewsArchiveDbHelper(context: Context) :
                     )
                 }
             }
+            if (insertedCount > 0) {
+                db.execSQL(
+                    "UPDATE refresh_state SET pending_new_count = pending_new_count + ? WHERE id = 1",
+                    arrayOf(insertedCount)
+                )
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
         return insertedCount
+    }
+
+    fun getPendingNewArticleCount(): Int {
+        readableDatabase.rawQuery(
+            "SELECT pending_new_count FROM refresh_state WHERE id = 1",
+            null
+        ).use { cursor ->
+            return if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
+    }
+
+    fun clearPendingNewArticleCount() {
+        writableDatabase.execSQL("UPDATE refresh_state SET pending_new_count = 0 WHERE id = 1")
     }
 
     fun getKnownArticleLinks(links: List<String>): Set<String> {
@@ -487,8 +545,20 @@ class NewsArchiveDbHelper(context: Context) :
     }
 
     companion object {
+        @Volatile
+        private var instance: NewsArchiveDbHelper? = null
+
+        /**
+         * Reuse one helper for this database file throughout the app process.
+         * Activity and WorkManager execute in the same process by default.
+         */
+        fun getInstance(context: Context): NewsArchiveDbHelper =
+            instance ?: synchronized(this) {
+                instance ?: NewsArchiveDbHelper(context.applicationContext).also { instance = it }
+            }
+
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 13
+        private const val DATABASE_VERSION = 15
         private const val MAX_SQLITE_BIND_PARAMETERS = 400
         private const val MAX_SUMMARY_LENGTH = 400
         private const val MAX_CONTENT_LENGTH = 100_000

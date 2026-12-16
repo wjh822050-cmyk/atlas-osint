@@ -15,6 +15,99 @@ class NewsRssArticleParserTest {
     private val feed = NewsRssFeed("https://feeds.example.com/news.xml", "示例新闻源", "example.com")
 
     @Test
+    fun validEmptyRssFeedReturnsAnEmptyList() {
+        val xml = """<rss version="2.0"><channel>
+            <title>示例源</title><link>https://feeds.example.com/</link>
+            <description>测试新闻源</description>
+            </channel></rss>"""
+        assertTrue(NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).isEmpty())
+    }
+
+    @Test(expected = IOException::class)
+    fun rssDocumentWithoutVersionIsRejected() {
+        val xml = """<rss><channel><title>示例源</title></channel></rss>"""
+        NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed)
+    }
+
+    @Test(expected = IOException::class)
+    fun rssDocumentWithoutChannelIsRejected() {
+        val xml = """<rss version="2.0"><item><title>not a valid channel structure</title></item></rss>"""
+        NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed)
+    }
+
+    @Test(expected = IOException::class)
+    fun emptyRssOneZeroRdfDocumentIsRejectedBecauseItMustContainAnItem() {
+        val xml = """<rdf:RDF
+            xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+            xmlns="http://purl.org/rss/1.0/">
+            <channel rdf:about="https://example.com/feed">
+                <title>Example</title><link>https://example.com/</link>
+                <description>Example feed</description>
+                <items><rdf:Seq/></items>
+            </channel>
+            </rdf:RDF>"""
+        NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed)
+    }
+
+    @Test
+    fun validRssOneZeroRdfFeedWithAnItemIsAccepted() {
+        val xml = """<rdf:RDF
+            xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+            xmlns="http://purl.org/rss/1.0/">
+            <channel rdf:about="https://example.com/feed">
+                <title>Example</title><link>https://example.com/</link>
+                <description>Example feed</description>
+                <items><rdf:Seq><rdf:li resource="https://example.com/article/1"/></rdf:Seq></items>
+            </channel>
+            <item rdf:about="https://example.com/article/1">
+                <title>RDF item</title><link>https://example.com/article/1</link>
+                <description>Summary</description>
+            </item>
+            </rdf:RDF>"""
+        assertEquals(
+            "https://example.com/article/1",
+            NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).single().link
+        )
+    }
+
+    @Test
+    fun validEmptyAtomFeedReturnsAnEmptyList() {
+        val xml = """<feed xmlns="http://www.w3.org/2005/Atom">
+            <id>tag:example.com,2026:feed</id><title>示例源</title>
+            <updated>2026-12-16T08:00:00Z</updated>
+            </feed>"""
+        assertTrue(NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).isEmpty())
+    }
+
+    @Test
+    fun emptyAtomFeedWithXhtmlTitleIsStillRecognizedAsValid() {
+        val xml = """<feed xmlns="http://www.w3.org/2005/Atom">
+            <id>tag:example.com,2026:feed</id>
+            <title type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">Example</div></title>
+            <updated>2026-12-16T08:00:00Z</updated>
+            </feed>"""
+        assertTrue(NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).isEmpty())
+    }
+
+    @Test(expected = IOException::class)
+    fun emptyRssFeedMissingRequiredChannelMetadataIsRejected() {
+        val xml = """<rss version="2.0"><channel><title>不完整源</title></channel></rss>"""
+        NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed)
+    }
+
+    @Test(expected = IOException::class)
+    fun emptyAtomFeedMissingRequiredMetadataIsRejected() {
+        val xml = """<feed xmlns="http://www.w3.org/2005/Atom"><title>不完整源</title></feed>"""
+        NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed)
+    }
+
+    @Test(expected = IOException::class)
+    fun nonFeedXmlDocumentIsRejected() {
+        val xml = """<html><body>not a feed</body></html>"""
+        NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed)
+    }
+
+    @Test
     fun descriptionOnlyFeedIsNotMistakenForVerifiedFullText() {
         val xml = """<rss version="2.0"><channel><item>
             <title>能源供应中断</title><link>https://example.com/article/1</link>
@@ -24,6 +117,28 @@ class NewsRssArticleParserTest {
         assertEquals("多个国家出现持续能源供应中断，工业和居民生活受到严重影响。", article.summary)
         assertEquals(article.summary, article.content)
         assertEquals(ArticleContentCoverage.SUMMARY_ONLY, article.contentCoverage)
+        assertEquals("", article.identity)
+    }
+
+    @Test
+    fun rssGuidIsStoredAsFeedScopedStableIdentity() {
+        val xml = """<rss version="2.0"><channel><item>
+            <title>GUID 新闻</title><link>https://example.com/article/guid</link>
+            <guid isPermaLink="false">tag:example.com,2026:news-42</guid>
+            <description>摘要</description>
+            </item></channel></rss>"""
+        val article = NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).single()
+        assertEquals("rss:${feed.url}|tag:example.com,2026:news-42", article.identity)
+    }
+
+    @Test
+    fun atomIdIsStoredAsFeedScopedStableIdentity() {
+        val xml = """<feed xmlns="http://www.w3.org/2005/Atom"><entry>
+            <title>Atom ID 新闻</title><id>tag:example.com,2026:entry-8</id>
+            <link href="https://example.com/article/atom-id"/><summary>摘要</summary>
+            </entry></feed>"""
+        val article = NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).single()
+        assertEquals("atom:tag:example.com,2026:entry-8", article.identity)
     }
 
     @Test

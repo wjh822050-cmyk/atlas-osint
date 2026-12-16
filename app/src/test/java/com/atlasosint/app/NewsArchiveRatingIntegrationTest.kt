@@ -297,7 +297,7 @@ class NewsArchiveRatingIntegrationTest {
     }
 
     @Test
-    fun archiveInsertCountDrivesTheSameStopOrContinuePolicyAsRefresh() {
+    fun archivingNewArticlesDoesNotDisableFutureRefreshes() {
         val first = ArchivedArticle(
             title = "第一篇新报道",
             link = "https://example.com/new-one",

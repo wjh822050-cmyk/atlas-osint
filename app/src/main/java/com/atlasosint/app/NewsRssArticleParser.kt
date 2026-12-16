@@ -15,13 +15,15 @@ internal data class ParsedRssArticle(
     val summary: String,
     val content: String,
     val publisher: String,
-    val contentCoverage: ArticleContentCoverage
+    val contentCoverage: ArticleContentCoverage,
+    val identity: String = ""
 )
 
 /** Keeps RSS summary fields separate; no RSS field is treated as verified full article text. */
 internal object NewsRssArticleParser {
     private const val CONTENT_MODULE_NAMESPACE = "http://purl.org/rss/1.0/modules/content/"
     private const val ATOM_NAMESPACE = "http://www.w3.org/2005/Atom"
+    private const val RDF_NAMESPACE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
     private const val MAX_SUMMARY_LENGTH = 400
     private const val MAX_CONTENT_LENGTH = 100_000
     internal const val MAX_FEED_BYTES = 2 * 1024 * 1024
@@ -34,6 +36,17 @@ internal object NewsRssArticleParser {
             setInput(BoundedInputStream(input, MAX_FEED_BYTES.toLong()), null)
         }
         val articles = mutableListOf<ParsedRssArticle>()
+        var rootElement = ""
+        var rootNamespace = ""
+        var rssVersion = ""
+        var hasRssChannel = false
+        var rssChannelDepth = -1
+        var rssHasTitle = false
+        var rssHasLink = false
+        var rssHasDescription = false
+        var atomHasId = false
+        var atomHasTitle = false
+        var atomHasUpdated = false
         var insideEntry = false
         var title = ""
         var link = ""
@@ -42,12 +55,23 @@ internal object NewsRssArticleParser {
         var summary = ""
         var syndicatedBody = ""
         var sourceUrl = ""
+        var entryIdentity = ""
+        var entryIdentityIsAtom = false
 
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             when (parser.eventType) {
                 XmlPullParser.START_TAG -> {
                     val tag = parser.name.substringAfter(':').lowercase(Locale.ROOT)
+                    if (rootElement.isEmpty()) {
+                        rootElement = tag
+                        rootNamespace = parser.namespace.orEmpty()
+                        if (tag == "rss") rssVersion = parser.getAttributeValue(null, "version").orEmpty()
+                    }
                     val namespace = parser.namespace.orEmpty()
+                    if (rootElement == "rss" && namespace.isBlank() && tag == "channel" && parser.depth == 2) {
+                        hasRssChannel = true
+                        rssChannelDepth = parser.depth
+                    }
                     if (tag == "item" || tag == "entry") {
                         insideEntry = true
                         title = ""
@@ -57,12 +81,21 @@ internal object NewsRssArticleParser {
                         summary = ""
                         syndicatedBody = ""
                         sourceUrl = ""
+                        entryIdentity = ""
+                        entryIdentityIsAtom = false
                     } else if (insideEntry) {
                         when (tag) {
-                            "title" -> title = parser.nextText().trim()
+                            "author" -> Unit
+                            "title" -> title = readElementText(parser).trim()
                             "source" -> {
                                 sourceUrl = parser.getAttributeValue(null, "url").orEmpty()
                                 parser.nextText()
+                            }
+                            "guid", "id" -> {
+                                if (tag == "guid" || namespace == ATOM_NAMESPACE) {
+                                    entryIdentity = parser.nextText().trim()
+                                    entryIdentityIsAtom = tag == "id"
+                                }
                             }
                             "link" -> {
                                 val href = parser.getAttributeValue(null, "href")
@@ -96,6 +129,22 @@ internal object NewsRssArticleParser {
                                 }
                             }
                         }
+                    } else if (rootElement == "rss" && namespace.isBlank() &&
+                        rssChannelDepth > 0 && parser.depth == rssChannelDepth + 1
+                    ) {
+                        when (tag) {
+                            "title" -> { rssHasTitle = readElementText(parser).isNotBlank() }
+                            "link" -> { rssHasLink = readElementText(parser).isNotBlank() }
+                            "description" -> { rssHasDescription = readElementText(parser).isNotBlank() }
+                        }
+                    } else if (rootElement == "feed" && namespace == ATOM_NAMESPACE &&
+                        parser.depth == 2
+                    ) {
+                        when (tag) {
+                            "id" -> atomHasId = readElementText(parser).isNotBlank()
+                            "title" -> atomHasTitle = readElementText(parser).isNotBlank()
+                            "updated" -> atomHasUpdated = readElementText(parser).isNotBlank()
+                        }
                     }
                 }
                 XmlPullParser.END_TAG -> {
@@ -118,7 +167,10 @@ internal object NewsRssArticleParser {
                                 summary = (summary.ifBlank { availableText }).take(MAX_SUMMARY_LENGTH),
                                 content = availableText.take(MAX_CONTENT_LENGTH),
                                 publisher = feed.sourceName,
-                                contentCoverage = coverage
+                                contentCoverage = coverage,
+                                identity = entryIdentity.takeIf { it.isNotBlank() }?.let {
+                                    if (entryIdentityIsAtom) "atom:$it" else "rss:${feed.url}|$it"
+                                }.orEmpty()
                             )
                         }
                         insideEntry = false
@@ -126,7 +178,25 @@ internal object NewsRssArticleParser {
                 }
             }
         }
-        if (articles.isEmpty()) throw IOException("RSS 中没有解析到有效新闻条目")
+        val validRoot = when (rootElement) {
+            "rss" -> rootNamespace.isBlank() && rssVersion == "2.0" && hasRssChannel
+            "feed" -> rootNamespace == ATOM_NAMESPACE
+            // RSS 1.0 requires an RDF root and at least one item in each document.
+            "rdf" -> rootNamespace == RDF_NAMESPACE && articles.isNotEmpty()
+            else -> false
+        }
+        if (!validRoot) throw IOException("响应不是有效的 RSS/Atom XML 文档")
+        if (articles.isEmpty()) {
+            val validEmptyFeed = when (rootElement) {
+                "rss" -> rssHasTitle && rssHasLink && rssHasDescription
+                "feed" -> atomHasId && atomHasTitle && atomHasUpdated
+                else -> false
+            }
+            if (!validEmptyFeed) {
+                throw IOException("空新闻源缺少 RSS/Atom 规范要求的频道元数据")
+            }
+        }
+        // A structurally valid RSS/Atom feed may contain zero entries.
         return articles
     }
 
