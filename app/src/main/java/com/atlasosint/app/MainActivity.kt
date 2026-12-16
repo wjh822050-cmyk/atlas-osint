@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var contentContainer: LinearLayout
     private lateinit var archiveDb: NewsArchiveDbHelper
     @Volatile private var appIsForeground = false
+    @Volatile private var refreshStoppedAfterNew = false
     private val refreshInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
     private val refreshCoordinator = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_FEEDS)
@@ -99,6 +100,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         appIsForeground = true
+        refreshStoppedAfterNew = false
         NewsRefreshScheduler.cancel(this)
 
         // Load the existing local category index first. Network refresh and
@@ -142,7 +144,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         appIsForeground = false
         mainHandler.removeCallbacks(autoRefreshRunnable)
-        NewsRefreshScheduler.schedule(this)
+        if (!refreshStoppedAfterNew) NewsRefreshScheduler.schedule(this)
         activeFeedConnections.forEach { connection -> connection.disconnect() }
         super.onStop()
     }
@@ -183,6 +185,7 @@ class MainActivity : Activity() {
                     mainHandler.removeCallbacks(autoRefreshRunnable)
                     mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
                 } else {
+                    refreshStoppedAfterNew = true
                     mainHandler.removeCallbacks(autoRefreshRunnable)
                     mainHandler.post {
                         if (isFinishing || isDestroyed || !appIsForeground) return@post
@@ -197,6 +200,7 @@ class MainActivity : Activity() {
                     mainHandler.removeCallbacks(autoRefreshRunnable)
                     mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
                 } else if (inserted > 0) {
+                    refreshStoppedAfterNew = true
                     mainHandler.removeCallbacks(autoRefreshRunnable)
                     mainHandler.post {
                         if (isFinishing || isDestroyed || !appIsForeground) return@post
