@@ -39,7 +39,7 @@ internal data class NewsEventRating(
 
             val global = contains(text, listOf("全球", "世界范围", "全球范围", "worldwide", "global"))
             val crossBorder = contains(text, listOf("多个国家", "多国", "跨国", "跨境", "区域战争", "邻国", "multiple countries", "cross-border", "regional"))
-            val national = contains(text, listOf("全国", "全国性", "国家级", "全国范围", "该国", "本国", "国内", "nationwide", "national"))
+            val national = contains(text, listOf("全国", "全国性", "国家级", "全国范围", "该国", "某国", "本国", "国内", "nationwide", "national"))
             val criticalSystem = contains(text, listOf("电网", "金融结算", "支付系统", "通信网络", "供水系统", "能源供应", "医疗系统", "关键基础设施", "国家核心系统", "national grid", "financial system", "critical infrastructure"))
             val severe = contains(text, listOf("瘫痪", "崩溃", "瓦解", "灾难性", "严重冲击", "严重中断", "大规模破坏", "长期失灵", "无法恢复", "collapse", "crippled", "catastrophic", "severe disruption"))
             val widespread = contains(text, listOf("多个主要城市", "多个地区", "多个行业", "大范围", "广泛影响", "持续数周", "持续数月", "multiple regions", "multiple sectors", "widespread"))
