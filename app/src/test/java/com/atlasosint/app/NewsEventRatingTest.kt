@@ -84,6 +84,12 @@ class NewsEventRatingTest {
         ).level)
     }
 
+    @Test fun crossDomainPublicEventsAreNotLimitedToMilitaryAndPolitics() {
+        assertEquals(3, NewsEventRating.classify("多个省份遭受严重洪灾").level)
+        assertEquals(3, NewsEventRating.classify("全国学校宣布停课，教育系统启动应急安排").level)
+        assertEquals(3, NewsEventRating.classify("重大环境污染事件导致多个地区启动疏散").level)
+    }
+
     @Test fun historicalAtrocityIsNotDowngradedBecauseItIsHistorical() {
         assertEquals(4, NewsEventRating.classify("历史资料揭示南京大屠杀的更多证据").level)
     }
