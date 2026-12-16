@@ -78,20 +78,68 @@ internal data class NewsEventRating(
             val regionalStrategicEvent = crossBorder && contains(text, listOf(
                 "跨境军事打击", "导弹袭击", "入侵", "军事行动", "战争扩大", "武装冲突升级"
             ))
+            val incident = contains(text, listOf("爆炸", "枪击", "袭击", "事故", "火灾", "地震", "洪水", "坠机", "空难", "列车脱轨", "踩踏", "explosion", "shooting", "attack", "crash", "earthquake", "flood", "fire"))
+            val deaths = maxCount(text, listOf(
+                Regex("""(\\d[\\d,，]*)\\s*(?:人)?\\s*(?:死亡|死|遇难|丧生|killed|dead)"""),
+                Regex("""(?:死亡人数|遇难人数)(?:增至|达到|为|升至)?\\s*(\\d[\\d,，]*)""")
+            ))
+            val injured = maxCount(text, listOf(
+                Regex("""(?:逾|超过|近)?\\s*(\\d[\\d,，]*)\\s*(?:人)?\\s*(?:受伤|伤|injured|wounded)"""),
+                Regex("""(?:受伤人数|伤者)(?:增至|达到|为|超过|逾)?\\s*(\\d[\\d,，]*)""")
+            ))
+            val casualtyLevel = if (incident) when {
+                deaths >= 1_000 || injured >= 1_000 -> 5
+                deaths >= 100 || injured >= 500 -> 4
+                deaths >= 10 || injured >= 100 -> 3
+                deaths > 0 || injured >= 10 -> 2
+                else -> 0
+            } else 0
+            val nationalCollapse = contains(text, listOf(
+                "金融体系崩溃", "货币崩溃", "银行体系崩溃", "全国经济崩溃",
+                "financial system collapse", "currency collapse", "banking system collapse"
+            ))
+            val veryHighEvent = contains(text, listOf(
+                "核战争爆发", "全球金融体系崩溃", "全球经济体系崩溃",
+                "nuclear war begins", "global financial system collapse"
+            )) || nationalCollapse
+            val highEvent = contains(text, listOf(
+                "全面战争爆发", "全面入侵", "政变成功", "军方发动政变成功",
+                "政府垮台", "全国通信网络瘫痪", "全国大范围停电",
+                "全国金融系统瘫痪", "北约启动集体防御", "启动北约第五条",
+                "多个国家宣布断绝外交关系", "实施资本管制", "全国性银行危机",
+                "多家主要银行倒闭", "跨境导弹袭击", "跨境军事打击",
+                "full-scale war", "successful coup", "capital controls imposed"
+            ))
+            val moderateEvent = contains(text, listOf(
+                "全国大选结果", "总统选举结果", "议会选举结果", "国会选举结果",
+                "总统宣布内阁改组", "总理宣布内阁改组", "下调基准利率",
+                "上调基准利率", "央行宣布", "国家财政预算案", "签署停火协议",
+                "签署和平协议", "宣布对某国实施新制裁", "实施新制裁",
+                "国家级", "national election results", "national budget approved"
+            ))
+            val explicitlyLowImpact = explicitlyRoutine || contains(text, listOf(
+                "新款智能手机", "发布新款手机", "新品发布", "product launch",
+                "movie release", "明星恋情", "演唱会", "球赛结果"
+            ))
 
             var level = when {
-                global && catastrophicGlobal -> 5
-                broadCrossBorderImpact || nationalSystemFailure || regionalWar -> 4
-                nationalMultiSectorImpact || majorNationalChange || crossBorderMaterialChange || regionalStrategicEvent -> 3
+                veryHighEvent || (global && catastrophicGlobal) || casualtyLevel == 5 -> 5
+                highEvent || broadCrossBorderImpact || nationalSystemFailure || regionalWar || casualtyLevel == 4 -> 4
+                nationalMultiSectorImpact || majorNationalChange || crossBorderMaterialChange ||
+                    regionalStrategicEvent || moderateEvent || casualtyLevel == 3 -> 3
+                casualtyLevel == 2 -> 2
                 limitedEvent || contains(text, listOf("停电", "停产", "数据泄露", "局部交火", "地方政策实施", "城市交通中断")) -> 2
-                explicitlyRoutine -> 1
-                // Do not silently classify an unrecognized event as level one.
-                // Level two is provisional and its uncertainty is disclosed below.
+                explicitlyLowImpact -> 1
+                // Unrecognized reports are provisional level two, never silently level one.
                 else -> 2
             }
 
-            val futureOnly = eventStatus in setOf("预测", "威胁/表态", "计划/程序待进行") &&
-                !contains(text, listOf("已经发生", "已造成", "已导致", "已经实施", "正式生效", "已确认发生", "has caused", "already occurred"))
+            val hasRealizedImpact = contains(text, listOf(
+                "已经发生", "已造成", "已导致", "已经实施", "正式生效", "已确认发生",
+                "爆炸造成", "死亡", "遇难", "受伤", "瘫痪", "中断", "已签署",
+                "has caused", "already occurred"
+            ))
+            val futureOnly = eventStatus in setOf("预测", "威胁/表态", "计划/程序待进行") && !hasRealizedImpact
             if (futureOnly) level = minOf(level, 2)
 
             val scope = when {
@@ -123,6 +171,13 @@ internal data class NewsEventRating(
 
         private fun result(level: Int, evidence: String, scope: String, reason: String, uncertainty: String) =
             NewsEventRating(level, labels.getValue(level), reason, evidence, scope, "报道未提供独立核实信息", "状态不明", uncertainty)
+
+        private fun maxCount(text: String, patterns: List<Regex>): Int =
+            patterns.flatMap { pattern ->
+                pattern.findAll(text).mapNotNull { match ->
+                    match.groupValues.getOrNull(1)?.replace(",", "")?.replace("，", "")?.toIntOrNull()
+                }.toList()
+            }.maxOrNull() ?: 0
 
         private fun normalize(value: String): String =
             Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim()
