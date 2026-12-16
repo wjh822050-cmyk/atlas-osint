@@ -32,6 +32,7 @@ class NewsRefreshWorker(
         try {
             val db = NewsArchiveDbHelper.getInstance(applicationContext)
             val active = { !isStopped && !Thread.currentThread().isInterrupted }
+            var insertedCount = 0
             val round = runCancellableRefresh {
                 NewsRefreshPipeline.collectFeeds(
                     executor = feedExecutor,
@@ -39,15 +40,16 @@ class NewsRefreshWorker(
                         if (!active()) throw InterruptedException("后台新闻采集已取消")
                     },
                     onConnectionsOpened = { activeConnections.add(it) },
-                    onConnectionsClosed = { activeConnections.remove(it) }
+                    onConnectionsClosed = { activeConnections.remove(it) },
+                    onSourceCompleted = { sourceArticles ->
+                        if (!active()) throw InterruptedException("后台新闻采集已取消")
+                        insertedCount += NewsRefreshPipeline.saveNewArticles(db, sourceArticles, active)
+                    }
                 )
             }
 
-            // This is the actual number of newly inserted database rows. RSS
-            // duplicates and already archived links do not count as new news.
-            val insertedCount = runCancellableRefresh {
-                NewsRefreshPipeline.saveNewArticles(db, round.articles, active)
-            }
+            // The count is accumulated from actual inserts after each source finishes.
+            // Already archived links and duplicates from later sources do not count again.
             val decision = NewsRefreshDecision.decide(
                 insertedCount,
                 round.succeededSources,
