@@ -83,12 +83,8 @@ internal object NewsRefreshPipeline {
             var failed = 0
             repeat(sources.size) {
                 ensureActive()
-                try {
-                    val sourceArticles = completion.take().get().distinctBy { it.link }
-                    articles += sourceArticles
-                    succeeded++
-                    ensureActive()
-                    onSourceCompleted(sourceArticles)
+                val sourceArticles = try {
+                    completion.take().get().distinctBy { it.link }
                 } catch (interrupted: InterruptedException) {
                     Thread.currentThread().interrupt()
                     throw interrupted
@@ -96,7 +92,13 @@ internal object NewsRefreshPipeline {
                     throw cancelled
                 } catch (_: Exception) {
                     failed++
+                    return@repeat
                 }
+                articles += sourceArticles
+                succeeded++
+                ensureActive()
+                // Persistence/progress callback failures are pipeline failures, not feed failures.
+                onSourceCompleted(sourceArticles)
             }
             if (succeeded == 0) {
                 throw IOException("所有配置的新闻来源均采集失败（$failed/${sources.size}）")
