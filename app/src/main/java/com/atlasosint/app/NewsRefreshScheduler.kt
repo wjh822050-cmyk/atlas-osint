@@ -10,8 +10,8 @@ import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
 
 object NewsRefreshScheduler {
-    internal const val EMPTY_ROUND_COOLDOWN_MS = 5 * 60 * 1000L
-    private const val UNIQUE_WORK_NAME = "atlas-news-background-refresh-v2"
+    private const val UNIQUE_WORK_NAME = "atlas-news-background-refresh-v3"
+    private const val PREVIOUS_UNIQUE_WORK_NAME = "atlas-news-background-refresh-v2"
     private const val LEGACY_PERIODIC_WORK_NAME = "atlas-news-background-refresh"
 
     /**
@@ -20,7 +20,8 @@ object NewsRefreshScheduler {
      */
     fun schedule(context: Context) {
         val workManager = WorkManager.getInstance(context.applicationContext)
-        // Remove the previous 15-minute periodic request installed by older app versions.
+        // Remove prior cooldown chains and the legacy periodic request from older versions.
+        workManager.cancelUniqueWork(PREVIOUS_UNIQUE_WORK_NAME)
         workManager.cancelUniqueWork(LEGACY_PERIODIC_WORK_NAME)
         workManager.enqueueUniqueWork(
             UNIQUE_WORK_NAME,
@@ -29,19 +30,12 @@ object NewsRefreshScheduler {
         )
     }
 
-    internal fun scheduleNextRound(context: Context) {
-        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            UNIQUE_WORK_NAME,
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
-            buildRequest(initialDelayMs = EMPTY_ROUND_COOLDOWN_MS)
-        )
-    }
 
     internal fun stopBackgroundRefresh(context: Context) {
         // Called from the refresh executor: cancel both the new chain and any legacy periodic work
         // before releasing the shared lease.
         val workManager = WorkManager.getInstance(context.applicationContext)
-        listOf(UNIQUE_WORK_NAME, LEGACY_PERIODIC_WORK_NAME).forEach { workName ->
+        listOf(UNIQUE_WORK_NAME, PREVIOUS_UNIQUE_WORK_NAME, LEGACY_PERIODIC_WORK_NAME).forEach { workName ->
             runCatching { workManager.cancelUniqueWork(workName).result.get() }
         }
     }
@@ -55,6 +49,6 @@ object NewsRefreshScheduler {
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
         )
-        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+        .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
         .build()
 }
