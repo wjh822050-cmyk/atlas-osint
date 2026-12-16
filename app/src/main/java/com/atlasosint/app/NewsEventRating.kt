@@ -4,276 +4,134 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * Estimates the real-world significance of the event actually reported.
- *
- * This is a deterministic offline classifier, not an intelligence analyst. It
- * uses separate event-severity and demonstrated-scale signals so that a topic
- * word alone cannot make an ordinary report critical. Missing evidence is not
- * treated as proof of high impact.
+ * Deterministic offline estimate of the impact described by a news report.
+ * Verification status is metadata and never reduces the impact level.
  */
 internal data class NewsEventRating(
     val level: Int,
-    val label: String
+    val label: String,
+    val reason: String,
+    val evidence: String,
+    val scope: String,
+    val verificationStatus: String,
+    val eventStatus: String,
+    val uncertainty: String
 ) {
     companion object {
         fun classify(title: String, summary: String = "", content: String = ""): NewsEventRating {
-            val headline = normalize(title)
-            if (headline.isBlank()) return rating(1)
+            val parts = listOf(title, summary, content).map(::normalize).filter(String::isNotBlank)
+            val text = parts.joinToString("。")
+            if (text.isBlank()) return result(2, "", "范围尚不明确", "输入材料为空，暂按低置信度的临时等级显示；不能据此认定事件影响轻微。", "材料为空")
 
-            val evidence = normalize(listOf(title, summary, content).joinToString(" "))
-            if (FUTURE_EVENT_PATTERNS.any { it.containsMatchIn(headline) }) return rating(2)
-
-            val deaths = extractMaximumCount(evidence, DEATH_PATTERNS)
-            val injured = extractMaximumCount(evidence, INJURY_PATTERNS)
-            val casualtyImpact = when {
-                deaths >= 1_000 || injured >= 1_000 -> 10
-                deaths >= 100 -> 8
-                deaths >= 10 || injured >= 100 -> 6
-                deaths >= 1 || injured >= 10 -> 3
-                injured > 0 -> 1
-                else -> 0
-            }.takeIf { INCIDENT_TERMS.any(evidence::contains) } ?: 0
-
-            // Take the strongest supported event family rather than adding every
-            // overlapping keyword. This prevents keyword density from inflating a score.
-            val eventImpact = listOf(
-                score(evidence, CATASTROPHIC_EVENTS, 10),
-                score(evidence, NATIONAL_CRISIS_EVENTS, 8),
-                score(evidence, MAJOR_CONFLICT_EVENTS, 8),
-                score(evidence, SEVERE_ECONOMIC_EVENTS, 8),
-                score(evidence, MAJOR_DISASTER_EVENTS, 5),
-                score(evidence, MAJOR_INFRASTRUCTURE_EVENTS, 5),
-                score(evidence, MAJOR_CYBER_EVENTS, 5),
-                score(evidence, MAJOR_HEALTH_EVENTS, 5),
-                score(evidence, NATIONAL_POLITICAL_OUTCOMES, 4),
-                score(evidence, NATIONAL_POLITICAL_DECISIONS, 4),
-                score(evidence, MAJOR_NATIONAL_GOVERNANCE_EVENTS, 4),
-                score(evidence, INTERNATIONAL_DECISIONS, 4),
-                score(evidence, STRATEGIC_INTERNATIONAL_EVENTS, 5),
-                score(evidence, NATIONAL_ECONOMIC_DECISIONS, 4),
-                score(evidence, STRATEGIC_ECONOMIC_EVENTS, 5),
-                score(evidence, CROSS_BORDER_MILITARY_ACTIONS, 5),
-                score(evidence, REGIONAL_CONFLICT_EVENTS, 5),
-                score(evidence, OTHER_MATERIAL_EVENTS, 3)
-            ).maxOrNull() ?: 0
-
-            val scaleImpact = when {
-                WIDESPREAD_CRITICAL_DISRUPTION.any(evidence::contains) -> 4
-                WIDESPREAD_DISRUPTION.any(evidence::contains) -> 3
-                CROSS_BORDER_SCOPE.any(evidence::contains) -> 2
-                NATIONAL_SCOPE.any(evidence::contains) -> 2
-                else -> 0
+            val eventStatus = when {
+                contains(text, listOf("专家预测", "预测", "预计", "未来可能", "forecast", "projected")) -> "预测"
+                contains(text, listOf("威胁", "扬言", "不排除使用", "警告称", "threatens", "warns")) -> "威胁/表态"
+                contains(text, listOf("计划", "拟", "提议", "准备", "尚未通过", "尚未签署", "计划实施", "plans to", "proposed")) -> "计划/程序待进行"
+                contains(text, listOf("已结束", "已经结束", "当日恢复", "迅速恢复", "随后停火")) -> "已结束"
+                contains(text, listOf("持续中", "仍在进行", "连续多日", "持续受影响")) -> "持续中"
+                else -> "报道描述为已发生"
+            }
+            val verification = when {
+                contains(text, listOf("仅有匿名转述", "匿名消息人士", "尚未独立核实", "未经证实", "无法确认事实真伪", "据称", "传闻", "unverified")) -> "尚未独立核实"
+                contains(text, listOf("多来源确认", "多方证实", "已独立核实", "官方确认", "政府确认", "联合国确认", "法院确认", "confirmed by")) -> "报道明确提及确认信息"
+                else -> "报道未提供独立核实信息"
             }
 
-            val impact = maxOf(eventImpact + if (eventImpact >= 8) 0 else scaleImpact, casualtyImpact)
-            return when {
-                impact >= 10 -> rating(5)
-                impact >= 7 -> rating(4)
-                impact >= 4 -> rating(3)
-                NON_CURRENT_AFFAIRS_TERMS.any(headline::contains) -> rating(1)
-                else -> rating(2)
+            val global = contains(text, listOf("全球", "世界范围", "全球范围", "worldwide", "global"))
+            val crossBorder = contains(text, listOf("多个国家", "多国", "跨国", "跨境", "区域战争", "邻国", "multiple countries", "cross-border", "regional"))
+            val national = contains(text, listOf("全国", "全国性", "国家级", "全国范围", "nationwide", "national"))
+            val criticalSystem = contains(text, listOf("电网", "金融结算", "支付系统", "通信网络", "供水系统", "能源供应", "医疗系统", "关键基础设施", "国家核心系统", "national grid", "financial system", "critical infrastructure"))
+            val severe = contains(text, listOf("瘫痪", "崩溃", "瓦解", "灾难性", "严重冲击", "严重中断", "大规模破坏", "长期失灵", "无法恢复", "collapse", "crippled", "catastrophic", "severe disruption"))
+            val widespread = contains(text, listOf("多个主要城市", "多个地区", "多个行业", "大范围", "广泛影响", "持续数周", "持续数月", "multiple regions", "multiple sectors", "widespread"))
+
+            val explicitlyRoutine = contains(text, listOf(
+                "例行会晤", "常规人事任命", "季度产品更新", "日常会议", "常规公告",
+                "没有政策变化", "未影响其他公共服务", "迅速扑灭且无伤亡",
+                "routine meeting", "routine appointment"
+            ))
+            val limitedEvent = contains(text, listOf(
+                "局部停电", "部分区域停电", "单一工厂停产", "单一企业", "单一机构",
+                "短暂交火", "小规模网络攻击", "仅影响一处", "一个城市的部分区域",
+                "limited outage", "single facility", "localized incident"
+            ))
+            val catastrophicGlobal = contains(text, listOf(
+                "全球金融体系崩溃", "全球经济体系崩溃", "全球关键基础设施全面瘫痪",
+                "全球核战争", "全球性灾难性后果", "全球社会运行严重失序",
+                "global financial system collapse", "global nuclear war", "worldwide catastrophic"
+            ))
+            val regionalWar = contains(text, listOf(
+                "多个国家发生持续军事行动", "多国直接交战", "战争扩大并卷入多个国家",
+                "区域战争扩大", "全面入侵邻国", "regional war", "multiple countries at war"
+            ))
+            val nationalSystemFailure = national && criticalSystem && severe
+            val broadCrossBorderImpact = crossBorder && severe && (criticalSystem || widespread || regionalWar)
+            val nationalMultiSectorImpact = national && widespread &&
+                contains(text, listOf("交通", "医疗", "能源", "金融", "教育", "物流", "公共服务", "工业", "多个行业"))
+            val majorNationalChange = national && contains(text, listOf(
+                "政府垮台", "政变成功", "总统被罢免", "全国大选结果导致政权更替",
+                "宪法修正案正式生效", "全国性法律正式生效", "国家进入紧急状态"
+            ))
+            val crossBorderMaterialChange = crossBorder && contains(text, listOf(
+                "具有约束力的国际裁决", "签署和平协议", "正式实施制裁", "多国联合制裁",
+                "出口限制已生效", "贸易协议已生效", "正式断绝外交关系"
+            ))
+            val regionalStrategicEvent = crossBorder && contains(text, listOf(
+                "跨境军事打击", "导弹袭击", "入侵", "军事行动", "战争扩大", "武装冲突升级"
+            ))
+
+            var level = when {
+                global && catastrophicGlobal -> 5
+                broadCrossBorderImpact || nationalSystemFailure || regionalWar -> 4
+                nationalMultiSectorImpact || majorNationalChange || crossBorderMaterialChange || regionalStrategicEvent -> 3
+                limitedEvent || contains(text, listOf("停电", "停产", "数据泄露", "局部交火", "地方政策实施", "城市交通中断")) -> 2
+                explicitlyRoutine -> 1
+                // Do not silently classify an unrecognized event as level one.
+                // Level two is provisional and its uncertainty is disclosed below.
+                else -> 2
             }
+
+            val futureOnly = eventStatus in setOf("预测", "威胁/表态", "计划/程序待进行") &&
+                !contains(text, listOf("已经发生", "已造成", "已导致", "已经实施", "正式生效", "已确认发生", "has caused", "already occurred"))
+            if (futureOnly) level = minOf(level, 2)
+
+            val scope = when {
+                global -> "全球"
+                crossBorder -> "跨国/区域"
+                national -> "国家/多地区"
+                contains(text, listOf("城市", "省份", "地区", "区域", "city", "province")) -> "地区"
+                else -> "局部或尚不明确"
+            }
+            val reason = when (level) {
+                5 -> "报道描述全球范围的灾难性或关键系统性崩溃，达到极端影响门槛。"
+                4 -> if (nationalSystemFailure) "报道描述国家关键系统发生严重失灵，影响已超出局部且恢复困难。"
+                    else "报道描述多个国家或重要区域遭受广泛、持续的严重冲击，或重大军事冲突实质扩大。"
+                3 -> "报道描述国家级多领域影响、重大制度变化或实质跨国后果，但尚未显示关键系统性崩溃。"
+                2 -> if (futureOnly) "目前报道主要描述计划、威胁或预测；只评估公告/表态本身的现实影响，不提前计入未来后果。"
+                    else if (explicitlyRoutine) "报道描述的是常规、轻微事件，未显示明显公共服务、政策或系统性后果。"
+                    else "现有报道可见影响暂属局部或有限范围；由于事件描述或影响证据不完整，该等级为临时估计，不代表已证明影响轻微。"
+                else -> "报道明确描述的影响轻微、局部且迅速受控。"
+            }
+            val evidence = listOf(title, summary, content).firstOrNull { it.isNotBlank() }?.take(500).orEmpty()
+            val uncertainty = when {
+                verification == "尚未独立核实" -> "按报道声称的影响评级；事实尚未独立核实，不代表相关事实已被证实。"
+                futureOnly -> "事件尚处于计划、威胁或预测阶段，未将未来潜在后果计入当前影响。"
+                level == 2 && !explicitlyRoutine && !limitedEvent -> "未识别到足以确认更高等级的具体后果；需结合完整正文和后续信息重新评估。"
+                else -> "评级依据当前报道内容；后续出现新的影响事实时应重新评级。"
+            }
+            return NewsEventRating(level, labels.getValue(level), reason, evidence, scope, verification, eventStatus, uncertainty)
         }
 
-        private fun score(text: String, phrases: List<String>, value: Int): Int =
-            if (phrases.any(text::contains)) value else 0
-
-        private fun extractMaximumCount(text: String, patterns: List<Regex>): Int =
-            patterns.flatMap { pattern ->
-                pattern.findAll(text).mapNotNull { match ->
-                    match.groupValues.getOrNull(1)
-                        ?.replace(",", "")
-                        ?.replace("，", "")
-                        ?.toIntOrNull()
-                }.toList()
-            }.maxOrNull() ?: 0
+        private fun result(level: Int, evidence: String, scope: String, reason: String, uncertainty: String) =
+            NewsEventRating(level, labels.getValue(level), reason, evidence, scope, "报道未提供独立核实信息", "状态不明", uncertainty)
 
         private fun normalize(value: String): String =
-            Normalizer.normalize(value, Normalizer.Form.NFKC)
-                .lowercase(Locale.ROOT)
-                .replace(Regex("""[\t\r\n]+"""), " ")
-                .replace(Regex("""\s+"""), " ")
-                .trim()
+            Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim()
 
-        private fun rating(level: Int) = NewsEventRating(
-            level = level,
-            label = when (level) {
-                5 -> "极高"
-                4 -> "高"
-                3 -> "中等"
-                2 -> "低"
-                else -> "极低"
-            }
-        )
+        private fun contains(text: String, phrases: List<String>) = phrases.any(text::contains)
 
-        private val DEATH_PATTERNS = listOf(
-            Regex("""(\d[\d,，]*)\s*(?:人)?\s*(?:死亡|死|遇难|丧生|killed|dead)"""),
-            Regex("""(?:死亡人数|遇难人数)(?:增至|达到|为|升至)?\s*(\d[\d,，]*)""")
-        )
-        private val INJURY_PATTERNS = listOf(
-            Regex("""(?:逾|超过|近)?\s*(\d[\d,，]*)\s*(?:人)?\s*(?:受伤|伤|injured|wounded)"""),
-            Regex("""(?:受伤人数|伤者)(?:增至|达到|为|超过|逾)?\s*(\d[\d,，]*)""")
-        )
-        private val INCIDENT_TERMS = listOf(
-            "爆炸", "爆燃", "枪击", "袭击", "事故", "火灾", "地震", "洪水",
-            "坠机", "空难", "车祸", "列车脱轨", "踩踏", "冲突", "explosion",
-            "shooting", "attack", "crash", "earthquake", "flood", "fire",
-            "massacre", "casualties", "disaster"
-        )
-        private val FUTURE_EVENT_PATTERNS = listOf(
-            Regex("""(?:可能|或将|计划|拟|考虑|准备|威胁|扬言|警告称).{0,18}(?:发动|实施|发起|袭击|入侵|攻击|开战|全面战争|军事行动)"""),
-            Regex("""(?:发动|实施|发起|袭击|入侵|攻击|开战).{0,10}(?:计划|拟|可能|或将)"""),
-            Regex("""(?:plans? to|threatens? to|may launch|might launch|could launch|proposes? to).{0,45}(?:attack|invade|strike|war|military operation)"""),
-            Regex("""(?:attack|invasion|strike|war).{0,30}(?:planned|proposed|threatened|may happen)""")
-        )
-
-        private val CATASTROPHIC_EVENTS = listOf(
-            "核战争爆发", "核打击发生", "核爆炸", "世界大战爆发",
-            "金融体系崩溃", "financial system collapses",
-            "全球金融体系崩溃", "全球经济体系崩溃",
-            "nuclear war begins", "nuclear detonation", "world war breaks out",
-            "global financial system collapse"
-        )
-        private val NATIONAL_CRISIS_EVENTS = listOf(
-            "政变成功", "军方夺取政权", "政府垮台", "国家元首被推翻",
-            "国家解体", "国家崩溃", "全国进入紧急状态", "全国性金融危机",
-            "主权债务违约", "successful coup", "government collapses",
-            "national emergency declared", "sovereign default", "state collapse"
-        )
-        private val MAJOR_CONFLICT_EVENTS = listOf(
-            "全面战争爆发", "大规模武装冲突爆发", "全面入侵", "发动全面战争",
-            "跨境军事入侵", "入侵邻国", "full-scale war begins",
-            "large-scale armed conflict", "full-scale invasion",
-            "launches a full-scale war"
-        )
-        private val SEVERE_ECONOMIC_EVENTS = listOf(
-            "金融体系崩溃", "货币崩溃", "恶性通货膨胀", "全国经济崩溃",
-            "银行体系崩溃", "financial system collapses", "currency collapse",
-            "hyperinflation", "economic collapse", "banking system collapse"
-        )
-        private val MAJOR_DISASTER_EVENTS = listOf(
-            "特大地震", "强烈地震", "大型核事故", "重大核泄漏",
-            "毁灭性飓风", "特大洪灾", "大规模山火", "重大工业爆炸",
-            "major earthquake", "nuclear disaster", "catastrophic hurricane",
-            "devastating flood", "major industrial explosion"
-        )
-        private val MAJOR_INFRASTRUCTURE_EVENTS = listOf(
-            "全国电网瘫痪", "多个主要城市电网瘫痪", "全国通信网络瘫痪", "全国通信中断", "全国互联网中断",
-            "关键基础设施瘫痪", "金融系统瘫痪", "全国交通系统瘫痪",
-            "national grid collapse", "nationwide internet outage",
-            "critical infrastructure failure", "financial system disruption"
-        )
-        private val MAJOR_CYBER_EVENTS = listOf(
-            "大规模网络攻击瘫痪", "国家级网络攻击", "全国性网络攻击",
-            "关键基础设施遭网络攻击", "国家电网遭网络攻击",
-            "nationwide cyberattack", "state-wide cyberattack",
-            "cyberattack cripples critical infrastructure"
-        )
-        private val MAJOR_HEALTH_EVENTS = listOf(
-            "新型病毒全球大流行", "全球性大流行", "全国公共卫生紧急状态",
-            "国际公共卫生紧急事件", "跨国疫情暴发",
-            "global pandemic", "public health emergency of international concern",
-            "nationwide public health emergency"
-        )
-        private val NATIONAL_POLITICAL_OUTCOMES = listOf(
-            "全国大选结果", "总统选举结果", "议会选举结果", "国会选举结果",
-            "全国选举结果", "总统辞职", "总理辞职", "总统被罢免",
-            "总理被罢免", "政府正式垮台", "新政府正式组建",
-            "national election results", "president resigns", "prime minister resigns",
-            "government formally collapses"
-        )
-        private val INTERNATIONAL_DECISIONS = listOf(
-            "签署和平协议", "两国签署停火协议", "双方签署停火协议",
-            "两国政府签署停火协议", "双方政府签署停火协议", "签署停火协议",
-            "多国签署条约", "联合国安理会通过制裁", "欧盟宣布对某国实施新制裁",
-            "美国宣布对某国实施新制裁", "多国联合制裁",
-            "peace agreement signed", "ceasefire agreement signed",
-            "un security council sanctions", "multilateral sanctions imposed"
-        )
-        private val NATIONAL_POLITICAL_DECISIONS = listOf(
-            "总统宣布内阁改组", "总理宣布内阁改组",
-            "president announces cabinet reshuffle", "prime minister announces cabinet reshuffle"
-        )
-        // Broad event families capture common reporting variants, not only one exact headline.
-        private val MAJOR_NATIONAL_GOVERNANCE_EVENTS = listOf(
-            "解散国会", "解散议会", "议会宣布解散", "国会宣布解散", "提前举行全国大选", "提前举行总统选举",
-            "宣布全国紧急状态", "全国进入紧急状态", "宣布戒严", "实施全国戒严",
-            "通过新宪法", "宪法修正案通过", "全民公投决定国家地位",
-            "国家宣布退出国际组织", "政府宣布重大政治改革",
-            "parliament dissolved", "snap national election", "state of emergency declared",
-            "martial law declared", "new constitution adopted", "constitutional referendum"
-        )
-        private val STRATEGIC_INTERNATIONAL_EVENTS = listOf(
-            "多国实施全面制裁", "多国联合实施经济制裁", "联合国安理会通过强制制裁",
-            "北约启动集体防御", "启动北约第五条", "建立国际军事联盟",
-            "正式断绝外交关系", "宣布断绝外交关系", "断绝外交关系", "两国断交", "多个国家撤回外交承认",
-            "签署具有约束力的国际条约", "国际法院作出具有约束力裁决",
-            "全面禁运", "对关键能源出口实施禁运",
-            "multilateral comprehensive sanctions", "nato invokes article 5",
-            "collective defence activated", "countries sever diplomatic relations",
-            "binding international treaty signed", "comprehensive trade embargo"
-        )
-        private val STRATEGIC_ECONOMIC_EVENTS = listOf(
-            "宣布主权债务违约", "暂停偿还外债", "实施资本管制",
-            "货币大幅贬值", "本币暴跌", "银行挤兑蔓延", "主要银行倒闭",
-            "全国性银行危机", "全国性经济衰退", "政府实施紧急金融救助",
-            "sovereign debt default", "capital controls imposed",
-            "currency plunges", "major banks collapse", "nationwide banking crisis",
-            "emergency financial bailout"
-        )
-        private val REGIONAL_CONFLICT_EVENTS = listOf(
-            "地区战争爆发", "地区冲突升级为战争", "多国卷入武装冲突",
-            "冲突蔓延至多个国家", "多个国家发生交战", "大规模跨境军事行动",
-            "区域性军事冲突", "多国军队直接交战",
-            "regional war breaks out", "regional conflict escalates into war",
-            "multiple countries enter the conflict", "war spreads across borders"
-        )
-        private val NATIONAL_ECONOMIC_DECISIONS = listOf(
-            "央行宣布下调基准利率", "央行宣布上调基准利率",
-            "中央银行下调基准利率", "中央银行上调基准利率",
-            "政府公布国家财政预算案", "政府公布新一年度国家财政预算案",
-            "国会通过重大经济法案", "全国性税制改革正式实施",
-            "central bank cuts its benchmark rate",
-            "central bank raises its benchmark rate",
-            "national budget approved", "major tax reform takes effect"
-        )
-        private val CROSS_BORDER_MILITARY_ACTIONS = listOf(
-            "跨境导弹袭击", "跨境军事打击", "对邻国发动空袭",
-            "对邻国发动导弹袭击", "越境军事行动", "跨境武装袭击",
-            "cross-border missile strike", "cross-border military strike",
-            "airstrike on a neighboring country", "cross-border armed attack"
-        )
-        private val OTHER_MATERIAL_EVENTS = listOf(
-            "全国性罢工开始",
-            "全国范围大规模抗议", "重要国际条约正式生效",
-            "major nationwide strike", "large-scale nationwide protests",
-            "major international treaty takes effect"
-        )
-
-        private val WIDESPREAD_CRITICAL_DISRUPTION = listOf(
-            "全国大范围停电", "多个主要城市电网瘫痪", "全国通信网络瘫痪", "全国通信中断",
-            "全国互联网中断", "全国金融系统瘫痪", "多个国家电网瘫痪",
-            "nationwide blackout", "multiple national grids fail",
-            "nationwide communications outage"
-        )
-        private val WIDESPREAD_DISRUPTION = listOf(
-            "大范围停电", "大面积断电", "全国网络中断", "全国交通中断",
-            "大规模撤离", "大范围疏散", "供应链中断",
-            "widespread outage", "mass evacuation", "supply chain disruption"
-        )
-        private val CROSS_BORDER_SCOPE = listOf(
-            "跨境", "两国", "多国", "多个国家", "国际范围", "地区性冲突",
-            "cross-border", "multinational", "between two countries", "北约", "集体防御", "国际联盟"
-        )
-        private val NATIONAL_SCOPE = listOf(
-            "全国", "全国范围", "全国性", "全国各地", "全国实施",
-            "全国生效", "国家级", "该国", "本国", "国内", "多省", "多个主要城市", "nationwide"
-        )
-        private val NON_CURRENT_AFFAIRS_TERMS = listOf(
-            "新款手机", "新款智能手机", "新品发布", "电影上映", "电视剧开播",
-            "明星恋情", "演唱会", "球赛结果", "冠军诞生", "时尚周", "食谱",
-            "new smartphone", "product launch", "movie release", "celebrity",
-            "concert", "match result", "fashion week", "recipe"
+        private val labels = mapOf(
+            1 to "一级低影响", 2 to "二级有限影响", 3 to "三级显著影响",
+            4 to "四级重大影响", 5 to "五级极端影响"
         )
     }
 }
