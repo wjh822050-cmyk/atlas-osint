@@ -49,7 +49,15 @@ class NewsRefreshPipelineTest {
         val updatedUrl = first.copy(link = "https://example.com/news/new-url")
 
         assertEquals(1, NewsRefreshPipeline.saveNewArticles(db, listOf(first)))
+        assertEquals(1, db.getPendingNewArticleCount())
         assertEquals(0, NewsRefreshPipeline.saveNewArticles(db, listOf(updatedUrl)))
+        assertEquals(1, db.getPendingNewArticleCount())
         assertEquals(1, db.getTotalArticleCount())
+
+        // Simulate process/activity interruption before the source round reaches its decision.
+        val reopenedDb = NewsArchiveDbHelper(context)
+        assertEquals(1, reopenedDb.getPendingNewArticleCount())
+        reopenedDb.clearPendingNewArticleCount()
+        assertEquals(0, db.getPendingNewArticleCount())
     }
 }
