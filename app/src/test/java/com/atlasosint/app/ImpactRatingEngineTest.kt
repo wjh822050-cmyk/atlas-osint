@@ -98,10 +98,10 @@ class ImpactRatingEngineTest {
             if (result.ratingStatus != ImpactRatingStatus.RATED) {
                 mismatches += "$id status expected=rated actual=${result.ratingStatus}"
             }
-            assertTrue("$id level must be within 1..5", result.level in 1..5)
+            assertTrue("$id level must be within 1..5", result.requireLevel() in 1..5)
             assertTrue("$id verification status must be present", result.verificationStatus.isNotBlank())
             assertTrue("$id event status must be present", result.eventStatus.isNotBlank())
-            coveredLevels += result.level
+            coveredLevels += result.requireLevel()
         }
 
         assertEquals(setOf(1, 2, 3, 4), coveredLevels)
@@ -131,7 +131,7 @@ class ImpactRatingEngineTest {
                 content = "专家预测未来可能出现冲击，目前支付系统正常，没有实际影响。"
             )
         )
-        assertTrue(result.level in 1..3)
+        assertTrue(result.requireLevel() in 1..3)
         assertEquals("预测", result.eventStatus)
     }
 
@@ -143,7 +143,7 @@ class ImpactRatingEngineTest {
                 content = "官员称不排除使用核武器，目前没有军事行动，也没有实际破坏。"
             )
         )
-        assertTrue(result.level in 1..2)
+        assertTrue(result.requireLevel() in 1..2)
         assertEquals("威胁/表态", result.eventStatus)
     }
 
@@ -177,7 +177,7 @@ class ImpactRatingEngineTest {
                 content = "目前没有发生停电，供电系统正常运行。"
             )
         )
-        assertTrue(result.level in 1..2)
+        assertTrue(result.requireLevel() in 1..2)
         assertTrue(result.eventStatus.contains("未发生") || result.reason.contains("没有发生"))
     }
 
@@ -189,7 +189,7 @@ class ImpactRatingEngineTest {
                 content = "全球社会运行没有受到灾难性影响，全球贸易和安全机制没有瓦解。"
             )
         )
-        assertTrue(result.level < 5)
+        assertTrue(result.requireLevel() < 5)
     }
 
     @Test
@@ -200,7 +200,7 @@ class ImpactRatingEngineTest {
                 content = "多国举行例行会晤；某地区电网严重瘫痪。"
             )
         )
-        assertTrue(result.level < 4)
+        assertTrue(result.requireLevel() < 4)
     }
 
     @Test
@@ -211,7 +211,7 @@ class ImpactRatingEngineTest {
                 content = "工业生产和电网受到严重影响，多个行业持续收缩。"
             )
         )
-        assertTrue(result.level <= 2)
+        assertTrue(result.requireLevel() <= 2)
     }
 
     @Test
@@ -270,7 +270,7 @@ class ImpactRatingEngineTest {
                 content = "该中断导致医院和公共服务持续受影响，抢修困难。"
             )
         )
-        assertTrue(result.level in 2..3)
+        assertTrue(result.requireLevel() in 2..3)
     }
 
     @Test
@@ -312,4 +312,7 @@ class ImpactRatingEngineTest {
         assertTrue(result.evidence.contains("一座城市发生停电"))
         assertFalse(result.evidence.contains("背景资料"))
     }
+
+    private fun ImpactRating.requireLevel(): Int =
+        level ?: error("Expected a numeric impact level, got status=$ratingStatus")
 }
