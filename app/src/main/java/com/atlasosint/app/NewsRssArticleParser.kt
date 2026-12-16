@@ -34,6 +34,7 @@ internal object NewsRssArticleParser {
             setInput(BoundedInputStream(input, MAX_FEED_BYTES.toLong()), null)
         }
         val articles = mutableListOf<ParsedRssArticle>()
+        var rootElement = ""
         var insideEntry = false
         var title = ""
         var link = ""
@@ -47,6 +48,7 @@ internal object NewsRssArticleParser {
             when (parser.eventType) {
                 XmlPullParser.START_TAG -> {
                     val tag = parser.name.substringAfter(':').lowercase(Locale.ROOT)
+                    if (rootElement.isEmpty()) rootElement = tag
                     val namespace = parser.namespace.orEmpty()
                     if (tag == "item" || tag == "entry") {
                         insideEntry = true
@@ -126,7 +128,11 @@ internal object NewsRssArticleParser {
                 }
             }
         }
-        if (articles.isEmpty()) throw IOException("RSS 中没有解析到有效新闻条目")
+        if (rootElement !in setOf("rss", "feed", "rdf")) {
+            throw IOException("响应不是有效的 RSS/Atom XML 文档")
+        }
+        // RSS and Atom both permit a well-formed feed with zero entries. An empty
+        // result is a successful collection, not a transport or parser failure.
         return articles
     }
 
