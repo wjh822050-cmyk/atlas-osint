@@ -22,16 +22,18 @@ class NewsRefreshWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val gateToken = NewsRefreshGate.tryAcquire() ?: return@withContext Result.success()
-        var roundCompleted = false
+        // A foreground refresh owns the shared lease. Retry this worker rather
+        // than silently marking the background round complete and losing it.
+        val gateToken = NewsRefreshGate.tryAcquire() ?: return@withContext Result.retry()
+        var resumePending = true
         val feedExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_FEEDS)
         val articlePageExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_ARTICLE_PAGES)
         val activeConnections = ConcurrentHashMap.newKeySet<HttpsURLConnection>()
         try {
             val db = NewsArchiveDbHelper.getInstance(applicationContext)
-            val (round, insertedCount) = runCancellableRefresh {
-                val active = { !Thread.currentThread().isInterrupted }
-                val collected = NewsRefreshPipeline.collectFeeds(
+            val active = { !isStopped && !Thread.currentThread().isInterrupted }
+            val round = runCancellableRefresh {
+                NewsRefreshPipeline.collectFeeds(
                     executor = feedExecutor,
                     ensureActive = {
                         if (!active()) throw InterruptedException("后台新闻采集已取消")
@@ -39,48 +41,67 @@ class NewsRefreshWorker(
                     onConnectionsOpened = { activeConnections.add(it) },
                     onConnectionsClosed = { activeConnections.remove(it) }
                 )
-                val inserted = NewsRefreshPipeline.saveNewArticles(db, collected.articles, active)
-                NewsRefreshPipeline.enrichPendingArticleBodies(db, articlePageExecutor, active)
-                NewsRefreshPipeline.reclassifyArchive(db, active)
-                collected to inserted
             }
 
+            // This is the actual number of newly inserted database rows. RSS
+            // duplicates and already archived links do not count as new news.
+            val insertedCount = runCancellableRefresh {
+                NewsRefreshPipeline.saveNewArticles(db, round.articles, active)
+            }
             val decision = NewsRefreshDecision.decide(
                 insertedCount,
                 round.succeededSources,
                 round.failedSources,
                 round.totalSources
             )
-            val resumePending = NewsRefreshDecision.shouldResumePendingForeground(
-                round.succeededSources,
-                round.failedSources,
-                round.totalSources
-            )
-            if (resumePending) {
-                Log.w(
-                    TAG,
-                    "Partial background refresh: ${round.failedSources} sources failed; pending foreground refresh will run"
-                )
+            resumePending = decision == NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE
+
+            // Archive enrichment is maintenance, not part of the new-news decision.
+            try {
+                runCancellableRefresh {
+                    NewsRefreshPipeline.enrichPendingArticleBodies(db, articlePageExecutor, active)
+                    NewsRefreshPipeline.reclassifyArchive(db, active)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "Post-refresh archive maintenance failed", error)
             }
-            roundCompleted = !resumePending
-            Result.success(
-                NewsRefreshWorkerStatus.forSourceRound(
-                    decision, round.succeededSources, round.failedSources
-                )
-            )
+
+            when (decision) {
+                NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> {
+                    Log.i(TAG, "Saved $insertedCount new articles; automatic background collection stopped")
+                    Result.success(
+                        NewsRefreshWorkerStatus.forSourceRound(
+                            decision, round.succeededSources, round.failedSources
+                        )
+                    )
+                }
+                NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE -> {
+                    Log.w(TAG, "Partial background refresh: ${round.failedSources} sources failed")
+                    Result.retry()
+                }
+                NewsRefreshDecision.CONTINUE_IMMEDIATELY -> {
+                    NewsRefreshScheduler.scheduleNextRound(applicationContext)
+                    Result.success(
+                        NewsRefreshWorkerStatus.forSourceRound(
+                            decision, round.succeededSources, round.failedSources
+                        )
+                    )
+                }
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            // Keep the periodic cadence; avoid a rapid retry loop during source outages.
-            Log.e(TAG, "Background news refresh failed; waiting for the next periodic window", error)
-            Result.success(NewsRefreshWorkerStatus.forFailure(error))
+            Log.e(TAG, "Background news refresh failed; WorkManager will retry with backoff", error)
+            Result.retry()
         } finally {
             NewsRefreshWorkerCleanup.close(
                 activeConnections, feedExecutor, articlePageExecutor
             )
             // The archive helper is process-wide and shared with the foreground Activity.
             // Do not close it here: the Activity may still be using the same database.
-            NewsRefreshGate.release(gateToken, resumePending = !roundCompleted)
+            NewsRefreshGate.release(gateToken, resumePending = resumePending)
         }
     }
 
@@ -90,7 +111,6 @@ class NewsRefreshWorker(
         private const val MAX_PARALLEL_ARTICLE_PAGES = 3
     }
 }
-
 
 /** Shared cancellation and cleanup seams, kept small so worker lifecycle behavior is testable. */
 internal suspend fun <T> runCancellableRefresh(block: () -> T): T =
