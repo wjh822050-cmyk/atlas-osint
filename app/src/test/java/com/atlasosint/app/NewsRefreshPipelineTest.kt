@@ -34,6 +34,27 @@ class NewsRefreshPipelineTest {
     }
 
     @Test
+    fun versionFourteenArchiveMigratesPendingRefreshStateWithoutDroppingArticles() {
+        val context = RuntimeEnvironment.getApplication()
+        context.deleteDatabase("atlas_news_archive.db")
+        val file = context.getDatabasePath("atlas_news_archive.db")
+        file.parentFile?.mkdirs()
+        val oldDb = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null)
+        oldDb.execSQL(
+            "CREATE TABLE articles (link TEXT PRIMARY KEY NOT NULL, article_identity TEXT NOT NULL DEFAULT '')"
+        )
+        oldDb.execSQL(
+            "INSERT INTO articles(link, article_identity) VALUES('https://example.com/kept', '')"
+        )
+        oldDb.version = 14
+        oldDb.close()
+
+        val upgraded = NewsArchiveDbHelper(context)
+        assertEquals(1, upgraded.getTotalArticleCount())
+        assertEquals(0, upgraded.getPendingNewArticleCount())
+    }
+
+    @Test
     fun sameFeedIdentityWithChangedArticleUrlDoesNotCountAsNew() {
         val context = RuntimeEnvironment.getApplication()
         context.deleteDatabase("atlas_news_archive.db")
