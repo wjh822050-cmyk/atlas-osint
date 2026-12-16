@@ -66,8 +66,10 @@ class NewsRefreshWorker(
             if (insertedCount > 0) Result.success() else Result.retry()
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Exception) {
-            Result.failure()
+        } catch (_: Exception) {
+            // Collection and storage errors are incomplete checks, never evidence
+            // that no new reports exist. Retry using WorkManager's default backoff.
+            Result.retry()
         } finally {
             db.close()
         }
