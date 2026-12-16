@@ -67,7 +67,7 @@ class NewsRefreshWorker(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            Result.retry()
+            Result.failure()
         } finally {
             db.close()
         }
@@ -95,8 +95,11 @@ class NewsRefreshWorker(
         }
         val failedFeeds = results.count { it.second }
         val uniqueArticles = results.flatMap { it.first }.distinctBy { it.link }
+        if (failedFeeds > 0) {
+            throw IOException("News source collection incomplete: " + failedFeeds + "/" + fetchTasks.size + " sources failed")
+        }
         if (uniqueArticles.isEmpty()) {
-            throw IOException("All configured news sources failed: " + failedFeeds + "/" + fetchTasks.size)
+            throw IOException("No valid articles were parsed from configured news sources")
         }
         return uniqueArticles
     }
