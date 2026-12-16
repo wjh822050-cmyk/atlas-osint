@@ -68,7 +68,7 @@ class NewsRefreshWorker(
             throw cancelled
         } catch (_: Exception) {
             // Collection and storage errors are incomplete checks, never evidence
-            // that no new reports exist. Retry using WorkManager's default backoff.
+            // that no new reports exist. Retry using the configured short linear backoff.
             Result.retry()
         } finally {
             db.close()
@@ -84,7 +84,7 @@ class NewsRefreshWorker(
             GeneratedNewsSectionFeeds.all.forEach { source -> add { fetchGeneratedSection(source) } }
         }
         val results = coroutineScope {
-            val semaphore = Semaphore(12)
+            val semaphore = Semaphore(16)
             fetchTasks.map { task ->
                 async(Dispatchers.IO) {
                     semaphore.withPermit {
@@ -109,8 +109,8 @@ class NewsRefreshWorker(
     private fun fetchChosunSection(source: ChosunSectionSource): List<FeedArticle> {
         val connection = (URL(source.listingUrl).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 8_000
-            readTimeout = 12_000
+            connectTimeout = 6_000
+            readTimeout = 8_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.19.0")
             setRequestProperty("Accept", "text/html,application/xhtml+xml")
@@ -144,8 +144,8 @@ class NewsRefreshWorker(
     private fun fetchGeneratedSection(source: GeneratedNewsSectionSource): List<FeedArticle> {
         val connection = (URL(source.listingUrl).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 8_000
-            readTimeout = 12_000
+            connectTimeout = 6_000
+            readTimeout = 8_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.19.0")
             setRequestProperty("Accept", "text/html,application/xhtml+xml")
@@ -175,8 +175,8 @@ class NewsRefreshWorker(
     private fun fetchSingleFeed(feed: NewsRssFeed): List<FeedArticle> {
         val connection = (URL(feed.url).openConnection() as javax.net.ssl.HttpsURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 12_000
-            readTimeout = 15_000
+            connectTimeout = 6_000
+            readTimeout = 8_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.19.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
