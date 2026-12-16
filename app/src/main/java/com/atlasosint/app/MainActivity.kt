@@ -158,9 +158,9 @@ class MainActivity : Activity() {
         // Network waits run independently from database/UI work. A bounded pool
         // fetches subscriptions concurrently without creating one thread per feed.
         refreshCoordinator.execute {
+            var inserted = 0
             try {
                 var received = 0
-                var inserted = 0
                 fetchAllNewsArticles { batch, completed, sourceTotal, failed ->
                     if (!appIsForeground) return@fetchAllNewsArticles
                     received += batch.size
@@ -193,9 +193,15 @@ class MainActivity : Activity() {
             } catch (error: Exception) {
                 refreshInProgress.set(false)
                 showRefreshFailure(error)
-                if (appIsForeground) {
+                if (appIsForeground && inserted == 0) {
                     mainHandler.removeCallbacks(autoRefreshRunnable)
                     mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
+                } else if (inserted > 0) {
+                    mainHandler.removeCallbacks(autoRefreshRunnable)
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed || !appIsForeground) return@post
+                        statusView.text = "本轮已保存 $inserted 条新报道；自动检查已停止。"
+                    }
                 }
             }
         }
