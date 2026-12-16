@@ -1,13 +1,11 @@
 package com.atlasosint.app
 
 import android.content.Context
-import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import java.util.concurrent.TimeUnit
 
 object NewsRefreshScheduler {
     private const val UNIQUE_WORK_NAME = "atlas-news-background-refresh"
@@ -18,7 +16,6 @@ object NewsRefreshScheduler {
             .build()
         val request = OneTimeWorkRequestBuilder<NewsRefreshWorker>()
             .setConstraints(constraints)
-            .setBackoffCriteria(BackoffPolicy.LINEAR, 15, TimeUnit.MINUTES)
             .build()
 
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
