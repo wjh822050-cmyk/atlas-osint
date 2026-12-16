@@ -148,8 +148,9 @@ class NewsEventRatingTest {
                 "菲律宾副总统弹劾案表决即将举行，投票尚未进行，尚无权力变化，也没有正式裁决。", 2)
         )
         samples.forEach { sample ->
-            assertEquals(sample.id, sample.expected,
-                NewsEventRating.classify(sample.title, sample.body).level)
+            val actual = NewsEventRating.classify(sample.title, sample.body).level
+            assertEquals(sample.id + ": expected " + sample.expected + ", got " + actual,
+                sample.expected, actual)
         }
     }
 
