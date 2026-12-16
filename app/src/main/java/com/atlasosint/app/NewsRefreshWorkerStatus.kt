@@ -9,15 +9,20 @@ internal object NewsRefreshWorkerStatus {
         succeededSources: Int,
         failedSources: Int
     ): Data = when (decision) {
-        NewsRefreshDecision.RETRY_ON_NEXT_INTERVAL -> workDataOf(
-            "refresh_status" to "partial_source_failure",
+        NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> workDataOf(
+            "refresh_status" to "new_articles_found",
             "succeeded_source_count" to succeededSources,
             "failed_source_count" to failedSources
         )
-        NewsRefreshDecision.CONTINUE_ON_NEXT_INTERVAL -> workDataOf(
-            "refresh_status" to "complete",
+        NewsRefreshDecision.CONTINUE_IMMEDIATELY -> workDataOf(
+            "refresh_status" to "no_new_articles_continue",
             "succeeded_source_count" to succeededSources,
             "failed_source_count" to 0
+        )
+        NewsRefreshDecision.RETRY_AFTER_SOURCE_FAILURE -> workDataOf(
+            "refresh_status" to "partial_source_failure",
+            "succeeded_source_count" to succeededSources,
+            "failed_source_count" to failedSources
         )
     }
 
