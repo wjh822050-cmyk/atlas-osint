@@ -180,10 +180,10 @@ class MainActivity : Activity() {
                 if (inserted == 0) {
                     mainHandler.post {
                         if (isFinishing || isDestroyed || !appIsForeground) return@post
-                        statusView.text = "本轮没有发现新报道；15 分钟后继续检查。"
+                        statusView.text = "本轮没有发现新报道；继续检查。"
                     }
                     mainHandler.removeCallbacks(autoRefreshRunnable)
-                    mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
+                    mainHandler.post(autoRefreshRunnable)
                 } else {
                     refreshStoppedAfterNew = true
                     mainHandler.removeCallbacks(autoRefreshRunnable)
@@ -198,7 +198,7 @@ class MainActivity : Activity() {
                 showRefreshFailure(error)
                 if (appIsForeground && inserted == 0) {
                     mainHandler.removeCallbacks(autoRefreshRunnable)
-                    mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
+                    mainHandler.post(autoRefreshRunnable)
                 } else if (inserted > 0) {
                     refreshStoppedAfterNew = true
                     mainHandler.removeCallbacks(autoRefreshRunnable)
@@ -746,8 +746,7 @@ class MainActivity : Activity() {
     )
 
     companion object {
-        private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
-        private const val MAX_PARALLEL_FEEDS = 12
+                private const val MAX_PARALLEL_FEEDS = 12
         private const val MAX_PARALLEL_LINK_CHECKS = 8
         private const val LINK_CHECK_CACHE_MS = 24 * 60 * 60 * 1000L
         private const val CATEGORY_PAGE_SIZE = 50
