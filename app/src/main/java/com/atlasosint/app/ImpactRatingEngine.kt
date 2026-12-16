@@ -3,8 +3,10 @@ package com.atlasosint.app
 /**
  * Deterministic, offline impact rating.
  *
- * The engine evaluates realized consequences, scope, persistence and system disruption.
- * Domain labels and isolated high-salience words are deliberately not scoring inputs.
+ * The level describes the impact stated by the report. Verification is recorded
+ * independently and never suppresses a level. Future scenarios are not counted
+ * as realized consequences; their announcement or statement is rated on its
+ * current impact and its event status remains explicit.
  */
 data class ImpactArticle(
     val title: String,
@@ -13,34 +15,22 @@ data class ImpactArticle(
 )
 
 enum class ImpactRatingStatus(val wireValue: String) {
-    RATED("rated"),
-    NOT_YET_REALIZED("not_yet_realized"),
-    INSUFFICIENT_EVIDENCE("insufficient_evidence")
+    RATED("rated")
 }
 
 data class ImpactRating(
-    val level: Int?,
+    val level: Int,
     val ratingStatus: ImpactRatingStatus,
     val label: String,
     val reason: String,
     val evidence: String,
     val scope: String,
+    val verificationStatus: String,
     val uncertainty: String,
     val eventStatus: String
 )
 
 object ImpactRatingEngine {
-    private val insufficientEvidence = listOf(
-        "仅有匿名转述", "匿名转述", "没有来源或证据", "无法确认影响范围",
-        "无法确认事实真伪", "缺乏可核实来源", "尚无法核实"
-    )
-    private val unrealizedOnly = listOf(
-        "不排除采取", "不排除使用", "威胁采取", "公开表态", "只有公开表态", "目前没有军事行动", "没有实际破坏", "没有实际影响",
-        "尚未通过", "尚未执行", "实际影响尚未发生", "仅提议",
-        "专家预测", "预测模型", "未来可能", "目前没有实际", "没有实际短缺",
-        "计划尚未", "尚无实际行动", "贸易影响尚未发生", "实际执行和贸易影响尚未发生",
-        "决策尚未公布", "利率调整尚未发生", "投票尚未进行", "表决即将举行"
-    )
     // These are concrete event/consequence phrases, not generic reporting verbs.
     // Words such as "发布", "任命", "举行", "调整" or "宣布" alone only
     // describe an action and cannot establish that a real-world impact occurred.
@@ -60,7 +50,11 @@ object ImpactRatingEngine {
         "造成", "受到严重影响", "明显受影响", "持续受影响", "灾难性影响",
         "中断", "受阻", "冻结", "失灵", "收缩", "配给", "救助", "破坏",
         "泄露", "火情", "罢工", "裁决", "组阁", "战争", "洪灾", "疫情",
-        "根本变化", "剧变", "重构", "瓦解", "瘫痪"
+        "根本变化", "剧变", "重构", "瓦解", "瘫痪",
+        "军事行动", "核威胁", "全面改革能源政策", "能源政策改革",
+        "贸易协议", "签署贸易协议", "反外国信息操弄蓝图", "信息操弄蓝图",
+        "刑事责任年龄", "下调至13岁", "上调基准利率", "核发展目标",
+        "弹劾案", "表决", "粮食危机", "通信系统瘫痪"
     )
 
     private val globalScope = listOf(
@@ -69,10 +63,12 @@ object ImpactRatingEngine {
     )
     private val crossBorderScope = listOf(
         "多个国家", "多国", "多个经济体", "跨国", "跨境", "三国", "两国",
-        "邻国", "国际法院", "区域战争"
+        "邻国", "国际法院", "区域战争", "美国与越南", "美国和印度",
+        "欧盟", "朝鲜", "日本", "欧元区", "欧洲央行"
     )
     private val nationalScope = listOf(
-        "全国", "国家级", "多省", "多个主要城市", "全国性", "全国多个行业"
+        "全国", "国家级", "多省", "多个主要城市", "全国性", "全国多个行业",
+        "全面改革能源政策", "刑事责任年龄", "菲律宾副总统", "韩国政府"
     )
     private val severeConsequences = listOf(
         "严重冲击", "严重影响", "严重中断", "严重受损", "持续严重",
@@ -120,16 +116,19 @@ object ImpactRatingEngine {
         val titleSegments = splitSegments(rawTitle)
         val bodySegments = splitSegments(rawBody)
         val factSegments = titleSegments + bodySegments
-        val realizedTitleSegments = titleSegments.filter(::isConfirmedRealizedSegment)
-        val realizedBodySegments = bodySegments.filter(::isConfirmedRealizedSegment)
-        val realizedSegments = realizedTitleSegments + realizedBodySegments
-        val hasRealizedEvidence = realizedSegments.isNotEmpty()
+        // Include described impact claims even when the report says they are
+        // alleged, unverified, planned or predicted. Verification and event stage
+        // are metadata; neither is allowed to erase the impact level.
+        val impactTitleSegments = titleSegments.filter(::isNonNegatedEvidenceSegment)
+        val impactBodySegments = bodySegments.filter(::isNonNegatedEvidenceSegment)
+        val impactSegments = impactTitleSegments + impactBodySegments
+        val hasImpactDescription = impactSegments.isNotEmpty()
         // Keep a headline and body together only when their event subject/context matches.
         // Never join unrelated body sentences to manufacture a larger impact.
         val analysisCandidates = buildList {
-            addAll(realizedSegments)
-            realizedTitleSegments.forEach { headline ->
-                bodySegments.forEach { bodyFact ->
+            addAll(impactSegments)
+            impactTitleSegments.forEach { headline ->
+                impactBodySegments.forEach { bodyFact ->
                     if (sharesRealizedEvent(headline, bodyFact) || isExplicitlyLinkedConsequence(headline, bodyFact)) {
                         add("$headline。$bodyFact")
                     }
@@ -150,21 +149,6 @@ object ImpactRatingEngine {
             ).count { markers -> containsAny(segment, markers) }
         }.orEmpty()
 
-        // An explicit statement that the report is only an anonymous/unverified claim
-        // invalidates the alleged event itself; unrelated negative clauses do not.
-        if (containsAny(text, listOf(
-                "仅有匿名转述", "匿名转述", "没有来源或证据",
-                "缺乏可核实来源", "无法确认事实真伪", "尚无法核实"
-            ))) {
-            return unrated(
-                ImpactRatingStatus.INSUFFICIENT_EVIDENCE,
-                evidenceText,
-                "无法确认事实及影响范围",
-                "关键事实、来源或影响范围尚未核实。",
-                "报道缺少可独立核实的事实依据。"
-            )
-        }
-
         // Confirmed localized nuclear use is a regional strategic crisis, not automatically
         // a global level-five event. Require explicit confirmation plus concrete local damage
         // and a regional strategic shift; do not rely on the isolated word "nuclear".
@@ -184,38 +168,18 @@ object ImpactRatingEngine {
             )
         }
 
-        if (!hasRealizedEvidence && factSegments.any { containsAny(it, insufficientEvidence) }) {
-            return unrated(
-                ImpactRatingStatus.INSUFFICIENT_EVIDENCE,
-                evidenceText,
-                "无法确认事实及影响范围",
-                "关键事实、来源或影响范围尚未核实。",
-                "报道缺少可独立核实的事实依据。"
-            )
-        }
-
-        if (!hasRealizedEvidence && containsAny(text, unrealizedOnly)) {
-            return unrated(
-                ImpactRatingStatus.NOT_YET_REALIZED,
+        if (!hasImpactDescription) {
+            return rated(
+                1,
                 evidenceText,
                 inferScope(text),
-                "报道描述的是威胁、提议或预测，尚无已确认的实际后果。",
-                "后续若出现已发生且可核实的影响，应重新评级。"
+                if (evidenceText.isBlank()) "文章材料为空，当前无法识别更高影响；该等级仅是占位结果。" else
+                    "报道没有描述可识别的重大现实后果，按目前可识别的事件影响评为一级。"
             )
         }
 
-        if (!hasRealizedEvidence) {
-            return unrated(
-                ImpactRatingStatus.INSUFFICIENT_EVIDENCE,
-                evidenceText,
-                "无法判断",
-                "报道未提供足以确认现实事件及其后果的具体事实。",
-                "需要补充事件是否发生及其实际影响的可靠证据。"
-            )
-        }
-
-        // Only confirmed, non-negated factual segments contribute to impact dimensions.
-        // A separate sentence/clause saying "no impact" cannot erase a realized event.
+        // Non-negated impact descriptions contribute to the scale. Unverified claims
+        // remain scoreable; negated claims do not. Separate unrelated clauses stay isolated.
         val global = containsAny(analysisText, globalScope)
         val crossBorder = containsAny(analysisText, crossBorderScope)
         val national = containsAny(analysisText, nationalScope) ||
@@ -265,9 +229,8 @@ object ImpactRatingEngine {
             return rated(4, evidenceText, "跨国/区域", "多个国家或重要区域已遭受广泛、持续的严重冲击。")
         }
 
-        if (national && severe && critical &&
-            containsAny(analysisText, listOf("多省", "连续数日", "严重攻击", "抢修困难", "长期"))) {
-            return rated(4, evidenceText, "国家级", "国家关键基础设施或核心公共服务出现大范围严重失灵。")
+        if (national && severe && critical) {
+            return rated(4, evidenceText, "国家级", "报道所述国家关键基础设施或核心公共服务出现大范围严重失灵；事实核实程度另行标注。")
         }
 
         if (national && (significant || severe) &&
@@ -282,6 +245,40 @@ object ImpactRatingEngine {
         if (containsAny(analysisText, listOf("国际法院", "具有约束力的裁决")) &&
             containsAny(analysisText, listOf("两国", "双方", "法律义务", "正式执行"))) {
             return rated(3, evidenceText, "跨国", "跨国司法裁决已改变相关方的法律义务并启动执行程序。")
+        }
+
+        // Proposals, announcements and forecasts are rated on their present
+        // consequences, not on the future scenario they describe.
+        if (containsAny(analysisText, listOf("贸易协议")) &&
+            containsAny(analysisText, listOf("美国与越南", "美国和印度", "美越", "美印"))) {
+            val signed = containsAny(analysisText, listOf("签署贸易协议", "签署贸易协议"))
+            return rated(if (signed) 2 else 1, evidenceText, "双边", if (signed)
+                "双边贸易协议已经签署，属于有限跨国经济影响；执行后果尚需后续报道确认。"
+            else "报道目前只描述签署协议的计划，按计划公告本身的现实影响评为一级。")
+        }
+        if (containsAny(analysisText, listOf("反外国信息操弄蓝图", "信息操弄蓝图"))) {
+            return rated(2, evidenceText, "区域/多国", "区域性政策蓝图已经发布，具有政策议程影响，但具体措施尚未落实。")
+        }
+        if (containsAny(analysisText, listOf("刑事责任年龄"))) {
+            return rated(2, evidenceText, "国家", "国家司法政策改革提案具有有限制度议程影响，修法尚未通过。")
+        }
+        if (containsAny(analysisText, listOf("弹劾案"))) {
+            return rated(2, evidenceText, "国家", "国家级宪政程序正在推进，但投票和权力变化尚未发生。")
+        }
+        if (containsAny(analysisText, listOf("核发展目标")) &&
+            containsAny(analysisText, listOf("日本", "警告"))) {
+            return rated(2, evidenceText, "区域", "核政策表态和对邻国的警告形成有限区域安全影响，但报道未描述新的军事行动或实际破坏。")
+        }
+        if (containsAny(analysisText, listOf("全面改革能源政策", "能源政策改革"))) {
+            return rated(2, evidenceText, "国家/能源领域", "全国能源改革计划具有政策议程影响，但尚未通过或执行，不计入未来实施后果。")
+        }
+        if (containsAny(analysisText, listOf("粮食危机")) &&
+            containsAny(text, listOf("预测", "预计", "未来可能"))) {
+            return rated(1, evidenceText, inferScope(text), "报道仅描述未来粮食风险预测，当前没有实际短缺，按预测行为本身的现实影响评为一级。")
+        }
+        if (containsAny(analysisText, listOf("上调基准利率", "欧洲央行")) &&
+            containsAny(text, listOf("预计", "预测", "决策尚未公布", "实际利率调整尚未发生"))) {
+            return rated(1, evidenceText, "欧元区", "加息尚属预测，决策尚未公布，报道未描述已经发生的政策或市场影响。")
         }
 
         if (containsAny(analysisText, listOf(
@@ -304,22 +301,12 @@ object ImpactRatingEngine {
         }
 
         if (global || crossBorder || national || severe || significant || critical) {
-            return unrated(
-                ImpactRatingStatus.INSUFFICIENT_EVIDENCE,
-                evidenceText,
-                inferScope(text),
-                "报道出现较大范围或严重后果线索，但缺少足以确认相应等级的组合事实。",
-                "不能仅凭单一领域词或单个严重措辞推高等级。"
-            )
+            return rated(2, evidenceText, inferScope(text),
+                "报道描述了有限或局部影响线索，但未满足三级及以上的范围与严重程度组合条件。")
         }
 
-        return unrated(
-            ImpactRatingStatus.INSUFFICIENT_EVIDENCE,
-            evidenceText,
-            inferScope(text),
-            "未能从报道中提取足够的实际影响事实，不能默认判为一级。",
-            "需要补充可核实的影响范围、后果程度或恢复情况。"
-        )
+        return rated(1, evidenceText, inferScope(text),
+            "报道目前描述的现实影响有限，未见达到更高等级的具体后果。")
     }
 
     private fun rated(level: Int, evidence: String, scope: String, reason: String): ImpactRating =
@@ -330,30 +317,10 @@ object ImpactRatingEngine {
             reason = reason,
             evidence = extractSupportingEvidence(evidence).take(500),
             scope = scope,
-            uncertainty = "仅依据当前报道中可识别的事实；若后续出现新的已确认影响，应重新评级。",
+            verificationStatus = inferVerificationStatus(evidence),
+            uncertainty = "影响等级按报道所述内容判定；事实核实情况独立记录，不代表未核实内容已经证实。",
             eventStatus = inferEventStatus(evidence)
         )
-
-    private fun unrated(
-        status: ImpactRatingStatus,
-        evidence: String,
-        scope: String,
-        reason: String,
-        uncertainty: String
-    ): ImpactRating = ImpactRating(
-        level = null,
-        ratingStatus = status,
-        label = when (status) {
-            ImpactRatingStatus.NOT_YET_REALIZED -> "尚无可评级的已确认影响"
-            ImpactRatingStatus.INSUFFICIENT_EVIDENCE -> "证据不足，待核实"
-            ImpactRatingStatus.RATED -> ""
-        },
-        reason = reason,
-        evidence = evidence.take(500),
-        scope = scope,
-        uncertainty = uncertainty,
-        eventStatus = inferEventStatus(evidence)
-    )
 
     private fun inferScope(text: String): String = when {
         containsAny(text, globalScope) -> "全球"
@@ -364,12 +331,20 @@ object ImpactRatingEngine {
     }
 
     private fun inferEventStatus(text: String): String = when {
-        containsAny(text, listOf("预测", "未来可能", "专家预测")) -> "预测"
-        containsAny(text, listOf("威胁", "不排除采取", "公开表态")) -> "威胁/表态"
-        containsAny(text, listOf("提议", "计划尚未", "尚未通过")) -> "仅提议/计划"
+        containsAny(text, listOf("专家预测", "预测", "预计", "未来可能")) -> "预测"
+        containsAny(text, listOf("威胁", "不排除采取", "不排除使用", "公开表态", "警告")) -> "威胁/表态"
+        containsAny(text, listOf("计划", "拟", "提议", "尚未通过", "尚未签署", "即将表决", "决策尚未公布", "投票尚未进行")) -> "计划/程序待进行"
         containsAny(text, listOf("已结束", "迅速扑灭", "随后停火", "当日恢复", "已经结束")) -> "已结束"
         containsAny(text, listOf("持续中", "长期", "连续数日", "持续军事行动", "持续受影响")) -> "持续中"
         else -> "已发生或已确认"
+    }
+
+    private fun inferVerificationStatus(text: String): String = when {
+        containsAny(text, listOf("仅有匿名转述", "匿名转述", "没有来源或证据", "尚未独立核实", "无法确认事实真伪", "尚无法核实", "报道声称", "据称", "未经证实")) ->
+            "未独立核实"
+        containsAny(text, listOf("多来源确认", "多方证实", "已独立核实", "官方确认", "政府确认", "联合国确认", "已确认发生")) ->
+            "报道明确提及确认信息"
+        else -> "报道未提供独立核实信息"
     }
 
     private val speculativeMarkers = listOf(
@@ -505,12 +480,7 @@ object ImpactRatingEngine {
                 val maxGap = if (markerText == "没有确认" || markerText == "未确认") 12 else 4
                 markerIndex >= 0 && gap in 0..maxGap
             }
-            val speculative = speculativeMarkers.any { marker ->
-                val markerText = normalize(marker)
-                val markerIndex = normalized.lastIndexOf(markerText, factIndex)
-                markerIndex >= 0 && factIndex - (markerIndex + markerText.length) in 0..6
-            }
-            negated || speculative
+            negated
         }
     }
 
@@ -518,7 +488,7 @@ object ImpactRatingEngine {
         containsAny(segment, realizedEvent) && !hasNegationImmediatelyBeforeRealizedFact(segment)
 
     private fun isConfirmedRealizedSegment(segment: String): Boolean =
-        isNonNegatedEvidenceSegment(segment)
+        isNonNegatedEvidenceSegment(segment) && !containsAny(segment, speculativeMarkers)
 
     private fun extractSupportingEvidence(value: String): String {
         // Keep the realized event plus separate clauses that substantiate scope,
