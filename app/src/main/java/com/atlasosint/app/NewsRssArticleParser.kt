@@ -15,7 +15,8 @@ internal data class ParsedRssArticle(
     val summary: String,
     val content: String,
     val publisher: String,
-    val contentCoverage: ArticleContentCoverage
+    val contentCoverage: ArticleContentCoverage,
+    val identity: String = ""
 )
 
 /** Keeps RSS summary fields separate; no RSS field is treated as verified full article text. */
@@ -43,6 +44,7 @@ internal object NewsRssArticleParser {
         var summary = ""
         var syndicatedBody = ""
         var sourceUrl = ""
+        var entryIdentity = ""
 
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             when (parser.eventType) {
@@ -59,12 +61,18 @@ internal object NewsRssArticleParser {
                         summary = ""
                         syndicatedBody = ""
                         sourceUrl = ""
+                        entryIdentity = ""
                     } else if (insideEntry) {
                         when (tag) {
                             "title" -> title = parser.nextText().trim()
                             "source" -> {
                                 sourceUrl = parser.getAttributeValue(null, "url").orEmpty()
                                 parser.nextText()
+                            }
+                            "guid", "id" -> {
+                                if (tag == "guid" || namespace == ATOM_NAMESPACE) {
+                                    entryIdentity = parser.nextText().trim()
+                                }
                             }
                             "link" -> {
                                 val href = parser.getAttributeValue(null, "href")
@@ -120,7 +128,9 @@ internal object NewsRssArticleParser {
                                 summary = (summary.ifBlank { availableText }).take(MAX_SUMMARY_LENGTH),
                                 content = availableText.take(MAX_CONTENT_LENGTH),
                                 publisher = feed.sourceName,
-                                contentCoverage = coverage
+                                contentCoverage = coverage,
+                                identity = entryIdentity.takeIf { it.isNotBlank() }
+                                    ?.let { "${feed.url}|$it" }.orEmpty()
                             )
                         }
                         insideEntry = false
