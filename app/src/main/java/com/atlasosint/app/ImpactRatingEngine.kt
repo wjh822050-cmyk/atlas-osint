@@ -161,7 +161,8 @@ object ImpactRatingEngine {
             "联合国确认", "已确认发生",
             "专家预测", "预测", "预计", "未来可能", "可能进一步",
             "计划", "拟", "提议", "尚未通过", "尚未签署", "即将表决",
-            "威胁", "不排除使用", "公开表态", "警告"
+            "威胁", "不排除使用", "公开表态", "警告",
+            "没有发生", "未发生", "目前没有军事行动", "没有实际破坏"
         )
         val realizedOutcomeMarkers = listOf(
             "已经发生", "已发生", "已确认发生", "已经造成", "已经实施", "正式生效",
@@ -171,7 +172,8 @@ object ImpactRatingEngine {
         val futureMarkers = listOf("专家预测", "预测", "预计", "未来可能", "可能进一步")
         val adjacentQualifier = bodySegments.firstOrNull { segment ->
             containsAny(segment, metadataMarkers) &&
-                (!containsAny(segment, realizedOutcomeMarkers) || containsAny(segment, futureMarkers))
+                (!containsAny(segment, realizedOutcomeMarkers) || containsAny(segment, futureMarkers) ||
+                    hasNegationImmediatelyBeforeRealizedFact(segment))
         }.orEmpty()
         val metadataText = listOf(analysisText, adjacentQualifier)
             .filter(String::isNotBlank)
