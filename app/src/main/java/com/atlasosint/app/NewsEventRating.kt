@@ -24,11 +24,12 @@ internal data class NewsEventRating(
             if (text.isBlank()) return result(1, "", "无法判定", "没有可供评级的新闻内容；这不是对某个事件影响的判断。", "输入为空")
 
             val eventStatus = when {
+                contains(text, listOf("已结束", "已经结束", "当日恢复", "迅速恢复", "随后停火")) -> "已结束"
+                contains(text, listOf("持续中", "仍在进行", "连续多日", "持续受影响")) -> "持续中"
+                contains(text, listOf("已造成", "已经造成", "已导致", "已经发生", "已实施", "正式生效", "已签署", "爆炸造成", "跨境导弹袭击", "政变成功")) -> "已发生（报道另含后续风险描述）"
                 contains(text, listOf("专家预测", "预测", "预计", "未来可能", "forecast", "projected")) -> "预测"
                 contains(text, listOf("威胁", "扬言", "不排除使用", "警告称", "threatens", "warns")) -> "威胁/表态"
                 contains(text, listOf("计划", "拟", "提议", "准备", "尚未通过", "尚未签署", "计划实施", "plans to", "proposed")) -> "计划/程序待进行"
-                contains(text, listOf("已结束", "已经结束", "当日恢复", "迅速恢复", "随后停火")) -> "已结束"
-                contains(text, listOf("持续中", "仍在进行", "连续多日", "持续受影响")) -> "持续中"
                 else -> "报道描述为已发生"
             }
             val verification = when {
@@ -136,7 +137,7 @@ internal data class NewsEventRating(
 
             val hasRealizedImpact = contains(text, listOf(
                 "已经发生", "已造成", "已导致", "已经实施", "正式生效", "已确认发生",
-                "爆炸造成", "发动跨境导弹袭击", "跨境导弹袭击", "全面战争爆发", "政变成功", "死亡", "遇难", "受伤", "瘫痪", "中断", "已签署",
+                "已发生", "已经发生", "已造成", "已经造成", "已导致", "已经实施", "正式生效", "已确认发生", "爆炸造成", "发动跨境导弹袭击", "跨境导弹袭击", "全面战争爆发", "政变成功", "死亡", "遇难", "受伤", "已签署",
                 "has caused", "already occurred"
             ))
             val futureOnly = eventStatus in setOf("预测", "威胁/表态", "计划/程序待进行") && !hasRealizedImpact
@@ -150,16 +151,24 @@ internal data class NewsEventRating(
                 else -> "局部或尚不明确"
             }
             val reason = when (level) {
-                5 -> "报道描述全球范围的灾难性或关键系统性崩溃，达到极端影响门槛。"
-                4 -> if (nationalSystemFailure) "报道描述国家关键系统发生严重失灵，影响已超出局部且恢复困难。"
-                    else "报道描述多个国家或重要区域遭受广泛、持续的严重冲击，或重大军事冲突实质扩大。"
-                3 -> "报道描述国家级多领域影响、重大制度变化或实质跨国后果，但尚未显示关键系统性崩溃。"
+                5 -> when {
+                    casualtyLevel == 5 -> "报道所述事故造成极大规模人员伤亡，按伤亡规模评为五级。"
+                    nationalCollapse -> "报道所述国家金融、货币或银行体系发生崩溃，属于极端系统性影响。"
+                    else -> "报道描述全球范围的灾难性或关键系统性崩溃，达到极端影响门槛。"
+                }
+                4 -> when {
+                    casualtyLevel == 4 -> "报道所述事故造成大规模人员伤亡，按伤亡规模评为四级。"
+                    nationalSystemFailure -> "报道描述国家关键系统发生严重失灵，影响已超出局部且恢复困难。"
+                    else -> "报道描述多个国家或重要区域遭受广泛、持续的严重冲击，或重大军事冲突实质扩大。"
+                }
+                3 -> if (casualtyLevel == 3) "报道所述事故造成显著人员伤亡，按伤亡规模评为三级。"
+                    else "报道描述国家级多领域影响、重大制度变化或实质跨国后果，但尚未显示关键系统性崩溃。"
                 2 -> if (futureOnly) "目前报道主要描述计划、威胁或预测；只评估公告/表态本身的现实影响，不提前计入未来后果。"
                     else if (explicitlyRoutine) "报道描述的是常规、轻微事件，未显示明显公共服务、政策或系统性后果。"
                     else "现有报道可见影响暂属局部或有限范围；由于事件描述或影响证据不完整，该等级为临时估计，不代表已证明影响轻微。"
                 else -> "报道明确描述的影响轻微、局部且迅速受控。"
             }
-            val evidence = listOf(title, summary, content).firstOrNull { it.isNotBlank() }?.take(500).orEmpty()
+            val evidence = listOf(title, summary, content).filter { it.isNotBlank() }.joinToString("。").take(500)
             val uncertainty = when {
                 verification == "尚未独立核实" -> "按报道声称的影响评级；事实尚未独立核实，不代表相关事实已被证实。"
                 futureOnly -> "事件尚处于计划、威胁或预测阶段，未将未来潜在后果计入当前影响。"
