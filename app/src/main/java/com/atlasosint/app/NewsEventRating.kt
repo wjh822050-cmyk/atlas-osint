@@ -335,8 +335,8 @@ internal data class NewsEventRating(
             "widespread outage", "mass evacuation", "supply chain disruption"
         )
         private val CROSS_BORDER_SCOPE = listOf(
-            "跨境", "两国", "多国", "多个国家", "国际范围", "地区性冲突",
-            "cross-border", "multinational", "between two countries", "北约", "集体防御", "国际联盟"
+            "跨境", "邻国", "对邻国", "两国", "多国", "多个国家", "国际范围", "地区性冲突",
+            "cross-border", "neighboring country", "multinational", "between two countries", "北约", "集体防御", "国际联盟"
         )
         private val NATIONAL_SCOPE = listOf(
             "全国", "全国范围", "全国性", "全国各地", "全国实施", "全国范围内",
