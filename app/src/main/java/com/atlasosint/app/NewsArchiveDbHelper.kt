@@ -59,6 +59,10 @@ class NewsArchiveDbHelper(context: Context) :
         )
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_articles_identity ON articles(article_identity) WHERE article_identity != ''")
         db.execSQL(
+            "CREATE TABLE IF NOT EXISTS refresh_state (id INTEGER PRIMARY KEY CHECK(id = 1), pending_new_count INTEGER NOT NULL DEFAULT 0)"
+        )
+        db.execSQL("INSERT OR IGNORE INTO refresh_state(id, pending_new_count) VALUES(1, 0)")
+        db.execSQL(
             """
             CREATE TABLE IF NOT EXISTS categories (
                 name TEXT PRIMARY KEY NOT NULL,
@@ -191,6 +195,13 @@ class NewsArchiveDbHelper(context: Context) :
             db.execSQL("ALTER TABLE articles ADD COLUMN article_identity TEXT NOT NULL DEFAULT ''")
         }
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_articles_identity ON articles(article_identity) WHERE article_identity != ''")
+        if (oldVersion < 15) {
+            // Preserve new-item detection when a foreground round is interrupted mid-feed.
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS refresh_state (id INTEGER PRIMARY KEY CHECK(id = 1), pending_new_count INTEGER NOT NULL DEFAULT 0)"
+            )
+            db.execSQL("INSERT OR IGNORE INTO refresh_state(id, pending_new_count) VALUES(1, 0)")
+        }
     }
 
     fun saveArticles(articles: List<ArchivedArticle>): Int {
@@ -288,11 +299,30 @@ class NewsArchiveDbHelper(context: Context) :
                     )
                 }
             }
+            if (insertedCount > 0) {
+                db.execSQL(
+                    "UPDATE refresh_state SET pending_new_count = pending_new_count + ? WHERE id = 1",
+                    arrayOf(insertedCount)
+                )
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
         return insertedCount
+    }
+
+    fun getPendingNewArticleCount(): Int {
+        readableDatabase.rawQuery(
+            "SELECT pending_new_count FROM refresh_state WHERE id = 1",
+            null
+        ).use { cursor ->
+            return if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
+    }
+
+    fun clearPendingNewArticleCount() {
+        writableDatabase.execSQL("UPDATE refresh_state SET pending_new_count = 0 WHERE id = 1")
     }
 
     fun getKnownArticleLinks(links: List<String>): Set<String> {
@@ -526,7 +556,7 @@ class NewsArchiveDbHelper(context: Context) :
             }
 
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 14
+        private const val DATABASE_VERSION = 15
         private const val MAX_SQLITE_BIND_PARAMETERS = 400
         private const val MAX_SUMMARY_LENGTH = 400
         private const val MAX_CONTENT_LENGTH = 100_000
