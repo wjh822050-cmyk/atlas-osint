@@ -183,7 +183,7 @@ class MainActivity : Activity() {
                         mainHandler.post {
                             if (isFinishing || isDestroyed || !appIsForeground) return@post
                             statusView.text =
-                                "已检查 $completedSourceCount/$totalSourceCount 个来源；新增 $savedCount 条报道。"
+                                "已成功读取 $completedSourceCount/$totalSourceCount 个来源；新增 $savedCount 条报道。"
                         }
                     }
                     if (!appIsForeground) return@execute
