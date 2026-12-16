@@ -21,7 +21,9 @@ internal data class NewsEventRating(
             if (headline.isBlank()) return rating(1)
 
             val evidence = normalize(listOf(title, summary, content).joinToString(" "))
-            if (FUTURE_EVENT_PATTERNS.any { it.containsMatchIn(headline) }) return rating(2)
+            // A threat or proposal is not the same as a completed event, but its
+            // stated potential consequences still deserve an impact grade.
+            val futureThreat = FUTURE_EVENT_PATTERNS.any { it.containsMatchIn(headline) }
 
             val deaths = extractMaximumCount(evidence, DEATH_PATTERNS)
             val injured = extractMaximumCount(evidence, INJURY_PATTERNS)
@@ -54,8 +56,16 @@ internal data class NewsEventRating(
                 score(evidence, STRATEGIC_ECONOMIC_EVENTS, 5),
                 score(evidence, CROSS_BORDER_MILITARY_ACTIONS, 5),
                 score(evidence, REGIONAL_CONFLICT_EVENTS, 5),
-                score(evidence, OTHER_MATERIAL_EVENTS, 3)
+                score(evidence, OTHER_MATERIAL_EVENTS, 3),
+                score(evidence, MAJOR_NATIONAL_POLICY_ACTIONS, 4),
+                score(evidence, MAJOR_POLITICAL_CRISIS, 5),
+                score(evidence, MAJOR_CONFLICT_ACTIONS, 5),
+                score(evidence, LARGE_SCALE_PUBLIC_UNREST, 5),
+                score(evidence, MAJOR_INTERNATIONAL_ACTIONS, 4)
             ).maxOrNull() ?: 0
+
+            // Explicit threats/plans are graded for potential impact, not treated as completed events.
+            val futureThreatImpact = if (futureThreat) 4 else 0
 
             val scaleImpact = when {
                 WIDESPREAD_CRITICAL_DISRUPTION.any(evidence::contains) -> 4
@@ -65,7 +75,11 @@ internal data class NewsEventRating(
                 else -> 0
             }
 
-            val impact = maxOf(eventImpact + if (eventImpact >= 8) 0 else scaleImpact, casualtyImpact)
+            val impact = maxOf(
+                eventImpact + if (eventImpact >= 8) 0 else scaleImpact,
+                casualtyImpact,
+                futureThreatImpact + if (futureThreatImpact >= 8) 0 else scaleImpact
+            )
             return when {
                 impact >= 10 -> rating(5)
                 impact >= 7 -> rating(4)
@@ -273,6 +287,42 @@ internal data class NewsEventRating(
             "major international treaty takes effect"
         )
 
+        // National-level actions are material even when an article has no casualty count.
+        private val MAJOR_NATIONAL_POLICY_ACTIONS = listOf(
+            "总统签署行政命令", "签署行政命令", "行政命令正式生效", "国会通过重大法案",
+            "议会通过重大法案", "通过新法", "新法正式生效", "颁布新法律",
+            "实施全国性政策", "全国性政策正式实施", "全面加征关税", "对进口商品加征关税",
+            "实施全国性禁令", "全国范围实施禁令", "政府正式实施重大改革",
+            "executive order signed", "major national law passed", "new law takes effect",
+            "nationwide policy takes effect", "broad tariffs imposed", "nationwide ban takes effect"
+        )
+        private val MAJOR_POLITICAL_CRISIS = listOf(
+            "总统遭弹劾", "总统被弹劾", "总统被罢免", "总统被判刑", "总统被起诉",
+            "总理遭弹劾", "政府信任案未通过", "联合政府垮台", "执政联盟解体",
+            "宪法法院裁定", "最高法院作出重大裁决", "最高法院推翻",
+            "president impeached", "president removed from office", "government loses confidence vote",
+            "coalition government collapses", "constitutional court rules", "supreme court overturns"
+        )
+        private val MAJOR_CONFLICT_ACTIONS = listOf(
+            "发动大规模空袭", "发动空袭", "发射导弹袭击", "发动导弹袭击", "地面部队入侵",
+            "军队越境进攻", "占领邻国领土", "对邻国发动军事打击", "对另一国发动袭击",
+            "launches airstrikes", "launches missile strikes", "ground forces invade",
+            "cross-border offensive", "military strikes against another country"
+        )
+        private val LARGE_SCALE_PUBLIC_UNREST = listOf(
+            "全国性大规模抗议", "全国范围大规模示威", "大规模反政府抗议",
+            "数十万人参加抗议", "全国多地爆发抗议", "多地爆发大规模示威",
+            "nationwide mass protests", "large-scale anti-government protests",
+            "mass demonstrations across the country"
+        )
+        private val MAJOR_INTERNATIONAL_ACTIONS = listOf(
+            "多国联合实施制裁", "多国实施全面制裁", "对该国实施全面经济制裁",
+            "宣布全面贸易禁运", "全面贸易禁运生效", "关键能源出口禁运",
+            "正式建立军事联盟", "启动集体防御机制", "国际条约正式生效",
+            "multilateral sanctions take effect", "comprehensive trade embargo",
+            "collective defence mechanism activated", "international treaty enters into force"
+        )
+
         private val WIDESPREAD_CRITICAL_DISRUPTION = listOf(
             "全国大范围停电", "多个主要城市电网瘫痪", "全国通信网络瘫痪", "全国通信中断",
             "全国互联网中断", "全国金融系统瘫痪", "多个国家电网瘫痪",
@@ -289,8 +339,9 @@ internal data class NewsEventRating(
             "cross-border", "multinational", "between two countries", "北约", "集体防御", "国际联盟"
         )
         private val NATIONAL_SCOPE = listOf(
-            "全国", "全国范围", "全国性", "全国各地", "全国实施",
-            "全国生效", "国家级", "该国", "本国", "国内", "多省", "多个主要城市", "nationwide"
+            "全国", "全国范围", "全国性", "全国各地", "全国实施", "全国范围内",
+            "全国生效", "全境", "全行业", "国家级", "该国", "本国", "国内", "多省",
+            "多个主要城市", "多个州", "nationwide"
         )
         private val NON_CURRENT_AFFAIRS_TERMS = listOf(
             "新款手机", "新款智能手机", "新品发布", "电影上映", "电视剧开播",
