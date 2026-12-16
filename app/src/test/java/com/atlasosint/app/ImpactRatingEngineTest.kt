@@ -35,14 +35,16 @@ class ImpactRatingEngineTest {
             if (result.ratingStatus != ImpactRatingStatus.RATED) {
                 mismatches += "$id must return rated status, actual=${result.ratingStatus}"
             }
-            assertTrue("$id level must be within 1..5", result.level in 1..5)
+            val actualLevel = result.level
+                ?: error("$id unexpectedly has no identifiable event to rate")
+            assertTrue("$id level must be within 1..5", actualLevel in 1..5)
             assertFalse("$id label must not be empty", result.label.isBlank())
             assertTrue("$id must explain the decision", result.reason.isNotBlank())
             assertTrue("$id must retain supporting article text", result.evidence.isNotBlank())
             assertTrue("$id must identify scope", result.scope.isNotBlank())
             assertTrue("$id must identify verification status", result.verificationStatus.isNotBlank())
             assertTrue("$id must identify event status", result.eventStatus.isNotBlank())
-            coveredLevels += result.level
+            coveredLevels += actualLevel
         }
 
         assertEquals(setOf(1, 2, 3, 4, 5), coveredLevels)
@@ -118,6 +120,7 @@ class ImpactRatingEngineTest {
             )
         )
         assertEquals(4, result.level)
+        assertEquals("已发生（另含预测）", result.eventStatus)
     }
 
     @Test
@@ -268,6 +271,33 @@ class ImpactRatingEngineTest {
             )
         )
         assertTrue(result.level in 2..3)
+    }
+
+    @Test
+    fun emptyOrUnidentifiableMaterialIsNotInventedAsLevelOne() {
+        val empty = ImpactRatingEngine.rate(ImpactArticle(title = "", summary = "", content = ""))
+        assertEquals(ImpactRatingStatus.MATERIAL_INSUFFICIENT, empty.ratingStatus)
+        assertEquals(null, empty.level)
+        assertEquals("暂无可评级材料", empty.label)
+        assertFalse(empty.label.contains("待核实"))
+
+        val unrelated = ImpactRatingEngine.rate(
+            ImpactArticle(title = "市场观察", content = "评论员讨论未来趋势，但没有描述具体事件。")
+        )
+        assertEquals(ImpactRatingStatus.MATERIAL_INSUFFICIENT, unrelated.ratingStatus)
+        assertEquals(null, unrelated.level)
+    }
+
+    @Test
+    fun unrelatedVerificationClaimDoesNotUpgradePrimaryEventVerification() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "报道声称全国通信系统瘫痪",
+                content = "仅有匿名转述，无法确认影响范围。另一起事件已由官方确认。"
+            )
+        )
+        assertEquals("未独立核实", result.verificationStatus)
+        assertEquals(4, result.level)
     }
 
     @Test
