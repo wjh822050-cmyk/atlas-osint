@@ -27,6 +27,7 @@ class NewsRefreshWorker(
         val gateToken = NewsRefreshGate.tryAcquire() ?: return@withContext Result.retry()
         var archiveDb: NewsArchiveDbHelper? = null
         var foundNewArticles = false
+        var completedRoundSuccessfully = false
         try {
             val db = NewsArchiveDbHelper(applicationContext)
             archiveDb = db
@@ -68,7 +69,7 @@ class NewsRefreshWorker(
                     )
                 })
             }
-            when (NewsRefreshDecision.decide(insertedCount, round.succeededSources, round.failedSources, NewsSourceCatalog.all.size)) {
+            val result = when (NewsRefreshDecision.decide(insertedCount, round.succeededSources, round.failedSources, NewsSourceCatalog.all.size)) {
                 NewsRefreshDecision.STOP_AFTER_NEW_ARTICLES -> {
                     foundNewArticles = true
                     Result.success()
@@ -80,6 +81,8 @@ class NewsRefreshWorker(
                     Result.success()
                 }
             }
+            completedRoundSuccessfully = round.failedSources == 0 && round.succeededSources == NewsSourceCatalog.all.size
+            result
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -87,7 +90,11 @@ class NewsRefreshWorker(
             else if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.failure()
         } finally {
             archiveDb?.close()
-            NewsRefreshGate.release(gateToken, resumePending = !foundNewArticles)
+            NewsRefreshGate.release(
+                gateToken,
+                // A completed worker round already satisfied any waiting foreground refresh.
+                resumePending = !completedRoundSuccessfully && !foundNewArticles
+            )
         }
     }
 
