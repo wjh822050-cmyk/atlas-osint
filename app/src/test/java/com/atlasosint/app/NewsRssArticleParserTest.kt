@@ -40,7 +40,6 @@ class NewsRssArticleParserTest {
         val xml = """<feed xmlns="http://www.w3.org/2005/Atom">
             <id>tag:example.com,2026:feed</id><title>示例源</title>
             <updated>2026-12-16T08:00:00Z</updated>
-            <author><name>Example News</name></author>
             </feed>"""
         assertTrue(NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).isEmpty())
     }
