@@ -20,6 +20,12 @@ class NewsRssArticleParserTest {
         assertTrue(NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).isEmpty())
     }
 
+    @Test(expected = IOException::class)
+    fun rssDocumentWithoutChannelIsRejected() {
+        val xml = """<rss version="2.0"><item><title>not a valid channel structure</title></item></rss>"""
+        NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed)
+    }
+
     @Test
     fun validEmptyAtomFeedReturnsAnEmptyList() {
         val xml = """<feed xmlns="http://www.w3.org/2005/Atom"><title>示例源</title></feed>"""
@@ -53,7 +59,7 @@ class NewsRssArticleParserTest {
             <description>摘要</description>
             </item></channel></rss>"""
         val article = NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).single()
-        assertEquals("${feed.url}|tag:example.com,2026:news-42", article.identity)
+        assertEquals("rss:${feed.url}|tag:example.com,2026:news-42", article.identity)
     }
 
     @Test
@@ -63,7 +69,7 @@ class NewsRssArticleParserTest {
             <link href="https://example.com/article/atom-id"/><summary>摘要</summary>
             </entry></feed>"""
         val article = NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).single()
-        assertEquals("${feed.url}|tag:example.com,2026:entry-8", article.identity)
+        assertEquals("atom:tag:example.com,2026:entry-8", article.identity)
     }
 
     @Test
