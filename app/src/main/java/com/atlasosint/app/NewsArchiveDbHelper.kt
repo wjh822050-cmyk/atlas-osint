@@ -159,11 +159,17 @@ class NewsArchiveDbHelper(context: Context) :
         }
     }
 
-    fun saveArticles(articles: List<ArchivedArticle>) {
+    fun saveArticles(articles: List<ArchivedArticle>): Int {
         val db = writableDatabase
+        var newlyInserted = 0
         db.beginTransaction()
         try {
             articles.forEach { article ->
+                val existedBefore = db.rawQuery(
+                    "SELECT 1 FROM articles WHERE link = ? LIMIT 1",
+                    arrayOf(article.link)
+                ).use { it.moveToFirst() }
+                if (!existedBefore) newlyInserted++
                 val categories = article.categories
                     .map { it.trim() }
                     .filter { it.isNotBlank() }
@@ -212,6 +218,7 @@ class NewsArchiveDbHelper(context: Context) :
         } finally {
             db.endTransaction()
         }
+        return newlyInserted
     }
 
     fun getKnownArticleLinks(links: List<String>): Set<String> {
