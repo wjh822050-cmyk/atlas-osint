@@ -1,7 +1,6 @@
 package com.atlasosint.app
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.graphics.Color
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -238,12 +237,6 @@ class MainActivity : Activity() {
                     publisher = article.publisher
                 )
             })
-            classifiedArticles.forEach { article ->
-                archiveDb.saveImpactRating(
-                    article.link,
-                    NewsEventRating.classify(article.title, article.summary, article.content)
-                )
-            }
             val counts = archiveDb.getCategoryCounts()
             val totalArchived = archiveDb.getTotalArticleCount()
             cacheCategoryCounts(counts)
@@ -381,12 +374,7 @@ class MainActivity : Activity() {
         // First render the locally archived page. Link checks run only after
         // the titles are visible and can never hold the category screen blank.
         executor.execute {
-            val matches = archiveDb.getArticlesByCategory(category, CATEGORY_PAGE_SIZE, offset).map { article ->
-                val rating = article.impactRating ?: NewsEventRating.classify(
-                    article.title, article.summary, article.content
-                ).also { archiveDb.saveImpactRating(article.link, it) }
-                article.copy(impactRating = rating)
-            }
+            val matches = archiveDb.getArticlesByCategory(category, CATEGORY_PAGE_SIZE, offset)
             mainHandler.post {
                 categoryLoading = false
                 if (isFinishing || isDestroyed || !appIsForeground || selectedCategory != category) return@post
@@ -421,17 +409,6 @@ class MainActivity : Activity() {
                         setTextColor(Color.rgb(35, 91, 145))
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     })
-                    article.impactRating?.let { rating ->
-                        titleLine.addView(TextView(this).apply {
-                            text = "${rating.label}影响"
-                            textSize = 12f
-                            setTextColor(impactRatingColor(rating.level))
-                            setPadding(8, 3, 0, 0)
-                            isClickable = true
-                            contentDescription = "实际影响等级${rating.level}级，点击查看判断依据"
-                            setOnClickListener { showImpactRatingDetails(rating) }
-                        })
-                    }
                     row.addView(titleLine)
                     row.addView(TextView(this).apply {
                         text = "发布时间：${NewsPublicationTime.display(article.publishedAt)}"
@@ -483,22 +460,6 @@ class MainActivity : Activity() {
                 }
             }
         }
-    }
-
-    private fun showImpactRatingDetails(rating: ArticleImpactRating) {
-        AlertDialog.Builder(this)
-            .setTitle("实际影响评级：${rating.label}（${rating.level}/5）")
-            .setMessage("${rating.rationale}\n\n识别依据：${rating.evidence}")
-            .setPositiveButton("关闭", null)
-            .show()
-    }
-
-    private fun impactRatingColor(level: Int): Int = when (level) {
-        5 -> Color.rgb(183, 28, 28)
-        4 -> Color.rgb(198, 83, 0)
-        3 -> Color.rgb(156, 111, 0)
-        2 -> Color.rgb(90, 100, 112)
-        else -> Color.rgb(120, 128, 138)
     }
 
     private fun isArticleLinkReachable(link: String): Boolean {
