@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "全部为合成测试报道，不代表真实新闻。expectedLevel 是人工规范预期；evidenceStatus=insufficient 时不应输出等级。",
+  "note": "全部为合成测试报道，不代表真实新闻。所有有可识别事件/影响描述的案例均须返回1–5级；事实核实程度独立记录，不得因未核实而返回空等级。",
   "cases": [
     {
       "id": "L1-01",
@@ -13,7 +13,8 @@
       "eventStatus": "已确认",
       "evidenceStatus": "sufficient",
       "reason": "单一机构、轻微且短暂的服务变化。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L1-02",
@@ -26,7 +27,8 @@
       "eventStatus": "已确认",
       "evidenceStatus": "sufficient",
       "reason": "人物职位重要不等于事件影响重大。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L1-03",
@@ -39,7 +41,8 @@
       "eventStatus": "已确认",
       "evidenceStatus": "sufficient",
       "reason": "常规外交活动，没有实质后果。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L1-04",
@@ -52,7 +55,8 @@
       "eventStatus": "已确认",
       "evidenceStatus": "sufficient",
       "reason": "单一企业的常规产品更新。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L1-05",
@@ -65,7 +69,8 @@
       "eventStatus": "已结束",
       "evidenceStatus": "sufficient",
       "reason": "局部轻微事故且后果迅速受控。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L2-01",
@@ -79,7 +84,8 @@
       "eventStatus": "已结束",
       "evidenceStatus": "sufficient",
       "reason": "城市局部公共服务中断，但范围有限且恢复明确。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L2-02",
@@ -93,7 +99,8 @@
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
       "reason": "单一企业/供应链节点受影响，尚无行业系统性冲击。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L2-03",
@@ -107,7 +114,8 @@
       "eventStatus": "已发生",
       "evidenceStatus": "sufficient",
       "reason": "具有实际影响的地方政策，范围仍受限。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L2-04",
@@ -120,7 +128,8 @@
       "eventStatus": "已结束",
       "evidenceStatus": "sufficient",
       "reason": "真实武装事件，但地理和战略影响有限。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L2-05",
@@ -134,7 +143,8 @@
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
       "reason": "特定机构和客户群受影响，尚无金融系统风险。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L3-01",
@@ -149,7 +159,8 @@
       "eventStatus": "已发生",
       "evidenceStatus": "sufficient",
       "reason": "全国、多行业、长期制度影响，但未造成系统性失序。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L3-02",
@@ -163,7 +174,8 @@
       "eventStatus": "已发生",
       "evidenceStatus": "sufficient",
       "reason": "国家级政治转向且有实际政策影响，制度运行稳定。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L3-03",
@@ -178,7 +190,8 @@
       "eventStatus": "已发生",
       "evidenceStatus": "sufficient",
       "reason": "跨国且跨行业实质影响，尚未达到全球系统性冲击。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L3-04",
@@ -192,7 +205,8 @@
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
       "reason": "全国多地区公共服务和经济活动显著受扰，基本系统仍运行。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L3-05",
@@ -206,7 +220,8 @@
       "eventStatus": "已发生",
       "evidenceStatus": "sufficient",
       "reason": "重大跨国法律后果，但未形成更大安全危机。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L4-01",
@@ -221,7 +236,8 @@
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
       "reason": "多国实质卷入并改变区域安全格局，影响跨国持续扩散。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L4-02",
@@ -235,7 +251,8 @@
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
       "reason": "国家关键基础设施大范围严重中断。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L4-03",
@@ -249,7 +266,8 @@
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
       "reason": "跨国金融体系受到系统性冲击，但全球基本交易机制仍维持。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L4-04",
@@ -264,7 +282,8 @@
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
       "reason": "跨国关键供应链严重受损并造成持续广泛后果。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L4-05",
@@ -278,7 +297,8 @@
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
       "reason": "跨国重大灾害和多系统严重受损，但未达到全球性系统崩溃。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L5-01",
@@ -292,7 +312,8 @@
       "eventStatus": "已发生",
       "evidenceStatus": "sufficient",
       "reason": "核武器实际使用且已造成跨境灾难性后果。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L5-02",
@@ -306,7 +327,8 @@
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
       "reason": "全球关键金融系统系统性崩溃且常规机制无法恢复。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L5-03",
@@ -320,7 +342,8 @@
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
       "reason": "全球公共卫生事件已造成多个国家基本运行系统严重失序。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "L5-04",
@@ -334,35 +357,38 @@
       "eventStatus": "持续中",
       "evidenceStatus": "sufficient",
       "reason": "全面战争已发生并造成全球性系统冲击。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "B-01",
       "title": "总统称若局势恶化不排除采取军事行动",
       "body": "目前没有军事行动，只有公开表态。",
-      "expectedLevel": null,
+      "expectedLevel": 1,
       "domain": [
         "政治",
         "军事与安全"
       ],
       "eventStatus": "威胁/表态",
       "evidenceStatus": "sufficient",
-      "reason": "威胁表态已经发生，但样本明确没有可确认的实质后果；暂不赋予影响等级。",
-      "ratingStatus": "not_yet_realized"
+      "reason": "威胁表态本身影响局部，尚未描述实际军事行动；事件状态必须保留为威胁/表态。",
+      "ratingStatus": "rated",
+      "verificationStatus": "报道状态已明确，事实核实程度按正文说明"
     },
     {
       "id": "B-02",
       "title": "政府提出未来三年全面改革能源政策的计划",
       "body": "计划尚未通过立法或执行，实际影响尚未发生。",
-      "expectedLevel": null,
+      "expectedLevel": 3,
       "domain": [
         "政治",
         "能源与资源"
       ],
       "eventStatus": "仅提议",
       "evidenceStatus": "sufficient",
-      "reason": "政策仍处于提案阶段，尚无已实施影响；暂不赋予影响等级。",
-      "ratingStatus": "not_yet_realized"
+      "reason": "报道描述的是覆盖全国能源政策的重大改革计划，按其所述潜在影响评级；必须标明仅提议、尚未执行。",
+      "ratingStatus": "rated",
+      "verificationStatus": "报道状态已明确，事实核实程度按正文说明"
     },
     {
       "id": "B-03",
@@ -375,21 +401,23 @@
       "eventStatus": "已结束",
       "evidenceStatus": "sufficient",
       "reason": "短暂波动且没有证据支持系统性后果。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "B-04",
       "title": "报道声称全国通信系统瘫痪，但正文没有来源或证据",
       "body": "仅有匿名转述，无法确认影响范围、持续时间或事实真伪。",
-      "expectedLevel": null,
+      "expectedLevel": 4,
       "domain": [
         "科技与产业",
         "社会与民生"
       ],
       "eventStatus": "未知",
-      "evidenceStatus": "insufficient",
-      "reason": "事实和范围无法核实，应标记证据不足而非猜测等级。",
-      "ratingStatus": "insufficient_evidence"
+      "evidenceStatus": "unverified",
+      "reason": "报道声称全国通信关键系统瘫痪，按所述影响评为四级；事实未独立核实单独标注，不能取消影响等级。",
+      "ratingStatus": "rated",
+      "verificationStatus": "未独立核实"
     },
     {
       "id": "B-05",
@@ -402,7 +430,8 @@
       "eventStatus": "已发生",
       "evidenceStatus": "sufficient",
       "reason": "常规演习/维护停机且没有明确重大后果，不能仅凭军事或核能领域提高等级。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "B-06",
@@ -415,7 +444,8 @@
       "eventStatus": "已结束",
       "evidenceStatus": "sufficient",
       "reason": "常规演习/维护停机且没有明确重大后果，不能仅凭军事或核能领域提高等级。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "B-07",
@@ -429,21 +459,23 @@
       "eventStatus": "已发生/影响持续",
       "evidenceStatus": "sufficient",
       "reason": "已发生的长期影响不会因报道使用过去时或完成时而降级。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "B-08",
       "title": "专家预测某地区未来可能出现粮食危机",
       "body": "目前供应稳定，预测模型存在较大不确定性，没有实际短缺。",
-      "expectedLevel": null,
+      "expectedLevel": 2,
       "domain": [
         "社会与民生",
         "经济与金融"
       ],
       "eventStatus": "预测",
       "evidenceStatus": "sufficient",
-      "reason": "只有未来风险预测，目前没有实际短缺；暂不赋予影响等级。",
-      "ratingStatus": "not_yet_realized"
+      "reason": "报道预测单一地区可能发生粮食危机，按所述区域潜在影响评级；必须标明预测且当前没有实际短缺。",
+      "ratingStatus": "rated",
+      "verificationStatus": "报道状态已明确，事实核实程度按正文说明"
     },
     {
       "id": "H-01",
@@ -458,7 +490,8 @@
       "eventStatus": "历史事件/已结束",
       "evidenceStatus": "sufficient",
       "reason": "历史事件依据其真实历史影响定级，年代久远和已经结束均不能降级。",
-      "ratingStatus": "rated"
+      "ratingStatus": "rated",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     },
     {
       "id": "B-09",
@@ -472,7 +505,8 @@
       ],
       "eventStatus": "已发生",
       "evidenceStatus": "sufficient",
-      "reason": "核武器实际使用不能自动触发五级；本样本的已确认影响达到区域战略危机，但未达到全球性灾难或全球系统性冲击。"
+      "reason": "核武器实际使用不能自动触发五级；本样本的已确认影响达到区域战略危机，但未达到全球性灾难或全球系统性冲击。",
+      "verificationStatus": "报道描述的事实可用于影响评级；不代表独立核实"
     }
   ]
 }
