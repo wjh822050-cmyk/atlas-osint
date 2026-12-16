@@ -16,7 +16,10 @@ class NewsRssArticleParserTest {
 
     @Test
     fun validEmptyRssFeedReturnsAnEmptyList() {
-        val xml = """<rss version="2.0"><channel><title>示例源</title></channel></rss>"""
+        val xml = """<rss version="2.0"><channel>
+            <title>示例源</title><link>https://feeds.example.com/</link>
+            <description>测试新闻源</description>
+            </channel></rss>"""
         assertTrue(NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).isEmpty())
     }
 
@@ -28,8 +31,24 @@ class NewsRssArticleParserTest {
 
     @Test
     fun validEmptyAtomFeedReturnsAnEmptyList() {
-        val xml = """<feed xmlns="http://www.w3.org/2005/Atom"><title>示例源</title></feed>"""
+        val xml = """<feed xmlns="http://www.w3.org/2005/Atom">
+            <id>tag:example.com,2026:feed</id><title>示例源</title>
+            <updated>2026-12-16T08:00:00Z</updated>
+            <author><name>Example News</name></author>
+            </feed>"""
         assertTrue(NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed).isEmpty())
+    }
+
+    @Test(expected = IOException::class)
+    fun emptyRssFeedMissingRequiredChannelMetadataIsRejected() {
+        val xml = """<rss version="2.0"><channel><title>不完整源</title></channel></rss>"""
+        NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed)
+    }
+
+    @Test(expected = IOException::class)
+    fun emptyAtomFeedMissingRequiredMetadataIsRejected() {
+        val xml = """<feed xmlns="http://www.w3.org/2005/Atom"><title>不完整源</title></feed>"""
+        NewsRssArticleParser.parse(ByteArrayInputStream(xml.toByteArray()), feed)
     }
 
     @Test(expected = IOException::class)
