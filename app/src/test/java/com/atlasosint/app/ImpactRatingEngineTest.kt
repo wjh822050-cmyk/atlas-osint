@@ -301,6 +301,18 @@ class ImpactRatingEngineTest {
     }
 
     @Test
+    fun nearbyOfficialConfirmationIsRetainedForThePrimaryEvent() {
+        val result = ImpactRatingEngine.rate(
+            ImpactArticle(
+                title = "全国通信系统瘫痪",
+                content = "政府官方确认全国通信系统发生大范围中断。"
+            )
+        )
+        assertEquals("报道明确提及确认信息", result.verificationStatus)
+        assertEquals(4, result.level)
+    }
+
+    @Test
     fun evidenceTextContainsSupportingFactsInsteadOfOnlyAnArticlePrefix() {
         val filler = "背景资料没有提供影响证据。".repeat(90)
         val result = ImpactRatingEngine.rate(
