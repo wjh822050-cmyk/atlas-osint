@@ -75,8 +75,8 @@ internal object NewsEventRating {
             Regex("""national election results|parliament dissolved|constitutional court rules"""),
             Regex("""ceasefire agreement signed|peace agreement signed|nationwide protests"""),
             Regex("""central bank raises rates|central bank cuts rates|major data breach"""),
-            Regex("""(?:全国|国家层面|国家级|全国范围).{0,18}(?:实施|宣布|通过|发生|爆发|关闭|中断|停运|停产|疏散|撤离|抗议|罢工|污染|疫情|禁令|改革|裁决|封锁)"""),
-            Regex("""(?:多个省份|多地|多个主要城市).{0,18}(?:爆发|发生|停运|中断|受灾|疏散|撤离|抗议|罢工|污染|停产|关闭)"""),
+            Regex("""(?:全国|国家层面|国家级|全国范围).{0,18}(?:实施|宣布|通过|发生|爆发|关闭|中断|停运|停产|停课|停学|疏散|撤离|抗议|罢工|污染|疫情|禁令|改革|裁决|封锁)"""),
+            Regex("""(?:多个省份|多地|多个城市|多个主要城市).{0,18}(?:爆发|发生|遭受|停运|中断|受灾|疏散|撤离|抗议|罢工|污染|停产|关闭)"""),
             Regex("""(?:重大|严重|大规模).{0,12}(?:环境污染|石油泄漏|生态破坏|网络攻击|数据泄露|疫情暴发|公共卫生事件|交通中断|能源短缺)"""),
             Regex("""(?:跨国|跨境|多国|国际).{0,18}(?:行动|协议|冲突|制裁|禁运|攻击|事故|疫情|合作|谈判|诉讼|裁决|中断|封锁)""")
         )),
