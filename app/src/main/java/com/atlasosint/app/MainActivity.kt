@@ -173,9 +173,17 @@ class MainActivity : Activity() {
                 var retryAfterFailure = false
                 try {
                     var savedCount = 0
+                    var completedSourceCount = 0
+                    val totalSourceCount = NewsSourceCatalog.all.size
                     val round = fetchAllNewsArticles { sourceArticles ->
                         if (!appIsForeground) throw InterruptedException("应用已离开前台，停止处理新闻")
                         savedCount += processFetchedArticles(sourceArticles)
+                        completedSourceCount++
+                        mainHandler.post {
+                            if (isFinishing || isDestroyed || !appIsForeground) return@post
+                            statusView.text =
+                                "已检查 $completedSourceCount/$totalSourceCount 个来源；新增 $savedCount 条报道。"
+                        }
                     }
                     if (!appIsForeground) return@execute
                     val decision = NewsRefreshDecision.decide(
