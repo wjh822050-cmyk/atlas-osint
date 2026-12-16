@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     @Volatile private var appIsForeground = false
     @Volatile private var refreshGateToken: Long? = null
     @Volatile private var stoppedAfterNewArticles = false
+    @Volatile private var scheduleBackgroundAfterStop = false
     private val failureRetryRunnable = Runnable {
         if (appIsForeground && !isFinishing && !isDestroyed && !stoppedAfterNewArticles) loadNewsFeeds()
     }
@@ -131,31 +132,30 @@ class MainActivity : Activity() {
         // Each app opening starts one immediate check. The next check is
         // determined only by the result of the current complete source round.
         stoppedAfterNewArticles = false
+        scheduleBackgroundAfterStop = false
         mainHandler.removeCallbacks(failureRetryRunnable)
         loadNewsFeeds()
     }
 
     override fun onStop() {
         appIsForeground = false
+        scheduleBackgroundAfterStop = true
         mainHandler.removeCallbacks(failureRetryRunnable)
         NewsRefreshGate.cancelPending(pendingRefreshCallback)
         activeFeedTaskRegistry.stopAndCancel()
         activeFeedConnections.forEach { connection -> connection.disconnect() }
-        // Once the foreground session ends, WorkManager takes over. A new
-        // article found in this session suppresses background continuation.
-        if (!stoppedAfterNewArticles) {
-            runCatching { NewsRefreshScheduler.schedule(this) }
-                .onFailure { android.util.Log.e("MainActivity", "Could not schedule background refresh", it) }
-        }
+        // Do not start the background worker while this Activity still owns
+        // the refresh lease. The worker is scheduled as soon as that lease exits.
+        if (!refreshInProgress) scheduleBackgroundIfNeeded()
         super.onStop()
     }
 
-    private val pendingRefreshCallback: (Boolean) -> Unit = {
-        // The current lease owner already decides whether collection continues.
-        // A waiting foreground request only refreshes the local archive UI.
+    private val pendingRefreshCallback: (Boolean) -> Unit = { shouldRefresh ->
+        // A failed or cancelled background round must hand the pending foreground
+        // request back to the Activity. A successful round already owns continuation.
         mainHandler.post {
             if (appIsForeground && !isFinishing && !isDestroyed) {
-                refreshCategoryCountsFromArchive()
+                if (shouldRefresh) loadNewsFeeds() else refreshCategoryCountsFromArchive()
             }
         }
     }
@@ -218,6 +218,7 @@ class MainActivity : Activity() {
                     if (appIsForeground) showRefreshFailure(error)
                 } finally {
                     releaseRefreshGate(gateToken, resumePending = !roundCompleted)
+                    scheduleBackgroundIfNeeded()
                 }
 
                 if (appIsForeground && !isFinishing && !isDestroyed && repeatImmediately) {
@@ -229,9 +230,18 @@ class MainActivity : Activity() {
             }
         } catch (error: Exception) {
             releaseRefreshGate(gateToken, resumePending = false)
+            scheduleBackgroundIfNeeded()
             showRefreshFailure(error)
             mainHandler.removeCallbacks(failureRetryRunnable)
             mainHandler.postDelayed(failureRetryRunnable, REFRESH_FAILURE_BACKOFF_MS)
+        }
+    }
+
+    private fun scheduleBackgroundIfNeeded() {
+        if (!appIsForeground && scheduleBackgroundAfterStop && !stoppedAfterNewArticles) {
+            scheduleBackgroundAfterStop = false
+            runCatching { NewsRefreshScheduler.schedule(applicationContext) }
+                .onFailure { android.util.Log.e("MainActivity", "Could not schedule background refresh", it) }
         }
     }
 
