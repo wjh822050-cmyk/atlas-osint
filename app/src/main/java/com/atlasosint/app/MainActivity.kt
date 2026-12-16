@@ -587,8 +587,8 @@ class MainActivity : Activity() {
     private fun fetchChosunSection(source: ChosunSectionSource): List<NewsFeedArticle> {
         val connection = (URL(source.listingUrl).openConnection() as HttpsURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 8_000
-            readTimeout = 12_000
+            connectTimeout = 6_000
+            readTimeout = 8_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.20.0")
             setRequestProperty("Accept", "text/html,application/xhtml+xml")
@@ -614,8 +614,8 @@ class MainActivity : Activity() {
     private fun fetchGeneratedSection(source: GeneratedNewsSectionSource): List<NewsFeedArticle> {
         val connection = (URL(source.listingUrl).openConnection() as HttpsURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 8_000
-            readTimeout = 12_000
+            connectTimeout = 6_000
+            readTimeout = 8_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.20.0")
             setRequestProperty("Accept", "text/html,application/xhtml+xml")
@@ -641,8 +641,8 @@ class MainActivity : Activity() {
     private fun fetchSingleNewsFeed(feed: NewsRssFeed): List<NewsFeedArticle> {
         val connection = (URL(feed.url).openConnection() as HttpsURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 10_000
-            readTimeout = 12_000
+            connectTimeout = 6_000
+            readTimeout = 8_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.20.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
@@ -783,7 +783,7 @@ class MainActivity : Activity() {
     )
 
     companion object {
-                private const val MAX_PARALLEL_FEEDS = 12
+                private const val MAX_PARALLEL_FEEDS = 16
         private const val MAX_PARALLEL_LINK_CHECKS = 8
         private const val LINK_CHECK_CACHE_MS = 24 * 60 * 60 * 1000L
         private const val CATEGORY_PAGE_SIZE = 50
