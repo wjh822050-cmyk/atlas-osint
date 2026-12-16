@@ -202,8 +202,9 @@ object NewsEventRating {
             eventLevel = maxOf(eventLevel, 3)
         }
 
-        val scopeBoost = if (eventLevel == 3 && crossBorderScope.any(headline::contains)) 1 else 0
-        val level = maxOf(eventLevel + scopeBoost, casualtyLevel).coerceIn(1, 5)
+        // Geographic reach is evidence, not an automatic severity upgrade.
+        // Cross-border scope alone must not turn an otherwise level-3 event into level 4.
+        val level = maxOf(eventLevel, casualtyLevel).coerceIn(1, 5)
         val futureOnly = futureMarkers.any(text::contains) && matches.isEmpty() &&
             eventLevel == 0 && casualtyLevel == 0
         val highConsequencePlan = listOf(
