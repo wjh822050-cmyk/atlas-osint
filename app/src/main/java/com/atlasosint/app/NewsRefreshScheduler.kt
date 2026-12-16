@@ -15,8 +15,8 @@ object NewsRefreshScheduler {
     private const val LEGACY_PERIODIC_WORK_NAME = "atlas-news-background-refresh"
 
     /**
-     * Background work is one-shot, not periodic. The worker chains another
-     * one-shot request only after every source succeeds and the archive gains no article.
+     * Background work retries the same unique request after an empty successful round.
+     * A round that saves a new article completes successfully and the worker chain stops.
      */
     fun schedule(context: Context) {
         val workManager = WorkManager.getInstance(context.applicationContext)
@@ -40,10 +40,7 @@ object NewsRefreshScheduler {
         }
     }
 
-    private fun buildRequest(initialDelayMs: Long = 0L) = OneTimeWorkRequestBuilder<NewsRefreshWorker>()
-        .apply {
-            if (initialDelayMs > 0L) setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
-        }
+    private fun buildRequest() = OneTimeWorkRequestBuilder<NewsRefreshWorker>()
         .setConstraints(
             Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
