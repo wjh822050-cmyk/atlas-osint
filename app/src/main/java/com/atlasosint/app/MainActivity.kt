@@ -191,7 +191,7 @@ class MainActivity : Activity() {
                             mainHandler.post { if (appIsForeground) statusView.text = "本轮有 ${round.failedSources}/${round.totalSources} 个来源失败；稍后重试。" }
                         }
                         NewsRefreshDecision.RETRY_AFTER_NO_NEW_ARTICLES -> {
-                            continueAfterEmptyRound = true
+                            continueAfterEmptyRound = NewsRefreshDecision.RETRY_AFTER_NO_NEW_ARTICLES.shouldContinueForegroundRefresh()
                             mainHandler.post { if (appIsForeground) statusView.text = "全部 ${round.totalSources} 个新闻源均已完成，没有新报道；立即开始下一轮检查。" }
                         }
                     }
