@@ -52,7 +52,8 @@ internal object NewsEventRating {
             Regex("""种族灭绝|大规模屠杀|大屠杀|反人类罪行"""),
             Regex("""majority of the national grid fails|nationwide banking crisis|sovereign debt default"""),
             Regex("""full.scale invasion|full.scale war|government collapses|successful coup"""),
-            Regex("""genocide|crimes against humanity|global internet outage""")
+            Regex("""genocide|crimes against humanity|global internet outage"""),
+            Regex("""(?:国家级|全国).{0,12}(?:能源系统|电力系统|供水系统|铁路系统|金融系统)(?:瘫痪|崩溃|全面中断)""")
         )),
         Rule(3, "具有全国性、跨地区或重要公共后果的事件", listOf(
             Regex("""(?:总统|总理|首相|政府).{0,12}(?:辞职|下台|改组内阁|解散政府)"""),
@@ -73,7 +74,11 @@ internal object NewsEventRating {
             Regex("""重大科技突破(?:改变|影响)关键产业|关键技术出口全面受限"""),
             Regex("""national election results|parliament dissolved|constitutional court rules"""),
             Regex("""ceasefire agreement signed|peace agreement signed|nationwide protests"""),
-            Regex("""central bank raises rates|central bank cuts rates|major data breach""")
+            Regex("""central bank raises rates|central bank cuts rates|major data breach"""),
+            Regex("""(?:全国|国家层面|国家级|全国范围).{0,18}(?:实施|宣布|通过|发生|爆发|关闭|中断|停运|停产|疏散|撤离|抗议|罢工|污染|疫情|禁令|改革|裁决|封锁)"""),
+            Regex("""(?:多个省份|多地|多个主要城市).{0,18}(?:爆发|发生|停运|中断|受灾|疏散|撤离|抗议|罢工|污染|停产|关闭)"""),
+            Regex("""(?:重大|严重|大规模).{0,12}(?:环境污染|石油泄漏|生态破坏|网络攻击|数据泄露|疫情暴发|公共卫生事件|交通中断|能源短缺)"""),
+            Regex("""(?:跨国|跨境|多国|国际).{0,18}(?:行动|协议|冲突|制裁|禁运|攻击|事故|疫情|合作|谈判|诉讼|裁决|中断|封锁)""")
         )),
         Rule(2, "存在具体事件，但目前体现为局部或有限影响", listOf(
             Regex("""(?:当地|地方|单一城市|一个地区).{0,12}(?:事故|火灾|爆炸|停电|抗议|罢工)"""),
