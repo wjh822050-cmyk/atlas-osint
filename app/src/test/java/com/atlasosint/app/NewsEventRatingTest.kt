@@ -166,6 +166,12 @@ class NewsEventRatingTest {
         assertEquals(5, NewsEventRating.classify("全球互联网基础设施全面瘫痪").level)
     }
 
+    @Test fun unrelatedRoutineMentionInBodyDoesNotDowngradeTheReportedEvent() {
+        assertEquals(2, NewsEventRating.classify(
+            "地方公共政策调整方案公布",
+            "另一则消息提到某公司发布新款智能手机。" 
+        ).level)
+    }
     @Test fun rationaleExplainsTheContentSignals() {
         val rating = NewsEventRating.classify("全国通信网络瘫痪，多个主要城市断网")
         assertEquals(4, rating.level)
