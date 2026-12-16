@@ -21,7 +21,7 @@ internal data class NewsEventRating(
         fun classify(title: String, summary: String = "", content: String = ""): NewsEventRating {
             val parts = listOf(title, summary, content).map(::normalize).filter(String::isNotBlank)
             val text = parts.joinToString("。")
-            if (text.isBlank()) return result(2, "", "范围尚不明确", "输入材料为空，暂按低置信度的临时等级显示；不能据此认定事件影响轻微。", "材料为空")
+            if (text.isBlank()) return result(1, "", "无法判定", "没有可供评级的新闻内容；这不是对某个事件影响的判断。", "输入为空")
 
             val eventStatus = when {
                 contains(text, listOf("专家预测", "预测", "预计", "未来可能", "forecast", "projected")) -> "预测"
@@ -104,7 +104,7 @@ internal data class NewsEventRating(
             )) || nationalCollapse
             val highEvent = contains(text, listOf(
                 "全面战争爆发", "全面入侵", "政变成功", "军方发动政变成功",
-                "政府垮台", "全国通信网络瘫痪", "全国大范围停电",
+                "政府垮台", "全国进入紧急状态", "全国通信网络瘫痪", "全国大范围停电",
                 "全国金融系统瘫痪", "北约启动集体防御", "启动北约第五条",
                 "多个国家宣布断绝外交关系", "实施资本管制", "全国性银行危机",
                 "多家主要银行倒闭", "跨境导弹袭击", "跨境军事打击",
