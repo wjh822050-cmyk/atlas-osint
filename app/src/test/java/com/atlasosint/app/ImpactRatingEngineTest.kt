@@ -6,8 +6,13 @@ import org.junit.Test
 
 class ImpactRatingEngineTest {
     @Test
-    fun startsWithAnEmptyCalibrationReferenceSet() {
-        assertTrue(ImpactRatingEngine.REFERENCES.isEmpty())
+    fun activatesAllSixtyApprovedLevelOneCalibrationReferences() {
+        assertEquals(60, ImpactRatingEngine.REFERENCES.size)
+        assertTrue(ImpactRatingEngine.REFERENCES.all { it.level == 1 })
+        assertEquals(
+            ImpactRatingEngine.LEVEL_ONE_CANDIDATES.map { it.title }.toSet(),
+            ImpactRatingEngine.REFERENCES.map { it.title }.toSet()
+        )
     }
 
     @Test
