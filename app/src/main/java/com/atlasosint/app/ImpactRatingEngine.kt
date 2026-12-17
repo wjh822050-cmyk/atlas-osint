@@ -401,7 +401,7 @@ internal object ImpactRatingEngine {
             "Summerland community gathers for School Beautification Day",
             "https://www.coastalview.com/news/summerland-community-gathers-for-school-beautification-day/article_162bd03b-a867-49ae-a01a-7e4824556674.html",
             1
-        ),
+        )
     )
 
 
