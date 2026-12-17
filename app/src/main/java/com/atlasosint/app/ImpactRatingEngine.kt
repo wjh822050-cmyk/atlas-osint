@@ -627,7 +627,63 @@ internal object ImpactRatingEngine {
         "美国对主要进口商品加征关税引发贸易伙伴反制措施"
     )
 
-    // The 100 level-one, 100 level-two and 50 level-three user-approved examples form the active
+
+    // Fourth user-approved level-three batch: 50 additional title-level calibration examples.
+    // These are stored separately so the two 50-item batches can be counted and audited.
+    internal val LEVEL_THREE_SECOND_BATCH_TITLES = listOf(
+        "美国加州 Providence Santa Rosa 医院护士举行罢工",
+        "美国 Henry Ford Genesys 医院护士结束长期罢工",
+        "美国 Allina Health 医生举行罢工争取首份集体合同",
+        "美国 Cleveland Clinic Lutheran 医院员工结束罢工",
+        "美国 Allina Health 临终关怀护士举行罢工",
+        "美国 Prime Healthcare 四家医院员工举行联合罢工",
+        "美国 Mount Nittany 医疗中心护士举行罢工",
+        "美国 Brigham and Women's 医院护士举行罢工",
+        "美国 Ascension 医院护士举行短期罢工",
+        "美国 MyMichigan 医疗中心护士举行罢工",
+        "美国芝加哥 St. Mary of Nazareth 医院护士举行罢工",
+        "美国缅因州 Houlton 地区医院护士举行罢工",
+        "美国新奥尔良大学医学中心护士举行罢工",
+        "美国 MultiCare Yakima 医院技术人员结束罢工",
+        "美国 Kaiser Permanente 医疗人员举行声援罢工",
+        "西班牙 Acosol 水务公司遭遇网络攻击",
+        "美国 fairlife 乳制品生产业务因勒索软件暂停",
+        "美国 Boston Scientific 医疗设备企业发生网络安全事件",
+        "日本 T&K TOKA 涂料企业遭勒索软件攻击",
+        "马来西亚丹戎帕拉帕斯港遭网络攻击",
+        "俄罗斯 Piskarevsky 乳品厂遭遇网络攻击",
+        "德国 LABERTALER 饮料企业遭勒索软件攻击",
+        "瑞士 Stadler Rail 供应商数据交换平台遭入侵",
+        "美国 Abbott 癌症诊断业务发生数据泄露事件",
+        "美国北卡罗来纳州港口遭网络攻击",
+        "法国 CEVA Logistics 欧洲仓库遭网络攻击",
+        "美国科罗拉多州两家小型水务机构遭网络入侵",
+        "美国南达科他州 Rapid City 污水处理设施遭网络攻击",
+        "美国密歇根州部分供水系统遭网络攻击",
+        "美国新泽西州供水系统自动化控制遭网络攻击",
+        "美国环保署调整区域雾霾治理规则",
+        "美国环保署推迟部分饮用水 PFAS 标准合规期限",
+        "美国煤灰处置规则拟给予部分燃煤电厂延期",
+        "美国天然气设施甲烷排放监管规则发生调整",
+        "美国新污染源审查许可规则发生变化",
+        "美国联邦能源监管委员会推进区域输电规划",
+        "美国阿拉斯加国家石油储备区油气租赁政策调整",
+        "美国清洁汽车排放监管规则面临重新调整",
+        "美国部分州空气污染治理计划遭到环保组织挑战",
+        "美国联邦海上风电项目审批政策发生变化",
+        "美国特拉华州 E-ZPass 客户网站因安全事件暂停服务",
+        "美国 Cook County 法院系统遭网络攻击，电子立案服务受影响",
+        "美国阿拉巴马州退休系统因网络攻击暂时关闭线上服务",
+        "美国德克萨斯州环保委员会网络事件导致多个IT系统停运",
+        "美国西北佛罗里达州飓风后邮政投递暂停",
+        "美国纽约州医院员工集体谈判影响原定罢工安排",
+        "美国纽约州法院就酒店员工最低工资案件作出赔偿裁决",
+        "美国特拉华州竞选财务披露法律诉讼获得上诉法院裁决",
+        "美国联邦法院审理州级医疗执照对跨州远程医疗的影响",
+        "美国联邦法院审理铁路公司与芝加哥通勤铁路运营权纠纷"
+    )
+
+    // The 100 level-one, 100 level-two and 100 level-three user-approved examples form the active
     // calibration reference set. Each incoming article is still scored independently.
     internal val REFERENCES = LEVEL_ONE_CANDIDATES.map { candidate ->
         Reference(title = candidate.title, level = candidate.level)
