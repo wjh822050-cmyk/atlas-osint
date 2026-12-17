@@ -392,10 +392,59 @@ internal object ImpactRatingEngine {
         )
     )
 
-    // All 60 user-approved level-one samples are active calibration references.
-    // Each incoming article is independently compared against these reviewed examples.
+
+
+    // Additional 40 user-approved level-one calibration examples.
+    // These are title-level references; source metadata is not fabricated.
+    internal val LEVEL_ONE_ADDITIONAL_TITLES = listOf(
+        "Webb City男子庆祝100岁生日",
+        "Mishawaka居民Elsie DeMeulenaere庆祝100岁生日",
+        "Melksham居民Audrey Barber庆祝100岁生日",
+        "Nottingham居民Miriam Tomlinson庆祝100岁生日",
+        "Raunds居民Edith Partrick庆祝100岁生日",
+        "Orinda居民Helen Vurek庆祝100岁生日",
+        "Cottage Grove居民Maxine Aldridge庆祝100岁生日",
+        "Bedford居民Paul King庆祝90岁生日",
+        "一名当地居民获得视觉艺术奖",
+        "一名当地居民通过植物分享活动联系邻居",
+        "Brookhaven学生年度艺术展",
+        "Parsons摄影艺术比赛",
+        "Monmouth公共图书馆Tiny Art Show获奖者公布",
+        "弗吉尼亚地区青少年艺术展获奖者公布",
+        "Lincoln Parish学校学生艺术展",
+        "Bay Village学生获得PTA艺术比赛奖项",
+        "Cooperstown小学创办学生报纸",
+        "Peterborough儿童自然主题绘画比赛",
+        "学生为当地社区创作壁画",
+        "学生参加地方社区志愿美化活动",
+        "Norwood举办Art in Bloom花艺展",
+        "Cohasset图书馆举办Books in Bloom花艺展",
+        "Needham图书馆举办Art in Bloom",
+        "Wollaston图书馆举办Petals & Pages活动",
+        "社区花园俱乐部举办Scarecrow Contest并捐款",
+        "Ipswich居民开展植物交换活动",
+        "Malden社区花园举办年度植物交换",
+        "Port St. Joe花园俱乐部举办花展",
+        "Westmont图书馆花园获得团队合作奖",
+        "一名居民在家门外建立免费植物分享箱",
+        "11岁男孩创办社区周报",
+        "学生为养老社区创办双周报",
+        "Tinc Road小学学生捐赠小型图书馆",
+        "青少年在图书馆参加每周音乐表演活动",
+        "当地居民赢得健康老龄化艺术奖",
+        "学生获得地方作文比赛奖项",
+        "当地学校举行年度钓鱼比赛",
+        "当地社区举办写作比赛并公布获奖作品",
+        "当地学校举办学生艺术展",
+        "当地居民组织社区花园种植活动"
+    )
+
+    // All 100 user-approved level-one examples are active calibration references.
+    // Each incoming article is independently compared against this complete sample set.
     internal val REFERENCES = LEVEL_ONE_CANDIDATES.map { candidate ->
         Reference(title = candidate.title, level = candidate.level)
+    } + LEVEL_ONE_ADDITIONAL_TITLES.map { title ->
+        Reference(title = title, level = 1)
     }
 
     private val activeReferences = REFERENCES
