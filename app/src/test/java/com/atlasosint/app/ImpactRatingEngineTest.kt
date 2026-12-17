@@ -6,23 +6,25 @@ import org.junit.Test
 
 class ImpactRatingEngineTest {
     @Test
-    fun activatesOneHundredLevelOneOneHundredLevelTwoAndFiftyLevelThreeCalibrationReferences() {
-        assertEquals(250, ImpactRatingEngine.REFERENCES.size)
-        assertEquals(250, ImpactRatingEngine.REFERENCES.map { it.title }.distinct().size)
+    fun activatesOneHundredLevelOneOneHundredLevelTwoAndOneHundredLevelThreeCalibrationReferences() {
+        assertEquals(300, ImpactRatingEngine.REFERENCES.size)
+        assertEquals(300, ImpactRatingEngine.REFERENCES.map { it.title }.distinct().size)
         assertEquals(36, ImpactRatingEngine.LEVEL_ONE_ADDITIONAL_TITLES.size)
         assertEquals(50, ImpactRatingEngine.LEVEL_TWO_ADDITIONAL_TITLES.size)
         assertEquals(50, ImpactRatingEngine.LEVEL_TWO_SECOND_BATCH_TITLES.size)
         assertEquals(100, ImpactRatingEngine.REFERENCES.count { it.level == 1 })
         assertEquals(100, ImpactRatingEngine.REFERENCES.count { it.level == 2 })
         assertEquals(50, ImpactRatingEngine.LEVEL_THREE_TITLES.size)
-        assertEquals(50, ImpactRatingEngine.REFERENCES.count { it.level == 3 })
+        assertEquals(50, ImpactRatingEngine.LEVEL_THREE_SECOND_BATCH_TITLES.size)
+        assertEquals(100, ImpactRatingEngine.REFERENCES.count { it.level == 3 })
         assertEquals(
             (
                 ImpactRatingEngine.LEVEL_ONE_CANDIDATES.map { it.title } +
                     ImpactRatingEngine.LEVEL_ONE_ADDITIONAL_TITLES +
                     ImpactRatingEngine.LEVEL_TWO_ADDITIONAL_TITLES +
                     ImpactRatingEngine.LEVEL_TWO_SECOND_BATCH_TITLES +
-                    ImpactRatingEngine.LEVEL_THREE_TITLES
+                    ImpactRatingEngine.LEVEL_THREE_TITLES +
+                    ImpactRatingEngine.LEVEL_THREE_SECOND_BATCH_TITLES
             ).toSet(),
             ImpactRatingEngine.REFERENCES.map { it.title }.toSet()
         )
