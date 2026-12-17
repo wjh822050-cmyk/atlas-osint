@@ -39,19 +39,22 @@ internal object ImpactRatingEngine {
         Reference("法国最高法院驳回玛丽娜·勒庞的宪法申诉", 4)
     )
 
-    private val referenceVectors: List<Map<String, Double>> by lazy {
-        REFERENCES.map { vectorize(it.title, 1.0) }
+    private val referenceFeatureSets: List<Set<String>> by lazy {
+        REFERENCES.map { extractFeatures(it.title).keys }
     }
     private val inverseDocumentFrequency: Map<String, Double> by lazy {
         val documentFrequency = mutableMapOf<String, Int>()
-        referenceVectors.forEach { vector ->
-            vector.keys.forEach { feature ->
+        referenceFeatureSets.forEach { features ->
+            features.forEach { feature ->
                 documentFrequency[feature] = (documentFrequency[feature] ?: 0) + 1
             }
         }
         documentFrequency.mapValues { (_, count) ->
             ln((REFERENCES.size + 1.0) / (count + 1.0)) + 1.0
         }
+    }
+    private val referenceVectors: List<Map<String, Double>> by lazy {
+        REFERENCES.map { vectorize(it.title, 1.0) }
     }
 
     fun rate(title: String, summary: String = "", body: String = ""): Int {
@@ -86,6 +89,16 @@ internal object ImpactRatingEngine {
             .trim()
         if (normalized.isBlank()) return emptyMap()
 
+        val counts = extractFeatures(normalized)
+        if (counts.isEmpty()) return emptyMap()
+
+        // Sublinear term frequency keeps repeated body wording from dominating.
+        return counts.mapValues { (feature, count) ->
+            (1.0 + ln(count)) * (inverseDocumentFrequency[feature] ?: 1.0) * fieldWeight
+        }
+    }
+
+    private fun extractFeatures(normalized: String): Map<String, Double> {
         val counts = mutableMapOf<String, Double>()
         val cjkRuns = Regex("[\\u4E00-\\u9FFF]+")
         cjkRuns.findAll(normalized).forEach { match ->
@@ -102,12 +115,7 @@ internal object ImpactRatingEngine {
             val feature = "w:" + match.value
             counts[feature] = (counts[feature] ?: 0.0) + 1.0
         }
-        if (counts.isEmpty()) return emptyMap()
-
-        // Sublinear term frequency keeps repeated body wording from dominating.
-        return counts.mapValues { (feature, count) ->
-            (1.0 + ln(count)) * (inverseDocumentFrequency[feature] ?: 1.0) * fieldWeight
-        }
+        return counts
     }
 
     private fun cosine(left: Map<String, Double>, right: Map<String, Double>): Double {
