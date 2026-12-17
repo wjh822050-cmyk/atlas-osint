@@ -8,6 +8,8 @@ class ImpactRatingEngineTest {
     @Test
     fun activatesAllOneHundredApprovedLevelOneCalibrationReferences() {
         assertEquals(100, ImpactRatingEngine.REFERENCES.size)
+        assertEquals(100, ImpactRatingEngine.REFERENCES.map { it.title }.distinct().size)
+        assertEquals(40, ImpactRatingEngine.LEVEL_ONE_ADDITIONAL_TITLES.size)
         assertTrue(ImpactRatingEngine.REFERENCES.all { it.level == 1 })
         assertEquals(
             (
