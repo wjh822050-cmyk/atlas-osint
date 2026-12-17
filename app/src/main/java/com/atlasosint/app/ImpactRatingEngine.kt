@@ -398,11 +398,7 @@ internal object ImpactRatingEngine {
     // These are title-level references; source metadata is not fabricated.
     internal val LEVEL_ONE_ADDITIONAL_TITLES = listOf(
         "Webb City男子庆祝100岁生日",
-        "Raunds居民Edith Partrick庆祝100岁生日",
-        "Orinda居民Helen Vurek庆祝100岁生日",
         "Nottingham居民Miriam Tomlinson庆祝100岁生日",
-        "Raunds居民Edith Partrick庆祝100岁生日",
-        "Orinda居民Helen Vurek庆祝100岁生日",
         "Cottage Grove居民Maxine Aldridge庆祝100岁生日",
         "Bedford居民Paul King庆祝90岁生日",
         "一名当地居民获得视觉艺术奖",
