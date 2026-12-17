@@ -11,6 +11,15 @@ class ImpactRatingEngineTest {
     }
 
     @Test
+    fun storesTwelveUniqueLevelOneCandidatesWithSourceUrls() {
+        val candidates = ImpactRatingEngine.LEVEL_ONE_CANDIDATES
+        assertEquals(12, candidates.size)
+        assertEquals(12, candidates.map { it.sourceUrl }.distinct().size)
+        assertTrue(candidates.all { it.level == 1 })
+        assertTrue(candidates.all { it.sourceUrl.startsWith("https://") })
+    }
+
+    @Test
     fun everyArticleReceivesAnIndependentOneToFiveLevel() {
         val first = ImpactRatingEngine.rate(
             "某国央行宣布调整基准利率",
