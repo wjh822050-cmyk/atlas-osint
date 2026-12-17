@@ -6,9 +6,9 @@ import org.junit.Test
 
 class ImpactRatingEngineTest {
     @Test
-    fun activatesOneHundredSamplesForLevelsOneThroughFour() {
-        assertEquals(400, ImpactRatingEngine.REFERENCES.size)
-        assertEquals(400, ImpactRatingEngine.REFERENCES.map { it.title }.distinct().size)
+    fun activatesOneHundredSamplesForLevelsOneThroughFive() {
+        assertEquals(500, ImpactRatingEngine.REFERENCES.size)
+        assertEquals(500, ImpactRatingEngine.REFERENCES.map { it.title }.distinct().size)
         assertEquals(36, ImpactRatingEngine.LEVEL_ONE_ADDITIONAL_TITLES.size)
         assertEquals(50, ImpactRatingEngine.LEVEL_TWO_ADDITIONAL_TITLES.size)
         assertEquals(50, ImpactRatingEngine.LEVEL_TWO_SECOND_BATCH_TITLES.size)
@@ -19,6 +19,8 @@ class ImpactRatingEngineTest {
         assertEquals(100, ImpactRatingEngine.REFERENCES.count { it.level == 3 })
         assertEquals(100, ImpactRatingEngine.LEVEL_FOUR_TITLES.size)
         assertEquals(100, ImpactRatingEngine.REFERENCES.count { it.level == 4 })
+        assertEquals(100, ImpactRatingEngine.LEVEL_FIVE_TITLES.size)
+        assertEquals(100, ImpactRatingEngine.REFERENCES.count { it.level == 5 })
         assertEquals(
             (
                 ImpactRatingEngine.LEVEL_ONE_CANDIDATES.map { it.title } +
@@ -27,7 +29,8 @@ class ImpactRatingEngineTest {
                     ImpactRatingEngine.LEVEL_TWO_SECOND_BATCH_TITLES +
                     ImpactRatingEngine.LEVEL_THREE_TITLES +
                     ImpactRatingEngine.LEVEL_THREE_SECOND_BATCH_TITLES +
-                    ImpactRatingEngine.LEVEL_FOUR_TITLES
+                    ImpactRatingEngine.LEVEL_FOUR_TITLES +
+                    ImpactRatingEngine.LEVEL_FIVE_TITLES
             ).toSet(),
             ImpactRatingEngine.REFERENCES.map { it.title }.toSet()
         )
