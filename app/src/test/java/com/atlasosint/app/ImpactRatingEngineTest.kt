@@ -6,9 +6,9 @@ import org.junit.Test
 
 class ImpactRatingEngineTest {
     @Test
-    fun activatesAllNinetyEightUniqueLevelOneCalibrationReferences() {
-        assertEquals(98, ImpactRatingEngine.REFERENCES.size)
-        assertEquals(98, ImpactRatingEngine.REFERENCES.map { it.title }.distinct().size)
+    fun activatesAllOneHundredUniqueLevelOneCalibrationReferences() {
+        assertEquals(100, ImpactRatingEngine.REFERENCES.size)
+        assertEquals(100, ImpactRatingEngine.REFERENCES.map { it.title }.distinct().size)
         assertEquals(36, ImpactRatingEngine.LEVEL_ONE_ADDITIONAL_TITLES.size)
         assertTrue(ImpactRatingEngine.REFERENCES.all { it.level == 1 })
         assertEquals(
@@ -21,10 +21,10 @@ class ImpactRatingEngineTest {
     }
 
     @Test
-    fun storesSixtyTwoUniqueLevelOneCandidatesWithSourceUrls() {
+    fun storesSixtyFourUniqueLevelOneCandidatesWithSourceUrls() {
         val candidates = ImpactRatingEngine.LEVEL_ONE_CANDIDATES
-        assertEquals(62, candidates.size)
-        assertEquals(62, candidates.map { it.sourceUrl }.distinct().size)
+        assertEquals(64, candidates.size)
+        assertEquals(64, candidates.map { it.sourceUrl }.distinct().size)
         assertTrue(candidates.all { it.level == 1 })
         assertTrue(candidates.all { it.sourceUrl.startsWith("https://") })
     }
