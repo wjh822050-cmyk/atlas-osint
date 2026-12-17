@@ -392,8 +392,11 @@ internal object ImpactRatingEngine {
         )
     )
 
-    // Activate calibration only after reviewed samples from multiple levels are available.
-    internal val REFERENCES = emptyList<Reference>()
+    // All 60 user-approved level-one samples are active calibration references.
+    // Each incoming article is independently compared against these reviewed examples.
+    internal val REFERENCES = LEVEL_ONE_CANDIDATES.map { candidate ->
+        Reference(title = candidate.title, level = candidate.level)
+    }
 
     private val activeReferences = REFERENCES
 
