@@ -101,6 +101,54 @@ internal object ImpactRatingEngine {
             "Quilting exhibit huge success",
             "https://www.columbiavalleypioneer.com/quilting-exhibit-huge-success/",
             1
+        ),
+        Candidate(
+            "Mishawaka居民Elsie DeMeulenaere庆祝100岁生日",
+            "Local centenarian celebrates 100th birthday",
+            "https://www.abc57.com/news/local-centenarian-celebrates-100th-birthday",
+            1
+        ),
+        Candidate(
+            "Melksham居民Audrey Barber庆祝100岁生日",
+            "Local resident celebrates 100th birthday",
+            "https://melkshamnews.com/local-resident-celebrates-100th-birthday/",
+            1
+        ),
+        Candidate(
+            "Port Charlotte学生Madison Davis赢得绘画比赛",
+            "Madison Davis wins student art contest",
+            "https://ufdcimages.uflib.ufl.edu/AA/00/06/85/31/00142/11-07-2019.pdf#page=22",
+            1
+        ),
+        Candidate(
+            "La Conner学生Halley Oh获得艺术奖",
+            "Oh so good: Student wins art award",
+            "https://www.laconnerweeklynews.com/story/2024/03/20/news/oh-so-good-student-wins-art-award/10267.html",
+            1
+        ),
+        Candidate(
+            "Southwood学生赢得Earth Day绘画比赛",
+            "Southwood Middle School student wins Earth Day art contest",
+            "https://communitynewspapers.com/palmetto-bay-news/southwood-middle-school-student-wins-villages-earth-day-art-contest/",
+            1
+        ),
+        Candidate(
+            "Bonsack学生赢得州级艺术比赛",
+            "Bonsack student wins statewide Water Is Life art contest",
+            "https://vintonmessenger.com/bonsack-student-wins-statewide-water-is-life-art-contest/",
+            1
+        ),
+        Candidate(
+            "New Haven居民Verna Mayer庆祝100岁生日",
+            "New Haven resident celebrates 100th birthday on Christmas",
+            "https://www.cbsnews.com/amp/detroit/news/new-haven-resident-celebrates-100th-birthday-on-christmas/",
+            1
+        ),
+        Candidate(
+            "Woodbridge花园俱乐部成员获得花展奖项",
+            "Garden club members receive awards",
+            "https://www.woodbridgetownnews.com/news/garden-club-members-receive-awards",
+            1
         )
     )
 
