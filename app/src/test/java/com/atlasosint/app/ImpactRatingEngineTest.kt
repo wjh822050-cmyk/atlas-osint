@@ -6,12 +6,10 @@ import org.junit.Test
 
 class ImpactRatingEngineTest {
     @Test
-    fun preservesAllTwentyOneReviewedReferenceLevels() {
+    fun preservesAllFortySixAcceptedReferenceLevels() {
         assertEquals(46, ImpactRatingEngine.REFERENCES.size)
-        val reviewed = ImpactRatingEngine.REFERENCES.filter { it.reviewed }
-        assertEquals(21, reviewed.size)
-        assertEquals(25, ImpactRatingEngine.REFERENCES.count { !it.reviewed })
-        reviewed.forEach { reference ->
+        assertEquals(46, ImpactRatingEngine.REFERENCES.count { it.reviewed })
+        ImpactRatingEngine.REFERENCES.forEach { reference ->
             assertEquals(
                 "Reference level must remain unchanged for: ${reference.title}",
                 reference.level,
