@@ -68,7 +68,7 @@ internal object ImpactRatingEngine {
         Reference("伊朗战争导致全球油气运输成本飙升", 5),
         Reference("霍尔木兹海峡危机及其全球贸易影响", 5),
         Reference("美国与伊朗战争持续，地区安全格局发生重大变化", 5),
-        Reference("国际危机组织：2026年全球十大冲突", 5)
+        Reference("国际危机组织：2026年全球十大冲突", 5),
         Reference("West Hartford征集社区服务奖项提名", 1),
         Reference("新泽西州图书馆公布年度金融教育奖获奖者", 1),
         Reference("Penguin Random House宣布农村小型图书馆资助计划", 1),
