@@ -6,8 +6,8 @@ import org.junit.Test
 
 class ImpactRatingEngineTest {
     @Test
-    fun preservesAllNineteenHumanReviewedReferenceLevels() {
-        assertEquals(19, ImpactRatingEngine.REFERENCES.size)
+    fun preservesAllTwentyHumanReviewedReferenceLevels() {
+        assertEquals(20, ImpactRatingEngine.REFERENCES.size)
         ImpactRatingEngine.REFERENCES.forEach { reference ->
             assertEquals(
                 "Reference level must remain unchanged for: ${reference.title}",
