@@ -459,12 +459,70 @@ internal object ImpactRatingEngine {
         "当地居民组织社区花园种植活动"
     )
 
-    // All 100 user-approved level-one examples are active calibration references.
-    // Each incoming article is independently compared against this complete sample set.
+    // User-approved level-two batch: 50 additional event-title references.
+    // These are intentionally stored as title-level calibration examples.
+    internal val LEVEL_TWO_ADDITIONAL_TITLES = listOf(
+        "Baker's Cottage雪皮芋头月饼因产品安全问题召回",
+        "Bestore手撕面包未标注牛奶过敏原被召回",
+        "Bibik's Choice鱼块未标注鸡蛋过敏原被召回",
+        "Binggrae西瓜冰棒未标注牛奶过敏原被召回",
+        "Chewly腰果饼干未标注花生过敏原被召回",
+        "Fish Burger Ikan Sultan未标注鸡蛋过敏原被召回",
+        "Four Seasons Durian迷你榴莲月饼因细菌指标问题召回",
+        "Gerber儿童磨牙棒因潜在窒息风险召回",
+        "Good's花生糕未标注牛奶过敏原被召回",
+        "Haichijia蛤蜊粉未标注小麦过敏原被召回",
+        "HAK羽衣甘蓝产品可能含橡胶碎片被召回",
+        "Happy Family燕麦饼干未标注牛奶过敏原被召回",
+        "Jing Li Hwa鱼籽鱼丸未标注鸡蛋过敏原被召回",
+        "Li Chuan海鲜卷未标注鸡蛋过敏原被召回",
+        "Smoof巴西莓雪葩未标注牛奶过敏原被召回",
+        "Supremely Gourmet黑巧克力未标注牛奶过敏原被召回",
+        "Baxters切片酸黄瓜未标注芥末过敏原被召回",
+        "Ottolenghi皮塔饼片未标注芹菜和芥末过敏原被召回",
+        "Asda薯片因包装过敏原标注错误被召回",
+        "Cheshire Farm焦糖冰淇淋未标注榛子过敏原被召回",
+        "Vegan Patty Lady咖喱馅饼未标注芹菜过敏原被召回",
+        "Gold Plum醋因检测结果假阳性撤销召回",
+        "Ji Xiang黑瓜子因甜味剂超标被召回",
+        "Select MadeGood燕麦棒可能含金属碎片被召回",
+        "Cape Herb调味产品可能含塑料碎片被召回",
+        "Milo零食棒可能含异物被召回",
+        "Bomberry产品可能含金属碎片被召回",
+        "Cocobella椰子酸奶未标注牛奶过敏原被召回",
+        "Tasti产品可能含金属碎片被召回",
+        "Longan果肉未标注二氧化硫被召回",
+        "Ohm葡萄干未标注二氧化硫被召回",
+        "腌制珍珠蒜头因二氧化硫超标被召回",
+        "菠萝干未标注二氧化硫被召回",
+        "Nangis松露布里奶酪因李斯特菌风险被召回",
+        "Reflets de France奶酪因大肠杆菌风险被召回",
+        "Vieux Porche奶酪因李斯特菌风险被召回",
+        "Morbier奶酪因产志贺毒素大肠杆菌风险被召回",
+        "Pickled Pearl Garlic因二氧化硫超标被召回",
+        "Jing Li Hwa鱼丸未标注过敏原被召回",
+        "Supremely Gourmet薄荷及橙味黑巧克力扩大召回",
+        "Bukit Panjang部分居民因供水中断受影响",
+        "Kim Tian Road部分住户因水管破裂停水",
+        "Lavender约20户居民因地下水管破裂停水",
+        "Farrer Park约100户居民因水管泄漏停水",
+        "Commonwealth部分组屋因施工损坏水管供水中断",
+        "Hougang部分地区发生短暂停电",
+        "Clementi水管破裂造成局部供水中断",
+        "Phoenix Park办公园区因水管破裂供水中断",
+        "Simei社区庆祝活动舞台背景倒塌造成轻伤",
+        "Tessensohn Road水管泄漏导致道路维修封闭",
+        "Sengkang部分组屋及学校发生短暂停电"
+    )
+
+    // The 100 level-one and 50 level-two user-approved examples form the active
+    // calibration reference set. Each incoming article is still scored independently.
     internal val REFERENCES = LEVEL_ONE_CANDIDATES.map { candidate ->
         Reference(title = candidate.title, level = candidate.level)
     } + LEVEL_ONE_ADDITIONAL_TITLES.map { title ->
         Reference(title = title, level = 1)
+    } + LEVEL_TWO_ADDITIONAL_TITLES.map { title ->
+        Reference(title = title, level = 2)
     }
 
     private val activeReferences = REFERENCES
