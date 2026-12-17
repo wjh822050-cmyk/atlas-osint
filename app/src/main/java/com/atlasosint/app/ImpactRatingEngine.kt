@@ -150,6 +150,247 @@ internal object ImpactRatingEngine {
             "https://www.woodbridgetownnews.com/news/garden-club-members-receive-awards",
             1
         )
+        ),
+        Candidate(
+            "巴特朗根萨尔察市中心设置小精灵村",
+            "Bad Langensalza opens Wichteldorf in city center",
+            "https://germany.laenderblick.news/bad-langensalza-eroffnet-wichteldorf-in-der-innenstadt/",
+            1
+        ),
+        Candidate(
+            "Unna图书馆举办绘本放映活动",
+            "Bilderbuchkino mit Leseschnecke Willma",
+            "https://kultur-in-unna.de/veranstaltung/bilderbuchkino-mit-leseschnecke-willma/2026-12-16",
+            1
+        ),
+        Candidate(
+            "Ladenburg图书馆举办儿童故事时间",
+            "Children's story time at Ladenburg library",
+            "https://ladenburg.de/de/Aktuelles/Veranstaltungskalender/Veranstaltung?id=4310&item=eventDate&view=publish",
+            1
+        ),
+        Candidate(
+            "Betzdorf图书馆举办亲子活动",
+            "Gemeinsam spielen, singen und entdecken: Krabbeltreff",
+            "https://bg-aktuell.de/event/gemeinsam-spielen-singen-und-entdecken-krabbeltreff-in-der-stadtbuecherei-betzdorf",
+            1
+        ),
+        Candidate(
+            "Düsseldorf Flingern举办儿童手工活动",
+            "Kreativer Bastelspaß in Flingern",
+            "https://duesseldorf.de/stadtbuechereien/veranstaltungen/kinderveranstaltungen/kinderveranstaltungdetails/newsdetail/16122026-kreativer-bastelspass-in-flingern",
+            1
+        ),
+        Candidate(
+            "Unterhaching高中生组织图书馆手工活动",
+            "Students organize library craft event",
+            "https://unterhaching.de/veranstaltungen/veranstaltung?id=2723&item=eventDate&view=publish",
+            1
+        ),
+        Candidate(
+            "Lions Club向14家幼儿园捐赠儿童图书",
+            "Lions Club equips kindergartens with book boxes",
+            "https://kreiszeitung-wochenblatt.de/oldendorf-himmelpforten/c-panorama/lions-club-elbe-oste-stattet-kindergarten-mit-buecherkisten-aus_a432048",
+            1
+        ),
+        Candidate(
+            "Kostheim社区图书馆短暂恢复开放",
+            "Kostheim library reopens after weeks-long closure",
+            "https://allgemeine-zeitung.de/lokales/wiesbaden/kostheim/nach-wochenlanger-schliessung-buecherei-oeffnet-wieder-7287353",
+            1
+        ),
+        Candidate(
+            "Albert学校学生收到赠送图书",
+            "Donated books for all children at Albert School",
+            "https://badische-zeitung.de/spender-ermoeglicht-buchgeschenke-fuer-alle-kinder-der-albert-schule-in-ihringen",
+            1
+        ),
+        Candidate(
+            "Göttingen儿童图书馆举办圣诞阅读和寻宝活动",
+            "Reading and scavenger hunt at Göttingen children's library",
+            "https://hna.de/lokales/goettingen/goettingen-ort28741/goettinger-kinderbibliothek-laedt-zu-vorlesen-und-schnitzeljagd-im-advent-94620523.html",
+            1
+        ),
+        Candidate(
+            "Neu Wulmstorf图书馆举办儿童音频玩偶交换日",
+            "Tonie figure swap at Neu Wulmstorf library",
+            "https://bartertimes.com/news/neu-wulmstorf-library-tonie-figure-swap",
+            1
+        ),
+        Candidate(
+            "Hittfeld小学生装饰市政厅圣诞树",
+            "Hittfeld first-graders decorate town hall Christmas tree",
+            "https://seevetal.de/portal/meldungen/otter-seehunde-sterne-und-capybaras-am-rathausbaum-erstklaessler-laeuten-advent-in-hittfeld-ein-910012115-20200.html",
+            1
+        ),
+        Candidate(
+            "Elisabeth-Langgässer学校制作环保圣诞装饰",
+            "Sustainable Christmas decorations at Elisabeth-Langgässer-Gymnasium",
+            "https://allgemeine-zeitung.de/lokales/alzey/nachhaltiges-weihnachtsglueck-am-elli-7172389",
+            1
+        ),
+        Candidate(
+            "Raubach学龄前儿童装饰地方行政大楼",
+            "Raubach preschool children bring Christmas decorations to district administration",
+            "https://nr-kurier.de/artikel/179013-raubacher-vorschulkinder-bringen-weihnachtsglanz-in-die-kreisverwaltung",
+            1
+        ),
+        Candidate(
+            "Riedstadt市政厅变成儿童制作的圣诞日历",
+            "Riedstadt town hall becomes Advent calendar",
+            "https://da.news/en/riedstadt-town-hall-advent-calendar-2026",
+            1
+        ),
+        Candidate(
+            "Croxton村居民共同制作社区食谱书",
+            "Vale of Belvoir village creates community cookbook",
+            "https://meltontimes.co.uk/your-world/vale-of-belvoir-village-creates-community-cookbook-to-support-historic-primary-school-9507890",
+            1
+        ),
+        Candidate(
+            "People's Art Club举办社区艺术开放活动",
+            "People's Art Club community drop-in",
+            "https://prsc.org.uk/event/peoples-art-club-community-drop-in/2026-12-15",
+            1
+        ),
+        Candidate(
+            "Brasshouse艺术俱乐部举办创作活动",
+            "Brasshouse Art Club",
+            "https://nsdt.org.uk/event/brasshouse-art-club/2026-12-15",
+            1
+        ),
+        Candidate(
+            "Great Salkeld村民开展圣诞贺卡投递",
+            "Great Salkeld village Christmas card delivery",
+            "https://greatsalkeld.org.uk/mc-events/village-xmas-card-delivery-6",
+            1
+        ),
+        Candidate(
+            "Harrogate小学生制作欢迎主题马赛克",
+            "Harrogate pupils create visitor welcome mosaic",
+            "https://yourharrogate.co.uk/local-news/harrogate/harrogate-pupils-create-stunning-mosaic-to-welcome-visitors",
+            1
+        ),
+        Candidate(
+            "Maryport学生赢得善意主题比赛",
+            "Maryport pupils win kindness competition",
+            "https://timesandstar.co.uk/news/26822674.maryport-pupils-win-kindness-competition-christmas-party",
+            1
+        ),
+        Candidate(
+            "Flimby学生为火车站制作圣诞装饰",
+            "Flimby pupils create Christmas banner for railway station",
+            "https://timesandstar.co.uk/news/26757353.flimby-pupils-create-christmas-banner-railway-station",
+            1
+        ),
+        Candidate(
+            "Great Whelnetham学校举办戏剧节目封面设计比赛",
+            "Great Whelnetham Players school pantomime programme cover competition",
+            "https://suffolknews.co.uk/bury-st-edmunds/news/children-s-artistic-talents-on-display-in-pantomime-progra-9494010",
+            1
+        ),
+        Candidate(
+            "Bathampton举办首次灯笼游行",
+            "Bathampton first lantern parade and tree switch-on",
+            "https://bathdaily.co.uk/bathampton-lantern-parade-tree-switch-on",
+            1
+        ),
+        Candidate(
+            "Creswell学生为火车站创作壁画",
+            "Young people transform Creswell railway station with mural",
+            "https://artsderbyshire.org.uk/news/whats-on-and-events-news/local-young-people-help-transform-creswell-railway-station-with-striking-new-mural",
+            1
+        ),
+        Candidate(
+            "Kingsbridge学生完成永久性校园壁画",
+            "Young artists leave their mark on Kingsbridge with school mural",
+            "https://harbourhouse.org.uk/news/young-artists-leave-their-mark-on-kingsbridge-with-permanent-school-mural",
+            1
+        ),
+        Candidate(
+            "Gosport年轻人通过艺术表达社区友善主题",
+            "Young people celebrate kindness in Gosport through art",
+            "https://portsmouth.co.uk/news/gosport-kindness-artwork-poetry-music-9384156",
+            1
+        ),
+        Candidate(
+            "Swindon儿童艺术俱乐部达到创作时数里程碑",
+            "Swindon children's art club reaches creativity milestone",
+            "https://swindonnow.co.uk/swindon/community/swindon-childrens-art-club-reaches-major-creativity-milestone",
+            1
+        ),
+        Candidate(
+            "Barnesville图书馆发起手套和围巾捐赠活动",
+            "Help fill the mitten tree at Barnesville library",
+            "https://barnesvillenews.org/2026/12/11/help-fill-the-mitten-tree",
+            1
+        ),
+        Candidate(
+            "Hammondsport图书馆举办宠物丑毛衣比赛",
+            "Ugly sweater contest for you and your pet",
+            "https://hammondsportlibrary.org/event/ugly-sweater-contest-for-you-your-pet",
+            1
+        ),
+        Candidate(
+            "Stockton图书馆举办蛋糕义卖活动",
+            "Library supporters hold cookie sale",
+            "https://telegraphherald.com/news/tri-state/article_6b620f54-9a71-423f-93a9-be8585b0d1c8.html",
+            1
+        ),
+        Candidate(
+            "Plains艺术学生为当地商家绘制节日装饰",
+            "Plains art students bring holiday cheer to local businesses",
+            "https://dailyinterlake.com/news/2026/dec/11/plains-art-students-bring-holiday-cheer-to-local-b",
+            1
+        ),
+        Candidate(
+            "Mastics-Moriches-Shirley图书馆举办微型艺术活动",
+            "Tiny Art, Big Creativity at community library",
+            "https://southshorepress.com/local/tiny-art-big-creativity-at-mastics-moriches-shirley-community-library-98e44a96",
+            1
+        ),
+        Candidate(
+            "Waretown图书馆展示当地画家的作品",
+            "Bud Sylvester exhibits paintings at Waretown Library",
+            "https://njshorewave.com/news/bud-sylvester-oil-paintings-waretown-library-december-2026",
+            1
+        ),
+        Candidate(
+            "Greenwich高中学生举办图书馆艺术展",
+            "Greenwich High School student art at Cos Cob Library",
+            "https://fairfieldcountywave.com/news/greenwich-high-school-student-art-cos-cob-library-december-2026",
+            1
+        ),
+        Candidate(
+            "Suarez赢得当地We Love Art艺术比赛",
+            "Suarez wins We Love Art competition",
+            "https://greensburgdailynews.com/news/local_news/suarez-wins-we-love-art-competition/article_5eb32059-1340-4366-950e-e848b8c65640.html",
+            1
+        ),
+        Candidate(
+            "Jericho图书馆揭幕社区艺术拼贴作品",
+            "Symbols of Home community art project unveiled",
+            "https://longislandpress.com/2026/12/14/jericho-library-symbols-hope",
+            1
+        ),
+        Candidate(
+            "Templeton图书馆用巨型蝴蝶结感谢社区",
+            "Templeton library wrapped in giant bow to thank community",
+            "https://pasoroblesdailynews.com/templeton-library-wrapped-in-giant-bow-to-thank-community/228000",
+            1
+        ),
+        Candidate(
+            "Oconomowoc图书馆举办饼干义卖",
+            "Friends of Oconomowoc Library cookie sale",
+            "https://gmtoday.com/oconomowoc_enterprise/news/friends-of-the-oconomowoc-library-to-hold-cookie-sale-dec-12/article_fc3a173b-f135-5c72-9572-1919716f776f.html",
+            1
+        ),
+        Candidate(
+            "Rock Valley当地明星舞蹈活动为图书馆筹款",
+            "Dancing with the Rock Valley Stars benefits public library",
+            "https://siouxcountyradio.com/local-news/dancing-with-the-rock-valley-stars-debuts-at-holly-jolly-days-to-benefit-public-library",
+            1
+        )
     )
 
     // Activate calibration only after reviewed samples from multiple levels are available.
