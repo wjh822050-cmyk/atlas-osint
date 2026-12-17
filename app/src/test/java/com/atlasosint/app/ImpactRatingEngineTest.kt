@@ -11,10 +11,10 @@ class ImpactRatingEngineTest {
     }
 
     @Test
-    fun storesTwelveUniqueLevelOneCandidatesWithSourceUrls() {
+    fun storesTwentyUniqueLevelOneCandidatesWithSourceUrls() {
         val candidates = ImpactRatingEngine.LEVEL_ONE_CANDIDATES
-        assertEquals(12, candidates.size)
-        assertEquals(12, candidates.map { it.sourceUrl }.distinct().size)
+        assertEquals(20, candidates.size)
+        assertEquals(20, candidates.map { it.sourceUrl }.distinct().size)
         assertTrue(candidates.all { it.level == 1 })
         assertTrue(candidates.all { it.sourceUrl.startsWith("https://") })
     }
