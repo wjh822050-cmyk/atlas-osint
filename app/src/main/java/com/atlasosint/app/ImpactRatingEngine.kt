@@ -389,7 +389,7 @@ internal object ImpactRatingEngine {
             "Dancing with the Rock Valley Stars benefits public library",
             "https://siouxcountyradio.com/local-news/dancing-with-the-rock-valley-stars-debuts-at-holly-jolly-days-to-benefit-public-library",
             1
-        )
+        ),
         Candidate(
             "帕萨迪纳小学举办社区资源联络活动",
             "Community School Gathering to Connect Families With Resources Saturday",
