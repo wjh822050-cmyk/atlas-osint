@@ -514,6 +514,63 @@ internal object ImpactRatingEngine {
         "Sengkang部分组屋及学校发生短暂停电"
     )
 
+
+
+    // Second user-approved level-two batch: 50 additional local/company service events.
+    // Stored as title-level calibration references, as requested.
+    internal val LEVEL_TWO_SECOND_BATCH_TITLES = listOf(
+        "Fort Wayne公共图书馆调整主馆停车管理",
+        "Portsmouth讨论向非居民收取市政停车费",
+        "英国小镇拟向每户收取40英镑以维持免费停车",
+        "Brighton提出冻结停车费及调整图书馆预算",
+        "Warrington图书馆面临关闭以节省财政开支",
+        "圣迭戈市议会恢复部分娱乐中心和图书馆开放时间",
+        "Baildon休闲中心关闭挽救行动失败",
+        "Cefn Fforest休闲中心缩短开放时间",
+        "Ennerdale休闲中心因节能改造暂时关闭",
+        "Caerphilly两家休闲中心避免关闭但缩减开放时间",
+        "New Tredegar休闲中心面临开放时间缩减",
+        "圣迭戈决定在Balboa公园实行收费停车",
+        "Strava将年度运动回顾功能放入付费订阅",
+        "微软Lens应用宣布退役",
+        "Pocket阅读应用宣布停止服务",
+        "Dictionary.com付费应用用户保存的单词列表遭删除",
+        "亚马逊宣布关闭Try Before You Buy服务",
+        "Rewind Mac应用宣布停止运营",
+        "Nova Launcher宣布停止运营",
+        "Bumble停止Fruitz和Official两款应用",
+        "Zelle关闭独立转账应用，用户仍可通过银行使用服务",
+        "First Bus调整莱斯特当地公交服务",
+        "肯特郡477路公交线路撤销",
+        "伯明翰公交网络公布2025年11月调整",
+        "Omnitrans公布2025年8月公交服务调整",
+        "King County Metro调整部分公交线路",
+        "AVTA公布当地公交线路时刻调整",
+        "Xpress通勤公交调整部分线路班次",
+        "Dumfries and Galloway撤销部分低客流公交线路",
+        "波士顿MBTA公布秋季公交和轨道交通调整",
+        "Go Cornwall Bus撤销Bodmin至Liskeard的11路公交",
+        "剑桥郡部分公交线路因成本过高被撤销",
+        "Ramsey至Peterborough的31路公交将停止运营",
+        "Hampshire居民反对社区公交削减计划",
+        "Avelo停止Lakeland至Charlotte航线",
+        "澳大利亚Nexus暂停Broome、Kununurra和Darwin之间的区域航班",
+        "Avelo停止Concord至Wilmington航线",
+        "Lloyds银行网点关闭令英国诺福克一座城镇失去银行",
+        "Oswestry一家Co-op商店关闭可能导致当地邮局服务消失",
+        "格洛斯特Northgate Street多家商店关闭",
+        "Wolverhampton市中心M&S门店关闭",
+        "Dudley一家书店宣布关闭实体门店",
+        "Tesco Bulwell大型超市因建筑安全问题暂时关闭",
+        "罗切斯特大学调整校园餐饮运营模式",
+        "Loyola Marymount大学更换校园餐饮服务商",
+        "Principia学院调整校园餐饮服务及用餐计划",
+        "Binghamton大学公布校园餐饮服务改进措施",
+        "Winthrop大学更换校园餐饮服务供应商",
+        "爱荷华大学调整校园停车收费标准",
+        "北达科他大学调整校园停车区域和收费"
+    )
+
     // The 100 level-one and 50 level-two user-approved examples form the active
     // calibration reference set. Each incoming article is still scored independently.
     internal val REFERENCES = LEVEL_ONE_CANDIDATES.map { candidate ->
