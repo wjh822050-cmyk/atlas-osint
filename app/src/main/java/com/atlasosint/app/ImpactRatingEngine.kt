@@ -390,6 +390,18 @@ internal object ImpactRatingEngine {
             "https://siouxcountyradio.com/local-news/dancing-with-the-rock-valley-stars-debuts-at-holly-jolly-days-to-benefit-public-library",
             1
         )
+        Candidate(
+            "帕萨迪纳小学举办社区资源联络活动",
+            "Community School Gathering to Connect Families With Resources Saturday",
+            "https://pasadenanow.com/main/community-school-gathering-to-connect-families-with-resources-saturday",
+            1
+        ),
+        Candidate(
+            "Summerland社区志愿者开展校园美化活动",
+            "Summerland community gathers for School Beautification Day",
+            "https://www.coastalview.com/news/summerland-community-gathers-for-school-beautification-day/article_162bd03b-a867-49ae-a01a-7e4824556674.html",
+            1
+        ),
     )
 
 
