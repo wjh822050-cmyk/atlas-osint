@@ -20,7 +20,91 @@ import kotlin.math.roundToInt
 internal object ImpactRatingEngine {
     internal data class Reference(val title: String, val level: Int, val reviewed: Boolean = true)
 
-    // Sample calibration set cleared at the user's request; rebuild with deduplicated, reviewed examples.
+    internal data class Candidate(
+        val title: String,
+        val originalTitle: String,
+        val sourceUrl: String,
+        val level: Int
+    )
+
+    // User-approved level-one sample batch. Kept in the calibration database,
+    // but not activated until the other levels are populated to avoid one-class bias.
+    internal val LEVEL_ONE_CANDIDATES = listOf(
+        Candidate(
+            "Orchard Park居民庆祝100岁生日",
+            "OP resident celebrates 100th birthday",
+            "https://www.beenews.com/orchard_park_bee/news/op-resident-celebrates-100th-birthday/article_3d625656-f2e3-42d9-be3c-745f24f1ffdf.html",
+            1
+        ),
+        Candidate(
+            "Nippenose Valley居民庆祝100岁生日",
+            "Nippenose Valley Village resident celebrates 100th birthday",
+            "https://www.sungazette.com/life/lifestyle-news/2026/08/nippenose-valley-village-resident-celebrates-100th-birthday/",
+            1
+        ),
+        Candidate(
+            "Flagler County居民庆祝100岁生日",
+            "Flagler County resident celebrates 100th birthday",
+            "https://www.observerlocalnews.com/article/flagler-county-resident-celebrates-100th-birthday",
+            1
+        ),
+        Candidate(
+            "Charleston居民庆祝100岁生日",
+            "Charleston resident celebrates 100th birthday",
+            "https://www.wowktv.com/video/charleston-resident-celebrates-100th-birthday/9729992/",
+            1
+        ),
+        Candidate(
+            "Lawrenceville长期居民庆祝100岁生日",
+            "Lifelong Lawrenceville Resident Celebrates 100th Birthday",
+            "https://lvpgh.com/marge-westwood-100/",
+            1
+        ),
+        Candidate(
+            "Wysox居民庆祝90岁生日",
+            "Wysox resident celebrates 90th birthday",
+            "https://www.thedailyreview.com/news/local/wysox-resident-celebrates-90th-birthday/image_48f167d5-2383-50e2-a15c-8baa0344988c.html",
+            1
+        ),
+        Candidate(
+            "Nevada City长期居民庆祝90岁生日",
+            "Longtime resident celebrates 90th birthday",
+            "https://www.theunion.com/news/local-news/longtime-resident-celebrates-90th-birthday/article_aa558961-59a8-552e-b717-55ac16caf765.html",
+            1
+        ),
+        Candidate(
+            "San Fernando居民庆祝95岁生日",
+            "Local Resident Celebrates 95th Birthday",
+            "https://sanfernandosun.com/2024/03/20/local-resident-celebrates-95th-birthday/",
+            1
+        ),
+        Candidate(
+            "学生赢得Myrtle Beach高尔夫主题绘画比赛",
+            "Keith Barrieault, AAST student, wins golf art contest",
+            "https://www.myhorrynews.com/news/local-student-wins-art-contest-celebrating-100-year-celebration-of-golf-in-myrtle-beach/article_9f0a2946-3fd8-468b-b71b-b08649797485.html",
+            1
+        ),
+        Candidate(
+            "Schuylerville花园俱乐部公布2026年花展结果",
+            "Results From the 2026 Schuylerville Garden Club Flower Show",
+            "https://saratogatodaynewspaper.com/results-from-the-2026-schuylerville-garden-club-flower-show/",
+            1
+        ),
+        Candidate(
+            "Wilmington花园俱乐部公布花展获奖者",
+            "WGC names Flower Show winners",
+            "https://www.wnewsj.com/2018/07/09/wgc-names-flower-show-winners/",
+            1
+        ),
+        Candidate(
+            "社区拼布展览获得成功",
+            "Quilting exhibit huge success",
+            "https://www.columbiavalleypioneer.com/quilting-exhibit-huge-success/",
+            1
+        )
+    )
+
+    // Activate calibration only after reviewed samples from multiple levels are available.
     internal val REFERENCES = emptyList<Reference>()
 
     private val activeReferences = REFERENCES
