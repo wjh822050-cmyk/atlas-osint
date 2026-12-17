@@ -83,11 +83,11 @@ internal object ImpactRatingEngine {
             }
         }
         documentFrequency.mapValues { (_, count) ->
-            ln((REFERENCES.size + 1.0) / (count + 1.0)) + 1.0
+            ln((activeReferences.size + 1.0) / (count + 1.0)) + 1.0
         }
     }
     private val referenceVectors: List<Map<String, Double>> by lazy {
-        REFERENCES.map { vectorize(it.title, 1.0) }
+        activeReferences.map { vectorize(it.title, 1.0) }
     }
 
     fun rate(title: String, summary: String = "", body: String = ""): Int {
