@@ -499,7 +499,6 @@ internal object ImpactRatingEngine {
         "Reflets de France奶酪因大肠杆菌风险被召回",
         "Vieux Porche奶酪因李斯特菌风险被召回",
         "Morbier奶酪因产志贺毒素大肠杆菌风险被召回",
-        "Pickled Pearl Garlic因二氧化硫超标被召回",
         "Jing Li Hwa鱼丸未标注过敏原被召回",
         "Supremely Gourmet薄荷及橙味黑巧克力扩大召回",
         "Bukit Panjang部分居民因供水中断受影响",
