@@ -375,6 +375,9 @@ class MainActivity : Activity() {
         // the titles are visible and can never hold the category screen blank.
         executor.execute {
             val matches = archiveDb.getArticlesByCategory(category, CATEGORY_PAGE_SIZE, offset)
+            val ratedMatches = matches.map { article ->
+                article to ImpactRatingEngine.rate(article.title, article.summary, article.content)
+            }
             mainHandler.post {
                 categoryLoading = false
                 if (isFinishing || isDestroyed || !appIsForeground || selectedCategory != category) return@post
@@ -391,7 +394,7 @@ class MainActivity : Activity() {
                     return@post
                 }
 
-                matches.forEachIndexed { index, article ->
+                ratedMatches.forEachIndexed { index, (article, impactLevel) ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(0, 14, 0, 14)
@@ -404,7 +407,7 @@ class MainActivity : Activity() {
                         gravity = android.view.Gravity.CENTER_VERTICAL
                     }
                     titleLine.addView(TextView(this).apply {
-                        text = "${offset + index + 1}. ${article.title}"
+                        text = "${offset + index + 1}. 【${impactLevel}级】 ${article.title}"
                         textSize = 17f
                         setTextColor(Color.rgb(35, 91, 145))
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
