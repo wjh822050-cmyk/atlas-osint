@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
 internal object ImpactRatingEngine {
     internal data class Reference(val title: String, val level: Int)
 
-    // The user's 19 reviewed examples. Preserve all prior labels exactly.
+    // The user's 20 reviewed examples. Preserve all prior labels exactly.
     internal val REFERENCES = listOf(
         Reference("欧盟推进乌克兰入盟谈判", 4),
         Reference("英伟达暂停向中国交付多款AI芯片", 4),
@@ -40,7 +40,8 @@ internal object ImpactRatingEngine {
         Reference("美司法部紧急通报系统遭袭，AI骇客利用微软漏洞入侵", 4),
         Reference("北京对“习特会”高度评价，但现实情况更为复杂", 4),
         Reference("Jamestown 小镇宣布举办年度圣诞庆祝活动", 1),
-        Reference("BBC新收费每户每年150英镑，为何难以说服英国民众？", 2)
+        Reference("BBC新收费每户每年150英镑，为何难以说服英国民众？", 2),
+        Reference("吉林高官邱江落马 系前云南书记王宁大秘", 4)
     )
 
     private val referenceFeatureSets: List<Set<String>> by lazy {
