@@ -401,6 +401,18 @@ internal object ImpactRatingEngine {
             "Summerland community gathers for School Beautification Day",
             "https://www.coastalview.com/news/summerland-community-gathers-for-school-beautification-day/article_162bd03b-a867-49ae-a01a-7e4824556674.html",
             1
+        ),
+        Candidate(
+            "Gary学区举办节日家庭资源援助活动",
+            "Gary Schools to Host Holiday Help Fair December 18, Bringing Resources and Holiday Cheer to Families",
+            "https://chicagocrusader.com/gary-schools-to-host-holiday-help-fair-december-18-bringing-resources-and-holiday-cheer-to-families/",
+            1
+        ),
+        Candidate(
+            "Stewart图书馆举办圣诞开放日及募款活动",
+            "Stewart Library Hosts Christmas Open House",
+            "https://www.conroenews.org/news/stewart-library-hosts-christmas-open-house",
+            1
         )
     )
 
