@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main, native-android, fix/integrate-latest-news-pipeline, rebuild/0.16.0-verified, feat/cctv-xinhua-generated-section-rss, chore/remove-all-ai-0.22.0, fix/news-refresh-stop-after-new, integration/atlas-osint-final-2026-12-16]
+    branches: [main, native-android, fix/integrate-latest-news-pipeline, rebuild/0.16.0-verified, feat/cctv-xinhua-generated-section-rss, chore/remove-all-ai-0.22.0, fix/news-refresh-stop-after-new, integration/atlas-osint-final-2026-12-16, feat/level-five-100-samples]
   pull_request:
     branches: [main, integration/atlas-osint-final-2026-12-16]
   workflow_dispatch:
