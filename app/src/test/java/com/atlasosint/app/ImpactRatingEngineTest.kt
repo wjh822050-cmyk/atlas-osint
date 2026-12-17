@@ -6,10 +6,10 @@ import org.junit.Test
 
 class ImpactRatingEngineTest {
     @Test
-    fun activatesAllOneHundredUniqueLevelOneCalibrationReferences() {
-        assertEquals(100, ImpactRatingEngine.REFERENCES.size)
-        assertEquals(100, ImpactRatingEngine.REFERENCES.map { it.title }.distinct().size)
-        assertEquals(38, ImpactRatingEngine.LEVEL_ONE_ADDITIONAL_TITLES.size)
+    fun activatesAllNinetyEightUniqueLevelOneCalibrationReferences() {
+        assertEquals(98, ImpactRatingEngine.REFERENCES.size)
+        assertEquals(98, ImpactRatingEngine.REFERENCES.map { it.title }.distinct().size)
+        assertEquals(36, ImpactRatingEngine.LEVEL_ONE_ADDITIONAL_TITLES.size)
         assertTrue(ImpactRatingEngine.REFERENCES.all { it.level == 1 })
         assertEquals(
             (
