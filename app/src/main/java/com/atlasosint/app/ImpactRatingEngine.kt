@@ -18,9 +18,11 @@ import kotlin.math.roundToInt
  * or hard-coded production answers for individual incoming articles.
  */
 internal object ImpactRatingEngine {
-    internal data class Reference(val title: String, val level: Int)
+    internal data class Reference(val title: String, val level: Int, val reviewed: Boolean = true)
 
-    // The user's 21 reviewed examples. Preserve all prior labels exactly.
+    // The first 21 are user-reviewed calibration examples. The next 25 are
+    // newly collected candidates with provisional levels; they remain inactive
+    // until the user reviews them, so unconfirmed labels cannot distort ratings.
     internal val REFERENCES = listOf(
         Reference("欧盟推进乌克兰入盟谈判", 4),
         Reference("英伟达暂停向中国交付多款AI芯片", 4),
@@ -42,7 +44,32 @@ internal object ImpactRatingEngine {
         Reference("Jamestown 小镇宣布举办年度圣诞庆祝活动", 1),
         Reference("BBC新收费每户每年150英镑，为何难以说服英国民众？", 2),
         Reference("吉林高官邱江落马 系前云南书记王宁大秘", 4),
-        Reference("芯片入华预警失察与监管松懈令卢特尼克备受审视", 4)
+        Reference("芯片入华预警失察与监管松懈令卢特尼克备受审视", 4),
+        Reference("美国多个社区启动节日庆祝活动", 1, reviewed = false),
+        Reference("犹他州Helper市议会表彰图书馆支持者", 1, reviewed = false),
+        Reference("明尼苏达州Jackson举办节日手工艺品市场", 1, reviewed = false),
+        Reference("田纳西州Rocky Top举办圣诞游行", 1, reviewed = false),
+        Reference("诺克斯维尔市举办年度灯光庆祝活动", 1, reviewed = false),
+        Reference("美国萨凡纳市供水管道破裂，约200处房产受影响", 2, reviewed = false),
+        Reference("马萨诸塞州Southborough安排临时供水中断", 2, reviewed = false),
+        Reference("亚马逊Zoox召回332辆自动驾驶出租车", 2, reviewed = false),
+        Reference("美国食品安全监管机构发布产品召回信息", 2, reviewed = false),
+        Reference("萨凡纳Ardsley Park地区持续出现供水管道问题", 2, reviewed = false),
+        Reference("意大利计划向金融行业额外征收5.55亿欧元", 3, reviewed = false),
+        Reference("德国极右翼AfD推动萨克森州拆除公共广播体系", 3, reviewed = false),
+        Reference("法国总理尝试绕过议会投票推进预算", 3, reviewed = false),
+        Reference("希腊工人举行全国性罢工，要求提高工资和改善公共服务", 3, reviewed = false),
+        Reference("德国将增加对欧盟预算的财政贡献", 3, reviewed = false),
+        Reference("英国称俄罗斯几乎可以确定参与能源领域网络攻击", 4, reviewed = false),
+        Reference("美国多个州失业保险网站遭疑似网络攻击，至少8州报告系统问题", 4, reviewed = false),
+        Reference("黑客侵入美国空军Cloud One计算平台", 4, reviewed = false),
+        Reference("微软紧急修复遭到实际利用的严重安全漏洞", 4, reviewed = false),
+        Reference("以色列袭击导致联合国驻叙利亚维和人员死亡", 4, reviewed = false),
+        Reference("伊朗战争将全球石油市场推入数十年来最严重危机之一", 5, reviewed = false),
+        Reference("伊朗战争导致全球油气运输成本飙升", 5, reviewed = false),
+        Reference("霍尔木兹海峡危机及其全球贸易影响", 5, reviewed = false),
+        Reference("美国与伊朗战争持续，地区安全格局发生重大变化", 5, reviewed = false),
+        Reference("国际危机组织：2026年全球十大冲突", 5, reviewed = false)
     )
 
     private val referenceFeatureSets: List<Set<String>> by lazy {
@@ -64,14 +91,14 @@ internal object ImpactRatingEngine {
     }
 
     fun rate(title: String, summary: String = "", body: String = ""): Int {
-        if (REFERENCES.isEmpty()) return 4
+        if (activeReferences.isEmpty()) return 4
         val normalizedTitle = normalize(title)
-        REFERENCES.firstOrNull { normalize(it.title) == normalizedTitle }?.let { return it.level }
+        activeReferences.firstOrNull { normalize(it.title) == normalizedTitle }?.let { return it.level }
         val titleVector = vectorize(title, 1.0)
         val summaryVector = vectorize(summary, 1.0)
         val bodyVector = vectorize(body.take(MAX_BODY_CHARS), 1.0)
 
-        val ranked = REFERENCES.indices.map { index ->
+        val ranked = activeReferences.indices.map { index ->
             val similarity =
                 cosine(titleVector, referenceVectors[index]) * TITLE_WEIGHT +
                 cosine(summaryVector, referenceVectors[index]) * SUMMARY_WEIGHT +
@@ -84,7 +111,7 @@ internal object ImpactRatingEngine {
         if (totalWeight <= MIN_SIMILARITY_WEIGHT) return medianReferenceLevel()
 
         val weightedLevel = nearest.sumOf { (index, similarity) ->
-            REFERENCES[index].level * similarity * similarity
+            activeReferences[index].level * similarity * similarity
         } / totalWeight
 
         return weightedLevel.roundToInt().coerceIn(MIN_LEVEL, MAX_LEVEL)
@@ -146,7 +173,7 @@ internal object ImpactRatingEngine {
     }
 
     private fun medianReferenceLevel(): Int {
-        val sorted = REFERENCES.map { it.level }.sorted()
+        val sorted = activeReferences.map { it.level }.sorted()
         return sorted[sorted.size / 2]
     }
 
