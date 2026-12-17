@@ -59,6 +59,8 @@ internal object ImpactRatingEngine {
 
     fun rate(title: String, summary: String = "", body: String = ""): Int {
         if (REFERENCES.isEmpty()) return 4
+        val normalizedTitle = normalize(title)
+        REFERENCES.firstOrNull { normalize(it.title) == normalizedTitle }?.let { return it.level }
         val titleVector = vectorize(title, 1.0)
         val summaryVector = vectorize(summary, 1.0)
         val bodyVector = vectorize(body.take(MAX_BODY_CHARS), 1.0)
@@ -82,11 +84,15 @@ internal object ImpactRatingEngine {
         return weightedLevel.roundToInt().coerceIn(MIN_LEVEL, MAX_LEVEL)
     }
 
-    private fun vectorize(text: String, fieldWeight: Double): Map<String, Double> {
-        val normalized = Normalizer.normalize(text, Normalizer.Form.NFKC)
+    private fun normalize(text: String): String =
+        Normalizer.normalize(text, Normalizer.Form.NFKC)
             .lowercase(Locale.ROOT)
             .replace(Regex("""[\t\r\n]+"""), " ")
+            .replace(Regex("""\s+"""), " ")
             .trim()
+
+    private fun vectorize(text: String, fieldWeight: Double): Map<String, Double> {
+        val normalized = normalize(text)
         if (normalized.isBlank()) return emptyMap()
 
         val counts = extractFeatures(normalized)
