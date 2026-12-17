@@ -149,7 +149,6 @@ internal object ImpactRatingEngine {
             "Garden club members receive awards",
             "https://www.woodbridgetownnews.com/news/garden-club-members-receive-awards",
             1
-        )
         ),
         Candidate(
             "巴特朗根萨尔察市中心设置小精灵村",
