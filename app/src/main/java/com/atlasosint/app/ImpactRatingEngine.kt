@@ -691,7 +691,7 @@ internal object ImpactRatingEngine {
         Reference(title = title, level = 1)
     } + (LEVEL_TWO_ADDITIONAL_TITLES + LEVEL_TWO_SECOND_BATCH_TITLES).map { title ->
         Reference(title = title, level = 2)
-    } + LEVEL_THREE_TITLES.map { title ->
+    } + (LEVEL_THREE_TITLES + LEVEL_THREE_SECOND_BATCH_TITLES).map { title ->
         Reference(title = title, level = 3)
     }
 
