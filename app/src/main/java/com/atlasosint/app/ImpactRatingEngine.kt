@@ -571,7 +571,63 @@ internal object ImpactRatingEngine {
         "北达科他大学调整校园停车区域和收费"
     )
 
-    // The 100 level-one and 50 level-two user-approved examples form the active
+
+    // Third user-approved level-three batch: 50 medium-impact event references.
+    // Stored as title-level calibration references and activated in REFERENCES.
+    internal val LEVEL_THREE_TITLES = listOf(
+        "加拿大联邦公共服务部门罢工结束，双方达成临时协议",
+        "加拿大安大略省酒类零售员工罢工后达成临时协议",
+        "亚马逊关闭魁北克仓库并裁减约1800个岗位",
+        "加拿大航空乘务员罢工导致全国航班运行受扰",
+        "美国联邦航空局限制波音737 MAX产量扩张",
+        "阿拉斯加航空客机机身面板脱落后启动机队检查",
+        "美国多家航空公司因CrowdStrike软件故障暂停航班",
+        "微软云服务故障导致多个国家的企业服务中断",
+        "英国泰晤士水务公司因污水处理违规被处以巨额罚款",
+        "欧盟正式实施《人工智能法案》首批监管要求",
+        "欧盟通过新规要求大型平台加强数字市场竞争",
+        "美国最高法院收紧联邦机构解释法律的权限",
+        "欧洲人权法院裁定瑞士气候政策未充分保护老年女性",
+        "韩国法院裁定政府气候政策需提供更充分的减排保障",
+        "国际海洋法法庭认定温室气体排放属于海洋污染范畴",
+        "美国多州法院受理针对大型能源企业的气候诉讼",
+        "欧盟批准高海生物多样性条约并推进成员国落实",
+        "美国最高法院缩小部分联邦环境评估要求的适用范围",
+        "英国监管机构要求供水企业整改污水基础设施问题",
+        "法国农民抗议活动迫使政府调整部分农业政策",
+        "德国铁路员工罢工导致全国铁路服务大范围延误",
+        "英国铁路工会与运营商达成薪资协议，结束阶段性罢工",
+        "加拿大邮政劳资争议导致邮件和包裹投递延迟",
+        "美国港口工人短期罢工扰乱东海岸和墨西哥湾港口作业",
+        "荷兰农民抗议氮排放政策引发多地交通受阻",
+        "印度部分地区高温天气导致学校调整上课安排",
+        "日本能登半岛地震后当地铁路和公共设施持续修复",
+        "意大利北部洪水导致多个城镇交通和公共服务中断",
+        "巴西南部洪灾造成大范围居民撤离和基础设施受损",
+        "加拿大西部野火迫使多个社区发布疏散令",
+        "美国夏威夷毛伊岛野火后当地重建与土地安置争议持续",
+        "西班牙暴雨洪灾导致瓦伦西亚地区公共交通和学校停摆",
+        "肯尼亚洪灾冲毁道路并影响多个县的公共服务",
+        "菲律宾火山活动导致周边社区疏散和航班调整",
+        "台湾地震导致花莲地区道路、铁路和旅游服务受影响",
+        "巴尔的摩桥梁坍塌后美国东海岸港口航运受到影响",
+        "苏伊士运河航运受阻促使多家航运公司改道非洲",
+        "红海安全风险导致亚洲至欧洲航线运输时间延长",
+        "欧洲多国机场系统故障造成旅客滞留和航班延误",
+        "日本新干线因设备故障暂停部分线路运营",
+        "澳大利亚主要电信运营商故障导致全国用户通信中断",
+        "加拿大部分省份因网络攻击暂停政府在线服务",
+        "英国地方议会遭网络攻击导致公共服务和预约系统中断",
+        "美国大型零售商数据泄露影响数百万客户信息",
+        "欧洲汽车制造商因供应链短缺暂停部分工厂生产",
+        "日本汽车制造商因质量认证问题暂停部分车型出货",
+        "美国大型银行系统故障导致客户短时间无法使用转账服务",
+        "英国大型零售连锁店因经营压力宣布关闭部分门店",
+        "欧盟对大型科技平台启动数字市场规则合规调查",
+        "美国对主要进口商品加征关税引发贸易伙伴反制措施"
+    )
+
+    // The 100 level-one, 100 level-two and 50 level-three user-approved examples form the active
     // calibration reference set. Each incoming article is still scored independently.
     internal val REFERENCES = LEVEL_ONE_CANDIDATES.map { candidate ->
         Reference(title = candidate.title, level = candidate.level)
@@ -579,6 +635,8 @@ internal object ImpactRatingEngine {
         Reference(title = title, level = 1)
     } + (LEVEL_TWO_ADDITIONAL_TITLES + LEVEL_TWO_SECOND_BATCH_TITLES).map { title ->
         Reference(title = title, level = 2)
+    } + LEVEL_THREE_TITLES.map { title ->
+        Reference(title = title, level = 3)
     }
 
     private val activeReferences = REFERENCES
