@@ -1,6 +1,7 @@
 package com.atlasosint.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -396,17 +397,30 @@ class MainActivity : Activity() {
                             5 -> Color.rgb(180, 35, 24)
                             4 -> Color.rgb(194, 65, 12)
                             3 -> Color.rgb(29, 78, 216)
-                            2 -> Color.rgb(102, 112, 133)
                             else -> Color.rgb(102, 112, 133)
                         })
                         setBackgroundColor(when (rating.level) {
                             5 -> Color.rgb(254, 226, 226)
                             4 -> Color.rgb(255, 237, 213)
                             3 -> Color.rgb(219, 234, 254)
-                            2 -> Color.rgb(242, 244, 247)
-                            else -> Color.rgb(248, 250, 252)
+                            else -> Color.rgb(242, 244, 247)
                         })
                         setPadding(9, 5, 9, 5)
+                        isClickable = true
+                        setOnClickListener {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("事件影响评级：${rating.label}")
+                                .setMessage(
+                                    "影响范围：${rating.scope}\n" +
+                                        "事件状态：${rating.eventStatus}\n" +
+                                        "事实核实：${rating.verificationStatus}\n\n" +
+                                        "评级依据：${rating.reason}\n\n" +
+                                        "报道内容：${rating.evidence}\n\n" +
+                                        "说明：${rating.uncertainty}"
+                                )
+                                .setPositiveButton("关闭", null)
+                                .show()
+                        }
                     })
                     row.addView(titleLine)
                     row.addView(TextView(this).apply {
