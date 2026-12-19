@@ -31,18 +31,8 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var contentContainer: LinearLayout
     private lateinit var archiveDb: NewsArchiveDbHelper
-    private lateinit var qwenModelManager: QwenModelManager
-    private lateinit var qwenNewsRater: QwenNewsRater
-    private lateinit var modelActionView: TextView
-    private var modelDownloadTask: QwenModelManager.DownloadTask? = null
-    private val qwenRatingQueue = java.util.ArrayDeque<ArchivedArticle>()
-    private val qwenRatingViews = java.util.concurrent.ConcurrentHashMap<String, TextView>()
-    private var qwenRatingActive = false
-    private var activeQwenRatingLink: String? = null
-    // Keep a per-session attempt set so a failed item cannot trap the queue in a retry loop.
-    private val qwenRatingAttemptedLinks = mutableSetOf<String>()
-    private var qwenRatingRequestId = 0L
     @Volatile private var appIsForeground = false
+    @Volatile private var refreshStoppedAfterNew = false
     private val refreshInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
     private val refreshCoordinator = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_FEEDS)
@@ -66,9 +56,6 @@ class MainActivity : Activity() {
         override fun run() {
             if (appIsForeground && !isFinishing && !isDestroyed) {
                 loadNewsFeeds()
-                if (appIsForeground && !isFinishing && !isDestroyed) {
-                    mainHandler.postDelayed(this, AUTO_REFRESH_INTERVAL_MS)
-                }
             }
         }
     }
@@ -76,9 +63,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         archiveDb = NewsArchiveDbHelper(this)
-        qwenModelManager = QwenModelManager(this)
-        qwenNewsRater = QwenNewsRater(qwenModelManager)
-        NewsRefreshScheduler.schedule(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -87,7 +71,7 @@ class MainActivity : Activity() {
 
         // Keep only concise technical guidance above the category list.
         root.addView(TextView(this).apply {
-            text = "分类说明：每篇报道可匹配一个或多个类别；每个类别都必须有标题内容依据。\n更新机制：前台定时检查，后台联网自动刷新；报道保存在本机。"
+            text = "分类说明：每篇报道可匹配一个或多个类别；每个类别都必须有标题内容依据。\n更新机制：发现新报道后停止检查；没有新报道时继续检查；报道保存在本机。"
             textSize = 13f
             setTextColor(Color.rgb(85, 98, 115))
             setPadding(0, 0, 0, 8)
@@ -100,16 +84,6 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, 10)
         }
         root.addView(statusView)
-
-        modelActionView = TextView(this).apply {
-            text = "本地规则评级已启用：无需下载模型或等待 AI 推理。"
-            textSize = 13f
-            setTextColor(Color.rgb(30, 112, 170))
-            setPadding(0, 4, 0, 12)
-            isClickable = false
-            isEnabled = false
-        }
-        root.addView(modelActionView)
 
         contentContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scrollView = ScrollView(this).apply { addView(contentContainer) }
@@ -125,6 +99,8 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         appIsForeground = true
+        refreshStoppedAfterNew = false
+        NewsRefreshScheduler.cancel(this)
 
         // Load the existing local category index first. Network refresh and
         // archive reclassification must never gate the first category render.
@@ -162,12 +138,12 @@ class MainActivity : Activity() {
 
         loadNewsFeeds()
         mainHandler.removeCallbacks(autoRefreshRunnable)
-        mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
     }
 
     override fun onStop() {
         appIsForeground = false
         mainHandler.removeCallbacks(autoRefreshRunnable)
+        if (!refreshStoppedAfterNew) NewsRefreshScheduler.schedule(this)
         activeFeedConnections.forEach { connection -> connection.disconnect() }
         super.onStop()
     }
@@ -183,6 +159,7 @@ class MainActivity : Activity() {
         // Network waits run independently from database/UI work. A bounded pool
         // fetches subscriptions concurrently without creating one thread per feed.
         refreshCoordinator.execute {
+            var inserted = 0
             try {
                 var received = 0
                 fetchAllNewsArticles { batch, completed, sourceTotal, failed ->
@@ -190,32 +167,50 @@ class MainActivity : Activity() {
                     received += batch.size
                     mainHandler.post {
                         if (isFinishing || isDestroyed || !appIsForeground) return@post
-                        statusView.text = "后台实时更新：已完成 $completed/$sourceTotal 个新闻源，获取 $received 条报道，失败 $failed 个；新报道正在陆续入库…"
+                        statusView.text = "后台检查：已完成 $completed/$sourceTotal 个新闻源，获取 $received 条报道，失败 $failed 个…"
                     }
                     if (batch.isNotEmpty()) {
-                        articleProcessingExecutor.execute { processFetchedArticles(batch, finishRefresh = false) }
+                        inserted += articleProcessingExecutor.submit<Int> {
+                            processFetchedArticles(batch, finishRefresh = false)
+                        }.get()
                     }
                 }
-                articleProcessingExecutor.execute {
-                    if (appIsForeground) {
-                        mainHandler.post {
-                            if (isFinishing || isDestroyed || !appIsForeground) return@post
-                            val now = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                            statusView.text = "本轮更新完成：共获取 $received 条报道（$now）。"
-                        }
+                if (!appIsForeground) return@execute
+                if (inserted == 0) {
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed || !appIsForeground) return@post
+                        statusView.text = "本轮没有发现新报道；继续检查。"
                     }
-                    refreshInProgress.set(false)
+                    mainHandler.removeCallbacks(autoRefreshRunnable)
+                    mainHandler.post(autoRefreshRunnable)
+                } else {
+                    refreshStoppedAfterNew = true
+                    mainHandler.removeCallbacks(autoRefreshRunnable)
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed || !appIsForeground) return@post
+                        statusView.text = "发现并保存 $inserted 条新报道；自动检查已停止。"
+                    }
                 }
             } catch (error: Exception) {
-                refreshInProgress.set(false)
                 showRefreshFailure(error)
+                if (inserted > 0) {
+                    refreshStoppedAfterNew = true
+                    mainHandler.removeCallbacks(autoRefreshRunnable)
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed || !appIsForeground) return@post
+                        statusView.text = "本轮已保存 $inserted 条新报道；自动检查已停止。"
+                    }
+                }
+            } finally {
+                // Always release the single-flight gate, including lifecycle cancellation.
+                refreshInProgress.set(false)
             }
         }
     }
 
-    private fun processFetchedArticles(articles: List<NewsFeedArticle>, finishRefresh: Boolean = true) {
+    private fun processFetchedArticles(articles: List<NewsFeedArticle>, finishRefresh: Boolean = true): Int {
         try {
-            if (!appIsForeground) return
+            if (!appIsForeground) return 0
             val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
             val candidates = articles.filterNot { it.link in knownLinks }
             // Persist feed-validated articles immediately; reachability checks run after titles are visible.
@@ -228,8 +223,8 @@ class MainActivity : Activity() {
                     )
                 )
             }
-            if (!appIsForeground) return
-            archiveDb.saveArticles(classifiedArticles.map { article ->
+            if (!appIsForeground) return 0
+            val insertedCount = archiveDb.saveArticles(classifiedArticles.map { article ->
                 ArchivedArticle(
                     title = article.title,
                     link = article.link,
@@ -241,15 +236,6 @@ class MainActivity : Activity() {
                     publisher = article.publisher
                 )
             })
-            // Grade each report locally as soon as it is archived. This is
-            // deterministic, offline, and never blocks the feed refresh on a model.
-            classifiedArticles.forEach { article ->
-                archiveDb.saveRating(
-                    article.link,
-                    NewsEventRating.toStoredResult(article.title, article.summary, article.content),
-                    aiPending = false
-                )
-            }
             val counts = archiveDb.getCategoryCounts()
             val totalArchived = archiveDb.getTotalArticleCount()
             cacheCategoryCounts(counts)
@@ -258,12 +244,14 @@ class MainActivity : Activity() {
                 val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
                 categoryCounts = counts
                 statusView.text =
-                    "已入库 ${newArticles.size} 条新报道；本机累计保存 ${totalArchived} 条（${updatedAt}），其余新闻源继续加载…"
+                    "本批次实际新增 ${insertedCount} 条；本机累计保存 ${totalArchived} 条（${updatedAt}）。"
                 renderCurrentScreen()
             }
+            return insertedCount
 
         } catch (error: Exception) {
             showRefreshFailure(error)
+            throw error
         } finally {
             if (finishRefresh) refreshInProgress.set(false)
         }
@@ -320,7 +308,6 @@ class MainActivity : Activity() {
     }
     private fun renderCurrentScreen() {
         contentContainer.removeAllViews()
-        qwenRatingViews.clear()
         val category = selectedCategory
         if (category == null) renderCategoryHome() else renderCategoryArticles(category)
     }
@@ -421,24 +408,6 @@ class MainActivity : Activity() {
                         setTextColor(Color.rgb(35, 91, 145))
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     })
-                    val ratingView = TextView(this).apply {
-                        textSize = 12f
-                        setPadding(9, 5, 9, 5)
-                    }
-                    qwenRatingViews[article.link] = ratingView
-                    val localRating = NewsEventRating.toStoredResult(
-                        article.title, article.summary, article.content
-                    )
-                    val displayRating = article.rating?.takeIf { it.usedFallback } ?: localRating
-                    if (article.rating?.usedFallback != true) {
-                        // Convert older AI/pending records to the current local rule grade
-                        // when they are next viewed; do not make the user wait for inference.
-                        articleProcessingExecutor.execute {
-                            archiveDb.saveRating(article.link, localRating, aiPending = false)
-                        }
-                    }
-                    showQwenRating(ratingView, displayRating)
-                    titleLine.addView(ratingView)
                     row.addView(titleLine)
                     row.addView(TextView(this).apply {
                         text = "发布时间：${NewsPublicationTime.display(article.publishedAt)}"
@@ -490,290 +459,6 @@ class MainActivity : Activity() {
                 }
             }
         }
-    }
-
-    private fun refreshModelAction() {
-        modelActionView.text = "本地规则评级已启用：无需下载模型或等待 AI 推理。"
-    }
-
-    private fun handleModelAction() {
-        if (modelDownloadTask != null) {
-            modelDownloadTask?.cancel()
-            modelActionView.isEnabled = false
-            modelActionView.text = "正在取消模型下载…"
-            return
-        }
-        if (qwenModelManager.hasModelFile()) {
-            refreshModelAction()
-            Toast.makeText(this, "本地模型已就绪；新报道将在入库后后台评级。", Toast.LENGTH_LONG).show()
-            return
-        }
-
-        modelActionView.isEnabled = false
-        modelActionView.text = "正在准备下载 Qwen 模型…"
-        modelDownloadTask = qwenModelManager.download(object : QwenModelManager.Callback {
-            private var lastReportedPercent = -1
-
-            override fun onProgress(downloadedBytes: Long, totalBytes: Long) {
-                val percent = if (totalBytes > 0) (downloadedBytes * 100 / totalBytes).toInt() else 0
-                if (percent == lastReportedPercent) return
-                lastReportedPercent = percent
-                mainHandler.post {
-                    if (isDestroyed) return@post
-                    modelActionView.text = "正在下载本地 AI 模型：$percent%（点击可取消）"
-                    modelActionView.isEnabled = true
-                }
-            }
-
-            override fun onComplete(modelFile: java.io.File) {
-                mainHandler.post {
-                    if (isDestroyed) return@post
-                    modelDownloadTask = null
-                    modelActionView.isEnabled = true
-                    refreshModelAction()
-                    statusView.text = "Qwen 模型下载完成；正在后台初始化 AI 引擎…"
-                    qwenNewsRater.prepare { ready ->
-                        articleProcessingExecutor.execute {
-                            archiveDb.markRecentFallbackRatingsPending(12)
-                            val pending = prepareUnratedArticlesForAi(12)
-                            mainHandler.post {
-                                if (isDestroyed) return@post
-                                statusView.text = if (ready) {
-                                    "Qwen 模型已就绪；新报道将在入库后后台评级。"
-                                } else {
-                                    "模型已下载；引擎初始化失败，评级任务会在后台重试。"
-                                }
-                                pending.forEach(::enqueueQwenRating)
-                            }
-                        }
-                    }
-                    if (selectedCategory != null) renderCurrentScreen()
-                }
-            }
-
-            override fun onCancelled() {
-                mainHandler.post {
-                    if (isDestroyed) return@post
-                    modelDownloadTask = null
-                    modelActionView.isEnabled = true
-                    refreshModelAction()
-                    statusView.text = "模型下载已取消；现有新闻和本地归档不受影响。"
-                }
-            }
-
-            override fun onError(error: Exception) {
-                mainHandler.post {
-                    if (isDestroyed) return@post
-                    modelDownloadTask = null
-                    modelActionView.isEnabled = true
-                    refreshModelAction()
-                    statusView.text = "模型下载失败：${error.message ?: "未知错误"}。AI 评级暂不可用。"
-                }
-            }
-        })
-        modelActionView.text = "正在下载本地 AI 模型…"
-    }
-
-    private fun prepareUnratedArticlesForAi(limit: Int): List<ArchivedArticle> {
-        archiveDb.getArticlesWithoutRating(limit).forEach { article ->
-            archiveDb.saveRating(
-                article.link,
-                QwenNewsRater.Result(
-                    level = 0,
-                    label = "AI 待评级",
-                    summary = "",
-                    rationale = "等待 Qwen 模型完成事件影响评估。",
-                    facts = "",
-                    inferences = "",
-                    uncertainties = "",
-                    confidence = 0.0,
-                    usedFallback = false
-                ),
-                aiPending = true
-            )
-        }
-        return archiveDb.getPendingQwenRatings(limit)
-    }
-
-    private fun enqueueQwenRating(article: ArchivedArticle) {
-        if (!qwenModelManager.hasModelFile() || isDestroyed) return
-        if (article.link in qwenRatingAttemptedLinks ||
-            activeQwenRatingLink == article.link ||
-            qwenRatingQueue.any { it.link == article.link }
-        ) return
-        // A visible article should jump ahead of background backlog.
-        if (qwenRatingViews.containsKey(article.link)) {
-            qwenRatingQueue.addFirst(article)
-        } else {
-            qwenRatingQueue.addLast(article)
-        }
-        processNextQwenRating()
-    }
-
-    private fun processNextQwenRating() {
-        if (qwenRatingActive || isDestroyed) return
-        if (qwenRatingQueue.isEmpty()) {
-            // Recover pending work in bounded batches after interrupted sessions.
-            try {
-                articleProcessingExecutor.execute {
-                    val pending = runCatching { archiveDb.getPendingQwenRatings(32) }
-                        .getOrDefault(emptyList())
-                    if (pending.isNotEmpty()) {
-                        mainHandler.post {
-                            pending.filterNot { it.link in qwenRatingAttemptedLinks }
-                                .forEach(::enqueueQwenRating)
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-                // Activity teardown must not leave a phantom active rating.
-            }
-            return
-        }
-
-        val article = qwenRatingQueue.removeFirst()
-        if (!qwenRatingAttemptedLinks.add(article.link)) {
-            processNextQwenRating()
-            return
-        }
-
-        qwenRatingActive = true
-        activeQwenRatingLink = article.link
-        val requestId = ++qwenRatingRequestId
-        val completed = java.util.concurrent.atomic.AtomicBoolean(false)
-        val timeoutResult = QwenNewsRater.Result(
-            level = 0,
-            label = "AI 评级失败",
-            summary = article.title,
-            rationale = "本条 AI 推理等待超时；已跳过此条并继续处理后续报道。",
-            facts = "",
-            inferences = "",
-            uncertainties = "未获得有效的模型输出；本条没有正式评级。",
-            confidence = 0.0,
-            usedFallback = false
-        )
-        lateinit var watchdog: Runnable
-        watchdog = Runnable {
-            completeQwenRating(article, requestId, timeoutResult, completed, watchdog)
-        }
-        mainHandler.postDelayed(watchdog, QWEN_RATING_WATCHDOG_MS)
-
-        try {
-            qwenNewsRater.rate(
-                article.title,
-                article.summary,
-                article.content,
-                object : QwenNewsRater.Callback {
-                    override fun onProgress(level: Int) {
-                        mainHandler.post {
-                            if (isDestroyed || requestId != qwenRatingRequestId) return@post
-                            qwenRatingViews[article.link]?.let {
-                                showQwenProvisionalRating(it, level)
-                            }
-                        }
-                    }
-
-                    override fun onResult(result: QwenNewsRater.Result) {
-                        completeQwenRating(article, requestId, result, completed, watchdog)
-                    }
-                }
-            )
-        } catch (_: Exception) {
-            completeQwenRating(article, requestId, timeoutResult, completed, watchdog)
-        }
-    }
-
-    private fun completeQwenRating(
-        article: ArchivedArticle,
-        requestId: Long,
-        result: QwenNewsRater.Result,
-        completed: java.util.concurrent.atomic.AtomicBoolean,
-        watchdog: Runnable
-    ) {
-        if (!completed.compareAndSet(false, true)) return
-        mainHandler.removeCallbacks(watchdog)
-
-        // Persistence errors are isolated from queue control: one bad database write
-        // must never prevent the next article from starting.
-        try {
-            articleProcessingExecutor.execute {
-                val saved = runCatching {
-                    archiveDb.saveRating(article.link, result, aiPending = result.level !in 1..5)
-                }.isSuccess
-                mainHandler.post {
-                    if (isDestroyed) return@post
-                    if (saved) {
-                        qwenRatingViews[article.link]?.let { showQwenRating(it, result) }
-                    } else {
-                        qwenRatingViews[article.link]?.let(::showQwenSaveFailure)
-                        statusView.text = "一条 AI 结果未能写入本地数据库；评级队列已继续。"
-                    }
-                }
-            }
-        } catch (_: Exception) {
-            mainHandler.post {
-                if (isDestroyed) return@post
-                qwenRatingViews[article.link]?.let(::showQwenSaveFailure)
-                statusView.text = "一条 AI 结果未能写入本地数据库；评级队列已继续。"
-            }
-        }
-
-        // Release the active slot independently of the database write. The next
-        // inference can begin as soon as this article's model callback completes.
-        mainHandler.post {
-            if (isDestroyed || requestId != qwenRatingRequestId) return@post
-            qwenRatingActive = false
-            activeQwenRatingLink = null
-            processNextQwenRating()
-        }
-    }
-
-    private fun showQwenProvisionalRating(view: TextView, level: Int) {
-        val label = when (level) {
-            5 -> "极高"
-            4 -> "高"
-            3 -> "中等"
-            2 -> "低"
-            else -> "极低"
-        }
-        view.text = "AI 初判：$label"
-        view.setTextColor(when (level) {
-            5 -> Color.rgb(180, 35, 24)
-            4 -> Color.rgb(194, 65, 12)
-            3 -> Color.rgb(29, 78, 216)
-            else -> Color.rgb(102, 112, 133)
-        })
-        view.setBackgroundColor(when (level) {
-            5 -> Color.rgb(254, 226, 226)
-            4 -> Color.rgb(255, 237, 213)
-            3 -> Color.rgb(219, 234, 254)
-            else -> Color.rgb(242, 244, 247)
-        })
-        view.contentDescription = "Qwen 模型已输出初步等级，正在完成评级依据和不确定性分析。"
-    }
-
-    private fun showQwenSaveFailure(view: TextView) {
-        view.text = "AI 结果未保存"
-        view.setTextColor(Color.rgb(102, 112, 133))
-        view.setBackgroundColor(Color.rgb(242, 244, 247))
-        view.contentDescription = "模型已返回结果，但本地数据库写入失败；下次启动后可重新评级。"
-    }
-
-    private fun showQwenRating(view: TextView, result: QwenNewsRater.Result) {
-        view.text = if (result.level in 1..5) "评级：${result.label}" else "评级暂不可用"
-        view.setTextColor(when (result.level) {
-            5 -> Color.rgb(180, 35, 24)
-            4 -> Color.rgb(194, 65, 12)
-            3 -> Color.rgb(29, 78, 216)
-            else -> Color.rgb(102, 112, 133)
-        })
-        view.setBackgroundColor(when (result.level) {
-            5 -> Color.rgb(254, 226, 226)
-            4 -> Color.rgb(255, 237, 213)
-            3 -> Color.rgb(219, 234, 254)
-            else -> Color.rgb(242, 244, 247)
-        })
-        view.contentDescription = result.rationale
     }
 
     private fun isArticleLinkReachable(link: String): Boolean {
@@ -854,16 +539,16 @@ class MainActivity : Activity() {
                 onFeedCompleted(emptyList(), completed, fetchTasks.size, failed)
             }
         }
-        if (received == 0) {
-            throw IOException("所有新闻来源均未获取到有效报道（失败 " + failed + "/" + fetchTasks.size + " 个）")
+        if (failed > 0) {
+            throw IOException("部分新闻来源采集失败（失败 " + failed + "/" + fetchTasks.size + " 个）；稍后重试，不能将其视为无新报道。")
         }
     }
 
     private fun fetchChosunSection(source: ChosunSectionSource): List<NewsFeedArticle> {
         val connection = (URL(source.listingUrl).openConnection() as HttpsURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 8_000
-            readTimeout = 12_000
+            connectTimeout = 6_000
+            readTimeout = 8_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.20.0")
             setRequestProperty("Accept", "text/html,application/xhtml+xml")
@@ -889,8 +574,8 @@ class MainActivity : Activity() {
     private fun fetchGeneratedSection(source: GeneratedNewsSectionSource): List<NewsFeedArticle> {
         val connection = (URL(source.listingUrl).openConnection() as HttpsURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 8_000
-            readTimeout = 12_000
+            connectTimeout = 6_000
+            readTimeout = 8_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.20.0")
             setRequestProperty("Accept", "text/html,application/xhtml+xml")
@@ -916,8 +601,8 @@ class MainActivity : Activity() {
     private fun fetchSingleNewsFeed(feed: NewsRssFeed): List<NewsFeedArticle> {
         val connection = (URL(feed.url).openConnection() as HttpsURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 10_000
-            readTimeout = 12_000
+            connectTimeout = 6_000
+            readTimeout = 8_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.20.0")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
@@ -1044,11 +729,6 @@ class MainActivity : Activity() {
         articleProcessingExecutor.shutdownNow()
         reclassificationExecutor.shutdownNow()
         executor.shutdownNow()
-        modelDownloadTask?.cancel()
-        qwenRatingQueue.clear()
-        qwenRatingViews.clear()
-        qwenNewsRater.close()
-        qwenModelManager.close()
         super.onDestroy()
     }
 
@@ -1063,13 +743,11 @@ class MainActivity : Activity() {
     )
 
     companion object {
-        private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
-        private const val MAX_PARALLEL_FEEDS = 12
+                private const val MAX_PARALLEL_FEEDS = 16
         private const val MAX_PARALLEL_LINK_CHECKS = 8
         private const val LINK_CHECK_CACHE_MS = 24 * 60 * 60 * 1000L
         private const val CATEGORY_PAGE_SIZE = 50
         private const val RULE_CLASSIFICATION_VERSION = 11
-        private const val QWEN_RATING_WATCHDOG_MS = 105_000L
         private const val CATEGORY_CACHE_PREFS = "atlas_startup_cache"
         private const val CATEGORY_CACHE_KEY = "category_counts_v1"
         private const val MAX_SUMMARY_LENGTH = 400
