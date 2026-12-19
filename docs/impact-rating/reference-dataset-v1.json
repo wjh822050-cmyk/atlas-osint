@@ -59,6 +59,56 @@
       "human_grade": 1,
       "status": "user_approved",
       "reason": "影响单一文化场馆的一项季节性展览安排，不构成更大范围的公共系统影响。"
+    },
+    {
+      "id": 6,
+      "title": "美国 Somerville 市为 PorchFest 音乐节增加安全规则并限制部分街道演出",
+      "event_date": "2025-03-21",
+      "source_title": "GBH News：New safety rules restrict where Somerville PorchFest musicians can perform",
+      "source_url": "https://www.wgbh.org/culture/2025-03-21/new-safety-rules-restrict-where-somerville-porchfest-musicians-can-perform",
+      "human_grade": 2,
+      "status": "user_approved_batch",
+      "reason": "用户确认整批纳入2级；城市级大型社区活动新增申请、街道限制和应急管理安排，影响超过单一场馆或单条道路，但仍限于地方活动。"
+    },
+    {
+      "id": 7,
+      "title": "美国 Worcester 市年度拉丁美洲文化节取消",
+      "event_date": "2025-07-11",
+      "source_title": "GBH News：Worcester's annual Latin American Festival canceled this year",
+      "source_url": "https://www.wgbh.org/news/local/2025-07-11/worcesters-annual-latin-american-festival-canceled-this-year",
+      "human_grade": 2,
+      "status": "user_approved_batch",
+      "reason": "用户确认整批纳入2级；取消持续三十多年的城市大型文化节，影响当地社区组织、参展商和参与者，但不涉及城市基本公共服务中断。"
+    },
+    {
+      "id": 8,
+      "title": "美国 Malden 市公共工程场地因基础设施施工暂停工作日投放服务",
+      "event_date": "2025-06-18",
+      "source_title": "City of Malden：Temporary Weekday Closure of DPW Yard Due to Construction",
+      "source_url": "https://cityofmalden.org/m/newsflash/home/detail/1064",
+      "human_grade": 2,
+      "status": "user_approved_batch",
+      "reason": "用户确认整批纳入2级；城市公共工程投放点工作日暂停接收垃圾、回收物等，周末仅保留有限园林废弃物服务，影响居民日常公共服务使用，但范围限于一座城市的单一设施。"
+    },
+    {
+      "id": 9,
+      "title": "美国 Lexington 镇 Minuteman 自行车道部分路段工作日关闭",
+      "event_date": "2025-11-13",
+      "source_title": "Massachusetts Water Resources Authority：Northern Extra High Pressure Zone Improvements (Contract 7725): Section 63 (Lexington)",
+      "source_url": "https://www.mwra.com/projects-and-programs/projects/northern-extra-high-pressure-zone-improvements-contract-7725-section",
+      "human_grade": 2,
+      "status": "user_approved_batch",
+      "reason": "用户确认整批纳入2级；区域性公共自行车通道部分路段在工作日关闭并持续数月，提供替代自行车道，影响通勤和休闲出行，但未导致区域交通系统整体中断。"
+    },
+    {
+      "id": 10,
+      "title": "美国 Mansfield 镇 Spring Street 因供水主管及排水改造实施临时道路封闭",
+      "event_date": "2025-11-17",
+      "source_title": "Town of Mansfield：Water Main Replacement — Spring St. Temporary Road Closure",
+      "source_url": "https://www.mansfieldma.com/DocumentCenter/View/12726/11-17-25-Notice-to-Residents---Spring-St-Temporary-Road-Closure-Effective-Nov-17th-PDF",
+      "human_grade": 2,
+      "status": "user_approved_batch",
+      "reason": "用户确认整批纳入2级；供水主管和排水改造造成一段地方道路持续数周封闭，属于有明确公共基础设施影响的局部工程事件，但紧急车辆、校车等服务不受影响。"
     }
   ]
 }
