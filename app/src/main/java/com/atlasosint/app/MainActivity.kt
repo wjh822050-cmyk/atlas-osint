@@ -1,6 +1,7 @@
 package com.atlasosint.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -31,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var contentContainer: LinearLayout
     private lateinit var archiveDb: NewsArchiveDbHelper
+    private var impactReferences: List<ImpactRatingEngine.Reference> = emptyList()
     @Volatile private var appIsForeground = false
     private val refreshInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
     private val refreshCoordinator = Executors.newSingleThreadExecutor()
@@ -65,6 +67,11 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         archiveDb = NewsArchiveDbHelper(this)
+        impactReferences = runCatching {
+            assets.open("impact-reference-dataset-v1.json").bufferedReader(Charsets.UTF_8).use {
+                ImpactRatingEngine.loadReferences(it.readText())
+            }
+        }.getOrDefault(emptyList())
         NewsRefreshScheduler.schedule(this)
 
         val root = LinearLayout(this).apply {
@@ -74,7 +81,7 @@ class MainActivity : Activity() {
 
         // Keep only concise technical guidance above the category list.
         root.addView(TextView(this).apply {
-            text = "分类说明：每篇报道可匹配一个或多个类别；每个类别都必须有标题内容依据。\n更新机制：前台定时检查，后台联网自动刷新；报道保存在本机。"
+            text = "分类说明：每篇报道可匹配一个或多个类别；每个类别都必须有标题内容依据。\\n评级说明：使用本地25篇人工确认样本进行确定性文本相似度评级。\\n更新机制：前台定时检查，后台联网自动刷新；报道保存在本机。"
             textSize = 13f
             setTextColor(Color.rgb(85, 98, 115))
             setPadding(0, 0, 0, 8)
@@ -354,6 +361,9 @@ class MainActivity : Activity() {
         // the titles are visible and can never hold the category screen blank.
         executor.execute {
             val matches = archiveDb.getArticlesByCategory(category, CATEGORY_PAGE_SIZE, offset)
+            val ratedMatches = matches.map { article ->
+                article to ImpactRatingEngine.rate(article.title, article.summary, article.content, impactReferences)
+            }
             mainHandler.post {
                 categoryLoading = false
                 if (isFinishing || isDestroyed || !appIsForeground || selectedCategory != category) return@post
@@ -370,7 +380,7 @@ class MainActivity : Activity() {
                     return@post
                 }
 
-                matches.forEachIndexed { index, article ->
+                ratedMatches.forEachIndexed { index, (article, impactRating) ->
                     val row = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(0, 14, 0, 14)
@@ -379,7 +389,7 @@ class MainActivity : Activity() {
                         tag = article.link
                     }
                     row.addView(TextView(this).apply {
-                        text = "${offset + index + 1}. ${article.title}"
+                        text = "${offset + index + 1}. 【${impactRating.level}级】 ${article.title}"
                         textSize = 17f
                         setTextColor(Color.rgb(35, 91, 145))
                     })
@@ -388,6 +398,35 @@ class MainActivity : Activity() {
                         textSize = 12f
                         setTextColor(Color.rgb(119, 128, 140))
                         setPadding(0, 5, 0, 0)
+                    })
+                    row.addView(TextView(this).apply {
+                        text = "查看评级依据"
+                        textSize = 12f
+                        setTextColor(Color.rgb(0, 121, 107))
+                        setPadding(0, 6, 0, 0)
+                        isClickable = true
+                        setOnClickListener {
+                            val reference = impactRating.reference
+                            val message = buildString {
+                                append("实际影响评级：${impactRating.level}级")
+                                append("\\n评级方式：本地确定性文本相似度，与人工确认样本比较；不调用云端模型。")
+                                append("\\n匹配程度：${String.format(Locale.ROOT, "%.0f%%", impactRating.confidence * 100)}")
+                                if (reference != null) {
+                                    append("\\n参考样本：${reference.title}")
+                                    append("\\n该样本人工等级：${reference.level}级")
+                                    if (reference.reason.isNotBlank()) append("\\n人工确认说明：${reference.reason}")
+                                    if (reference.sourceTitle.isNotBlank()) append("\\n来源：${reference.sourceTitle}")
+                                    if (reference.sourceUrl.isNotBlank()) append("\\n链接：${reference.sourceUrl}")
+                                } else {
+                                    append("\\n没有找到足够相似的参考样本，暂以3级作为中性临时值；该条应结合完整报道复核。")
+                                }
+                            }
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("新闻影响评级依据")
+                                .setMessage(message)
+                                .setPositiveButton("关闭", null)
+                                .show()
+                        }
                     })
                     if (article.summary.isNotBlank()) {
                         row.addView(TextView(this).apply {
