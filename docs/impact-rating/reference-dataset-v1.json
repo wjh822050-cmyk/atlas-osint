@@ -129,6 +129,16 @@
       "human_grade": 4,
       "status": "user_approved",
       "reason": "用户独立评定为4级。"
+    },
+    {
+      "id": 13,
+      "title": "英国布拉克利镇因圣诞颂歌活动临时关闭一段道路",
+      "event_date": "2026-12-20",
+      "source_title": "Brackley Town Council",
+      "source_url": "https://www.brackleynorthants-tc.gov.uk/news/christmas-community-carol-service-road-closure/",
+      "human_grade": 2,
+      "status": "user_approved",
+      "reason": "用户独立评定为2级。"
     }
   ]
 }
