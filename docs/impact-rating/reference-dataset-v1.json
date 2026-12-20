@@ -119,6 +119,16 @@
       "human_grade": 4,
       "status": "user_approved",
       "reason": "用户独立评定为4级。"
+    },
+    {
+      "id": 12,
+      "title": "也门胡塞武装无人机袭击沙特吉达天然气公司",
+      "event_date": "2026-12-20",
+      "source_title": "Reuters（经 U.S. News & World Report 刊载）",
+      "source_url": "https://www.usnews.com/news/world/articles/2026-12-20/saudi-led-coalition-says-houthi-drone-struck-gas-company-in-jeddah",
+      "human_grade": 4,
+      "status": "user_approved",
+      "reason": "用户独立评定为4级。"
     }
   ]
 }
