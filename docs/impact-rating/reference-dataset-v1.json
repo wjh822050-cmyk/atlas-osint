@@ -49,6 +49,16 @@
       "human_grade": 5,
       "status": "user_approved",
       "reason": "用户独立评定为5级。"
+    },
+    {
+      "id": 5,
+      "title": "波兰众议院通过2027年国家预算案",
+      "event_date": "2026-12-04",
+      "source_title": "Polskie Radio：Polish MPs pass 2027 budget",
+      "source_url": "https://www.polskieradio.pl/395/7786/artykul/3760191%2Cpolish-mps-pass%C2%A02027-budget",
+      "human_grade": 5,
+      "status": "user_approved",
+      "reason": "用户独立评定为5级。"
     }
   ]
 }
