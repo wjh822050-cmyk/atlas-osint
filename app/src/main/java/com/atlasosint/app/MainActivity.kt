@@ -81,7 +81,7 @@ class MainActivity : Activity() {
 
         // Keep only concise technical guidance above the category list.
         root.addView(TextView(this).apply {
-            text = "分类说明：每篇报道可匹配一个或多个类别；每个类别都必须有标题内容依据。\\n评级说明：使用本地25篇人工确认样本进行确定性文本相似度评级。\\n更新机制：前台定时检查，后台联网自动刷新；报道保存在本机。"
+            text = "分类说明：每篇报道可匹配一个或多个类别；每个类别都必须有标题内容依据。\n评级说明：使用本地25篇人工确认样本进行确定性文本相似度评级。\n更新机制：前台定时检查，后台联网自动刷新；报道保存在本机。"
             textSize = 13f
             setTextColor(Color.rgb(85, 98, 115))
             setPadding(0, 0, 0, 8)
