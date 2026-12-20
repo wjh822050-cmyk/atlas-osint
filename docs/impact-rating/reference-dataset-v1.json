@@ -139,6 +139,16 @@
       "human_grade": 2,
       "status": "user_approved",
       "reason": "用户独立评定为2级。"
+    },
+    {
+      "id": 14,
+      "title": "加拿大 Kaslo 公共图书馆因圣诞假期暂停开放",
+      "event_date": "2026-12-20",
+      "source_title": "Kaslo & District Public Library",
+      "source_url": "https://kaslo.bc.libraries.coop/event/holiday-closure-dates/",
+      "human_grade": 2,
+      "status": "user_approved",
+      "reason": "用户独立评定为2级。"
     }
   ]
 }
