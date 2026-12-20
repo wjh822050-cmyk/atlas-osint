@@ -409,16 +409,16 @@ class MainActivity : Activity() {
                             val reference = impactRating.reference
                             val message = buildString {
                                 append("实际影响评级：${impactRating.level}级")
-                                append("\\n评级方式：本地确定性文本相似度，与人工确认样本比较；不调用云端模型。")
-                                append("\\n匹配程度：${String.format(Locale.ROOT, "%.0f%%", impactRating.confidence * 100)}")
+                                append("\n评级方式：本地确定性文本相似度，与人工确认样本比较；不调用云端模型。")
+                                append("\n匹配程度：${String.format(Locale.ROOT, "%.0f%%", impactRating.confidence * 100)}")
                                 if (reference != null) {
-                                    append("\\n参考样本：${reference.title}")
-                                    append("\\n该样本人工等级：${reference.level}级")
-                                    if (reference.reason.isNotBlank()) append("\\n人工确认说明：${reference.reason}")
-                                    if (reference.sourceTitle.isNotBlank()) append("\\n来源：${reference.sourceTitle}")
-                                    if (reference.sourceUrl.isNotBlank()) append("\\n链接：${reference.sourceUrl}")
+                                    append("\n参考样本：${reference.title}")
+                                    append("\n该样本人工等级：${reference.level}级")
+                                    if (reference.reason.isNotBlank()) append("\n人工确认说明：${reference.reason}")
+                                    if (reference.sourceTitle.isNotBlank()) append("\n来源：${reference.sourceTitle}")
+                                    if (reference.sourceUrl.isNotBlank()) append("\n链接：${reference.sourceUrl}")
                                 } else {
-                                    append("\\n没有找到足够相似的参考样本，暂以3级作为中性临时值；该条应结合完整报道复核。")
+                                    append("\n没有找到足够相似的参考样本，暂以3级作为中性临时值；该条应结合完整报道复核。")
                                 }
                             }
                             AlertDialog.Builder(this@MainActivity)
