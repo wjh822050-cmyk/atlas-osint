@@ -1,7 +1,7 @@
 {
   "dataset_id": "atlas-osint-impact-reference-v1",
   "version": 1,
-  "purpose": "人工确认的新闻实际影响评级参考样本；仅用于本地确定性规则的校准与回归验证，不用于机器学习训练。",
+  "purpose": "人工确认的新闻实际影响评级参考样本；仅用于本地确定性规则的校准与回归验证，不用于机器学习训练。此文件已清空历史样本，等待用户逐条重新确认。",
   "scale": {
     "1": "极低影响",
     "2": "较低影响",
@@ -9,56 +9,5 @@
     "4": "高影响",
     "5": "极高影响"
   },
-  "records": [
-    {
-      "id": 1,
-      "title": "恶劣天气导致卢宾历史博物馆取消户外活动并关闭展览",
-      "event_date": "2024-09-13/2024-09-16",
-      "source_title": "Muzeum Historyczne w Lubinie：Odwołanie wydarzeń i zamknięcie wystaw w Parku Leśnym",
-      "source_url": "https://muzeum-lubin.pl/wazna-informacja-odwolanie-wydarzen-i-zamkniecie-wystaw-w-parku-lesnym/",
-      "human_grade": 1,
-      "status": "user_approved",
-      "reason": "影响局限于单一城市的文化场馆和短期活动安排。"
-    },
-    {
-      "id": 2,
-      "title": "美国新泽西州 Westwood 批准 2025 年 6 月 1 日工艺品集市临时封路",
-      "event_date": "2025-06-01",
-      "source_title": "Borough of Westwood：Resolution 25-41 — Street Closure & Use of Veterans’ Park for Westwood Heritage Society’s Craft Shows",
-      "source_url": "https://www.westwoodnj.gov/DocumentCenter/View/4398/25-141-Street-Closure-and-Use-of-Veterans-Park-for-Westwood-Heritage-Societys-Craft-Shows",
-      "human_grade": 1,
-      "status": "user_approved",
-      "reason": "局部社区活动引起的短时道路管制，影响范围有限。"
-    },
-    {
-      "id": 3,
-      "title": "美国新泽西州 Westwood 批准 2025 年 8 月 24 日工艺品集市临时封路",
-      "event_date": "2025-08-24",
-      "source_title": "Borough of Westwood：Resolution 25-41 — Street Closure & Use of Veterans’ Park for Westwood Heritage Society’s Craft Shows",
-      "source_url": "https://www.westwoodnj.gov/DocumentCenter/View/4398/25-141-Street-Closure-and-Use-of-Veterans-Park-for-Westwood-Heritage-Societys-Craft-Shows",
-      "human_grade": 1,
-      "status": "user_approved",
-      "reason": "同一地方性决议中的另一场社区活动，影响仍局限于短时道路管制。"
-    },
-    {
-      "id": 4,
-      "title": "波兰帕奇库夫慈善音乐会期间实施临时交通管制",
-      "event_date": "2024-10-05",
-      "source_title": "Urząd Miejski w Paczkowie：Zmiany w organizacji ruchu na rynku w związku z koncertem charytatywnym",
-      "source_url": "https://paczkow.pl/3745/uwaga-zmiany-w-organizacji-ruchu-na-rynku-w-zwiazku-z-koncertem-charytatywnym-5-pazdziernika-2024-r.html",
-      "human_grade": 1,
-      "status": "user_approved",
-      "reason": "影响限于单一城镇中心的活动期间交通安排。"
-    },
-    {
-      "id": 5,
-      "title": "波兰维拉努夫宫宣布暂停举办皇家灯光花园展览一季",
-      "event_date": "2026",
-      "source_title": "Museum of King Jan III’s Palace at Wilanów：Statement by the Director regarding the Royal Garden of Light",
-      "source_url": "https://tlnkapr.wilanow-palac.pl/en/news/statement-by-the-director-of-the-museum-of-king-jan-iiis-palace-at-wilanow-regarding-the-royal-garden-of-light",
-      "human_grade": 1,
-      "status": "user_approved",
-      "reason": "影响单一文化场馆的一项季节性展览安排，不构成更大范围的公共系统影响。"
-    }
-  ]
+  "records": []
 }
