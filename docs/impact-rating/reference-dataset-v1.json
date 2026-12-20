@@ -69,6 +69,16 @@
       "human_grade": 5,
       "status": "user_approved",
       "reason": "用户独立评定为5级。"
+    },
+    {
+      "id": 7,
+      "title": "美国国会通过限制中国等国家关联汽车及车载技术的法案",
+      "event_date": "2026-12-19",
+      "source_title": "Associated Press (via WSFA)",
+      "source_url": "https://www.wsfa.com/2026/12/19/congress-votes-ban-chinese-vehicles-least-15-years/",
+      "human_grade": 5,
+      "status": "user_approved",
+      "reason": "用户独立评定为5级。"
     }
   ]
 }
