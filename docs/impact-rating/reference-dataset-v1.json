@@ -59,6 +59,16 @@
       "human_grade": 5,
       "status": "user_approved",
       "reason": "用户独立评定为5级。"
+    },
+    {
+      "id": 6,
+      "title": "波兰能源集团 Orlen 遭网络攻击，影响多个欧洲国家的业务",
+      "event_date": "2026-12-18",
+      "source_title": "Euronews：Cyberattack on Polish oil giant Orlen disrupts operations in three European countries",
+      "source_url": "https://www.euronews.com/2026/12/18/cyberattack-on-polish-oil-giant-orlen-disrupts-operations-in-three-european-countries",
+      "human_grade": 5,
+      "status": "user_approved",
+      "reason": "用户独立评定为5级。"
     }
   ]
 }
