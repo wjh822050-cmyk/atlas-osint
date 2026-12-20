@@ -29,6 +29,16 @@
       "human_grade": 2,
       "status": "user_approved",
       "reason": "用户独立评定为2级；供水工程造成局部道路临时封闭，影响范围及持续时间有限。"
+    },
+    {
+      "id": 3,
+      "title": "爱尔兰 Waterford 市中心 William Vincent Wallace Plaza 公共广场关闭翻新",
+      "event_date": "2026-12-14",
+      "source_title": "Waterford City & County Council：William Vincent Wallace Plaza refurbishment",
+      "source_url": "https://waterfordcouncil.ie/news/",
+      "human_grade": 5,
+      "status": "user_approved",
+      "reason": "用户独立评定为5级。"
     }
   ]
 }
