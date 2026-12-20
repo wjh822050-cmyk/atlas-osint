@@ -39,6 +39,16 @@
       "human_grade": 5,
       "status": "user_approved",
       "reason": "用户独立评定为5级。"
+    },
+    {
+      "id": 4,
+      "title": "波兰多地冻雨造成道路结冰并引发交通事故",
+      "event_date": "2026-12-03",
+      "source_title": "Polskie Radio：Freezing rain causes dangerous road conditions across Poland",
+      "source_url": "https://www.polskieradio.pl/395/7784/Artykul/3759834",
+      "human_grade": 5,
+      "status": "user_approved",
+      "reason": "用户独立评定为5级。"
     }
   ]
 }
