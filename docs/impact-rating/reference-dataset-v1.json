@@ -209,6 +209,56 @@
       "human_grade": 1,
       "status": "user_approved",
       "reason": "用户确认纳入；按实际影响评为1级，影响仅限局部道路短期交通管制。"
+    },
+    {
+      "id": 21,
+      "title": "英国赫特福德郡主供水管爆裂，约2.2万人短暂失去供水",
+      "event_date": "2026-12-17",
+      "source_title": "ITV News Anglia",
+      "source_url": "https://www.itv.com/news/anglia/2026-12-17/nightmare-scenario-for-thousands-hit-by-burst-water-main",
+      "human_grade": 3,
+      "status": "user_approved",
+      "reason": "用户授权直接纳入五篇合适的3级样本；该事件影响约2.2万人供水，并导致学校停课及临时供水安排，属于区域性公共服务中断。"
+    },
+    {
+      "id": 22,
+      "title": "微软 Azure 多区域存储服务故障，部分云资源中断约11小时",
+      "event_date": "2026-12-14",
+      "source_title": "Gulf Business",
+      "source_url": "https://gulfbusiness.com/2026/tech/microsoft-says-azure-outage-broadly-mitigated-after-disruption-across-multiple-regions/",
+      "human_grade": 3,
+      "status": "user_approved",
+      "reason": "用户授权直接纳入五篇合适的3级样本；故障跨多个区域影响云存储资源及依赖服务，持续约11小时，具有跨地区但非系统性影响。"
+    },
+    {
+      "id": 23,
+      "title": "伦敦地铁司机分阶段罢工，多个线路服务在圣诞前出行高峰受到影响",
+      "event_date": "2026-12-17",
+      "source_title": "The Times",
+      "source_url": "https://www.thetimes.com/travel/advice/london-tube-strikes-2026-dates-lines-december-vc236sths",
+      "human_grade": 3,
+      "status": "user_approved",
+      "reason": "用户授权直接纳入五篇合适的3级样本；罢工造成伦敦地铁网络部分服务不稳定并影响通勤，但多数线路仍预计运行，未达到全网停摆。"
+    },
+    {
+      "id": 24,
+      "title": "意大利全国性工会罢工导致航班、铁路及城市交通受到干扰",
+      "event_date": "2026-12-04",
+      "source_title": "Avi-Go",
+      "source_url": "https://avi-go.com/news/articles/ef9c22e5b2c1a02ada0ba0af187e2687",
+      "human_grade": 3,
+      "status": "user_approved",
+      "reason": "用户授权直接纳入五篇合适的3级样本；全国性罢工同时影响机场、铁路和地方交通，造成多地出行延误与取消，但属于短期劳资行动。"
+    },
+    {
+      "id": 25,
+      "title": "英国布罗德斯泰斯污水管道塌陷维修持续数月，节日期间调整道路管制",
+      "event_date": "2026-12-18",
+      "source_title": "The Isle of Thanet News",
+      "source_url": "https://theisleofthanetnews.com/2026/12/18/broadstairs-sewer-works-pause-with-victoria-parade-to-temporarily-reopen-for-christmas/",
+      "human_grade": 3,
+      "status": "user_approved",
+      "reason": "用户授权直接纳入五篇合适的3级样本；污水管道塌陷维修自10月持续至次年1月，长期影响当地道路、停车和商业通行，并需临时抽排系统防止污染。"
     }
   ]
 }
