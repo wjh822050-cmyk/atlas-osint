@@ -109,6 +109,16 @@
       "human_grade": 4,
       "status": "user_approved",
       "reason": "用户独立评定为4级。"
+    },
+    {
+      "id": 11,
+      "title": "美国参议院确认特朗普提名的消费者金融保护局局长",
+      "event_date": "2026-12-20",
+      "source_title": "Reuters（经 Yahoo Finance 刊载）",
+      "source_url": "https://finance.yahoo.com/economy/policy/articles/senate-confirms-trumps-cfpb-choice-063138265.html",
+      "human_grade": 4,
+      "status": "user_approved",
+      "reason": "用户独立评定为4级。"
     }
   ]
 }
