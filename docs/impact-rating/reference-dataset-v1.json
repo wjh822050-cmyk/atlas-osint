@@ -79,6 +79,16 @@
       "human_grade": 5,
       "status": "user_approved",
       "reason": "用户独立评定为5级。"
+    },
+    {
+      "id": 8,
+      "title": "日本北海道附近发生7.4级地震，日本发布一周大地震注意信息",
+      "event_date": "2026-12-18",
+      "source_title": "South China Morning Post（转载美联社报道）",
+      "source_url": "https://www.scmp.com/news/asia/east-asia/article/3378690/japan-issues-week-long-megaquake-advisory-after-earthquake-hokkaido",
+      "human_grade": 4,
+      "status": "user_approved",
+      "reason": "用户独立评定为4级。"
     }
   ]
 }
