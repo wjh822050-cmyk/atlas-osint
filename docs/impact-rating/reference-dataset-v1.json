@@ -179,6 +179,16 @@
       "human_grade": 1,
       "status": "user_approved",
       "reason": "用户独立评定为1级。"
+    },
+    {
+      "id": 18,
+      "title": "澳大利亚 North Sydney 市议会为防范网络安全风险，暂时关闭部分线上服务",
+      "event_date": "2026-12-23",
+      "source_title": "North Sydney Council",
+      "source_url": "https://www.northsydney.nsw.gov.au/news/article/514/keeping-your-information-safe-over-the-holiday-break",
+      "human_grade": 2,
+      "status": "user_approved",
+      "reason": "用户同意按助手建议，评定为2级。"
     }
   ]
 }
