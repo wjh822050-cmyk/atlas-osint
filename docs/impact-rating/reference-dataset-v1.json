@@ -19,6 +19,16 @@
       "human_grade": 1,
       "status": "user_approved",
       "reason": "用户独立评定为1级；事件为电影拍摄导致的短期局部道路及停车限制。"
+    },
+    {
+      "id": 2,
+      "title": "英国 Bolton 的 Back Waverley Road 因供水工程临时关闭",
+      "event_date": "2026-11-25",
+      "source_title": "Bolton Council：Back Waverley Road temporary road closure",
+      "source_url": "https://www.bolton.gov.uk/downloads/file/8602/back-waverley-road",
+      "human_grade": 2,
+      "status": "user_approved",
+      "reason": "用户独立评定为2级；供水工程造成局部道路临时封闭，影响范围及持续时间有限。"
     }
   ]
 }
