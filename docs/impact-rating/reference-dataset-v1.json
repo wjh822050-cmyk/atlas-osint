@@ -169,6 +169,16 @@
       "human_grade": 1,
       "status": "user_approved",
       "reason": "用户独立评定为1级。"
+    },
+    {
+      "id": 17,
+      "title": "澳大利亚 Cooktown 游泳池因紧急维护临时关闭",
+      "event_date": "2026-12-16",
+      "source_title": "Cook Shire Council",
+      "source_url": "https://www.cook.qld.gov.au/2026/12/16/public-notice-cooktown-pool-closed-for-essential-maintenance/",
+      "human_grade": 1,
+      "status": "user_approved",
+      "reason": "用户独立评定为1级。"
     }
   ]
 }
