@@ -9,5 +9,16 @@
     "4": "高影响",
     "5": "极高影响"
   },
-  "records": []
+  "records": [
+    {
+      "id": 1,
+      "title": "波兰 Mińsk Mazowiecki 市因电影拍摄临时限制部分道路通行及停车",
+      "event_date": "2026-12-03/2026-12-04",
+      "source_title": "Miasto Mińsk Mazowiecki：Czasowe utrudnienia w ruchu na ul. 1 Maja oraz Placu Dworcowym",
+      "source_url": "https://www.minsk-maz.pl/komunikaty-i-ogloszenia/czasowe-utrudnienia-w-ruchu-na-ul-1-maja-oraz-placu-dworcowym-34-grudnia-2026-r",
+      "human_grade": 1,
+      "status": "user_approved",
+      "reason": "用户独立评定为1级；事件为电影拍摄导致的短期局部道路及停车限制。"
+    }
+  ]
 }
