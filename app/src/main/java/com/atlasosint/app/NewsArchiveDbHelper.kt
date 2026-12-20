@@ -63,6 +63,11 @@ class NewsArchiveDbHelper(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 11) {
+            // Remove obsolete impact-rating data without touching archived articles or categories.
+            db.execSQL("DROP TABLE IF EXISTS article_ratings")
+            db.execSQL("DROP TABLE IF EXISTS article_impact_ratings")
+        }
         // Category assignments are rebuilt from article headline and summary by the app.
         if (oldVersion < 3) {
             db.delete("article_categories", null, null)
@@ -345,7 +350,7 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 10
+        private const val DATABASE_VERSION = 11
         private const val MAX_SQLITE_BIND_PARAMETERS = 400
         private const val MAX_SUMMARY_LENGTH = 400
 
