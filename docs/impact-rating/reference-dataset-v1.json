@@ -199,6 +199,16 @@
       "human_grade": 1,
       "status": "user_approved",
       "reason": "用户确认按助手建议，评定为1级。"
+    },
+    {
+      "id": 20,
+      "title": "苏格兰南艾尔郡因树木清理临时关闭局部道路",
+      "event_date": "2026-12-17",
+      "source_title": "Ayrshire Roads Alliance",
+      "source_url": "https://ara.roadsonline.co.uk/ARA/TTRO/Map/DownloadFile?ttroId=4505&url=https%3A%2F%2Ffleettrackerstore.blob.core.windows.net%2Fttro%2FTTRORequest%2F4505%2FTemporary_Notice_e48b730d-ae38-4d74-a7e4-735f32a725a6.pdf#page=1",
+      "human_grade": 1,
+      "status": "user_approved",
+      "reason": "用户确认纳入；按实际影响评为1级，影响仅限局部道路短期交通管制。"
     }
   ]
 }
