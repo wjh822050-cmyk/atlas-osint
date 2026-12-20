@@ -99,6 +99,16 @@
       "human_grade": 4,
       "status": "user_approved",
       "reason": "用户独立评定为4级。"
+    },
+    {
+      "id": 10,
+      "title": "美国参议院计划调查特朗普政府对伊朗战争的决策过程",
+      "event_date": "2026-12-19",
+      "source_title": "Reuters",
+      "source_url": "https://www.reuters.com/",
+      "human_grade": 4,
+      "status": "user_approved",
+      "reason": "用户独立评定为4级。"
     }
   ]
 }
