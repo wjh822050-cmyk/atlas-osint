@@ -89,6 +89,16 @@
       "human_grade": 4,
       "status": "user_approved",
       "reason": "用户独立评定为4级。"
+    },
+    {
+      "id": 9,
+      "title": "联合国安理会通过决议，启动联合国驻黎巴嫩临时部队逐步撤离",
+      "event_date": "2026-12-19",
+      "source_title": "United Nations Security Council / UN Peacekeeping",
+      "source_url": "https://www.un.org/",
+      "human_grade": 4,
+      "status": "user_approved",
+      "reason": "用户独立评定为4级。"
     }
   ]
 }
