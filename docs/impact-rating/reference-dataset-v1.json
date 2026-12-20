@@ -149,6 +149,16 @@
       "human_grade": 2,
       "status": "user_approved",
       "reason": "用户独立评定为2级。"
+    },
+    {
+      "id": 15,
+      "title": "澳大利亚 Emerald 洗车消毒设施因维护临时关闭",
+      "event_date": "2026-12-17",
+      "source_title": "Central Highlands Regional Council",
+      "source_url": "https://chrc.qld.gov.au/council/news/public-notice-emerald-washdown-facility-temporary-closure-3/",
+      "human_grade": 2,
+      "status": "user_approved",
+      "reason": "用户独立评定为2级。"
     }
   ]
 }
