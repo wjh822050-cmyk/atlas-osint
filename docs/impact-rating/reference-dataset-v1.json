@@ -159,6 +159,16 @@
       "human_grade": 2,
       "status": "user_approved",
       "reason": "用户独立评定为2级。"
+    },
+    {
+      "id": 16,
+      "title": "澳大利亚 Babinda 垃圾转运站因绿化废弃物处理暂停开放一天",
+      "event_date": "2026-12-16",
+      "source_title": "Cairns Regional Council",
+      "source_url": "https://www.cairns.qld.gov.au/council/news-notices/news/media-releases/temporary-closure-babinda-transfer-station",
+      "human_grade": 1,
+      "status": "user_approved",
+      "reason": "用户独立评定为1级。"
     }
   ]
 }
