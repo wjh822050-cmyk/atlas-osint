@@ -15,12 +15,21 @@ internal data class NewsRssFeed(
     private val articleDomain: String
 ) {
     fun canonicalizeArticleLink(link: String): String {
-        if (sourceName != "新华社") return link
         val uri = try { URI(link) } catch (_: Exception) { return link }
         val host = uri.host.orEmpty().lowercase(Locale.ROOT)
-        if (uri.scheme != "http" || !(host == articleDomain || host.endsWith(".$articleDomain"))) {
-            return link
+        val belongsToSource = host == articleDomain || host.endsWith(".$articleDomain")
+        if (sourceName == "纽约时报中文网" && uri.scheme == "https" && belongsToSource &&
+            uri.path.orEmpty().isNotBlank() && !uri.path.orEmpty().startsWith("/rss")
+        ) {
+            // NYT RSS links carry tracking query parameters; remove them so
+            // official and mirrored feeds deduplicate against the same article URL.
+            return try {
+                URI("https", uri.userInfo, uri.host, -1, uri.path, null, uri.fragment).toASCIIString()
+            } catch (_: Exception) {
+                link
+            }
         }
+        if (sourceName != "新华社" || uri.scheme != "http" || !belongsToSource) return link
         return try {
             URI("https", uri.userInfo, uri.host, -1, uri.path, uri.query, uri.fragment).toASCIIString()
         } catch (_: Exception) {
