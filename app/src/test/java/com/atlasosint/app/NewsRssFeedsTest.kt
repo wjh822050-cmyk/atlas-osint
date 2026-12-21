@@ -279,6 +279,23 @@ class NewsRssFeedsTest {
     }
 
     @Test
+    fun canonicalizesTrackingParametersAcrossNewYorkTimesChineseFeeds() {
+        val feed = NewsRssFeeds.all.first { it.sourceName == "纽约时报中文网" }
+        assertEquals(
+            "https://cn.nytimes.com/usa/20261221/example/",
+            feed.canonicalizeArticleLink(
+                "https://cn.nytimes.com/usa/20261221/example/?utm_source=RSS"
+            )
+        )
+        assertEquals(
+            "https://cn.nytimes.com/usa/20261221/example/",
+            feed.canonicalizeArticleLink(
+                "https://cn.nytimes.com/usa/20261221/example/"
+            )
+        )
+    }
+
+    @Test
     fun identifiesNewYorkTimesChinesePublisherFromOriginalArticleUrls() {
         assertEquals(
             "纽约时报中文网",
