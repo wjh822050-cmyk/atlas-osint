@@ -164,7 +164,7 @@ internal object NewsRssFeeds {
     val all: List<NewsRssFeed> =
         VoARssFeeds.urls.map { url ->
             NewsRssFeed(url, "美国之音中文网", "voachinese.com")
-        } + bbcChinese + nyTimesChinese + dwChinese + reutersFallback + apFallback +
+        } + bbcChinese + nyTimesChinese + dwChinese + reutersFallback + ReutersRssFeeds.all + apFallback +
             cnaChinese + focusTaiwanEnglish + xinhuaNews + cctvNews + chosunChineseFeedX
 
     fun sourceNameForArticleUrl(link: String): String {
