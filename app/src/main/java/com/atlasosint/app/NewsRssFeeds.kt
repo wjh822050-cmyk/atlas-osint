@@ -70,13 +70,21 @@ internal object NewsRssFeeds {
         articleDomain = "bbc.com"
     )
 
-    // New York Times Chinese edition. Register the active simplified/general,
-    // traditional-Chinese and alternate official RSS endpoints. Duplicate
-    // stories across these feeds are removed by canonical article URL.
+    // FeedX mirrors the Chinese edition and supplies full article bodies.
+    // Register it first so URL-based deduplication keeps its richer content
+    // when the same story also appears in the official summary feeds.
+    private val nyTimesChineseFullText = NewsRssFeed(
+        url = "https://feedx.net/rss/nytimes.xml",
+        sourceName = "纽约时报中文网",
+        articleDomain = "cn.nytimes.com"
+    )
+
+    // Official Chinese-edition RSS endpoints and its active FeedBurner mirror.
+    // /rss/news.xml redirects to /rss.html, so only the canonical destination
+    // is registered. Overlapping stories are deduplicated by canonical URL.
     private val nyTimesChinese = listOf(
         "https://cn.nytimes.com/rss/",
         "https://cn.nytimes.com/rss/zh-hant/",
-        "https://cn.nytimes.com/rss/news.xml",
         "https://cn.nytimes.com/rss.html",
         "https://feeds.feedburner.com/nytcn"
     ).map { url ->
@@ -162,9 +170,10 @@ internal object NewsRssFeeds {
     )
 
     val all: List<NewsRssFeed> =
-        VoARssFeeds.urls.map { url ->
-            NewsRssFeed(url, "美国之音中文网", "voachinese.com")
-        } + bbcChinese + nyTimesChinese + dwChinese + reutersFallback + apFallback +
+        listOf(nyTimesChineseFullText) +
+            VoARssFeeds.urls.map { url ->
+                NewsRssFeed(url, "美国之音中文网", "voachinese.com")
+            } + bbcChinese + nyTimesChinese + dwChinese + reutersFallback + apFallback +
             cnaChinese + focusTaiwanEnglish + xinhuaNews + cctvNews + chosunChineseFeedX
 
     fun sourceNameForArticleUrl(link: String): String {
