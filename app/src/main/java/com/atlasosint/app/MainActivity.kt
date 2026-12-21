@@ -65,7 +65,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         archiveDb = NewsArchiveDbHelper(this)
-        NewsRefreshScheduler.schedule(this)
+        NewsRefreshScheduler.cancel(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -112,9 +112,9 @@ class MainActivity : Activity() {
                 if (isFinishing || isDestroyed || !appIsForeground) return@post
                 categoryCounts = counts
                 statusView.text = if (counts.isEmpty()) {
-                    "本机暂无已分类报道；正在后台更新新闻。"
+                    "本机暂无已分类报道；所有新闻来源已清空。"
                 } else {
-                    "本机类别已加载；新闻源正在后台更新。"
+                    "本机类别已加载；所有新闻来源已清空。"
                 }
                 renderCurrentScreen()
             }
@@ -150,7 +150,12 @@ class MainActivity : Activity() {
     }
 
     private fun loadNewsFeeds() {
-        if (!appIsForeground || !refreshInProgress.compareAndSet(false, true)) return
+        if (!appIsForeground) return
+        if (NewsRssFeeds.all.isEmpty()) {
+            statusView.text = "所有新闻来源已清空；本地历史归档保留，当前不会联网采集。"
+            return
+        }
+        if (!refreshInProgress.compareAndSet(false, true)) return
         if (categoryCounts.isEmpty()) {
             statusView.text = "本机类别读取中；新闻源正在后台检查…"
         } else {
@@ -447,27 +452,7 @@ class MainActivity : Activity() {
 
     private fun openArticleInBrowser(articleLink: String) {
         val uri = Uri.parse(articleLink)
-        val host = uri.host.orEmpty().lowercase(Locale.ROOT)
-        val isVoAHost = host == "voachinese.com" || host.endsWith(".voachinese.com")
-        val isBbcHost = (host == "bbc.com" || host.endsWith(".bbc.com") ||
-            host == "bbc.co.uk" || host.endsWith(".bbc.co.uk")) &&
-            uri.path.orEmpty().startsWith("/zhongwen/")
-        val isDwChineseHost = (host == "dw.com" || host.endsWith(".dw.com")) &&
-            uri.path.orEmpty().startsWith("/zh/")
-        val isCnaHost = (host == "cna.com.tw" || host.endsWith(".cna.com.tw")) &&
-            uri.path.orEmpty().startsWith("/news/")
-        val isFocusTaiwanHost = (host == "focustaiwan.tw" || host.endsWith(".focustaiwan.tw")) &&
-            uri.path.orEmpty().let { it.isNotBlank() && it != "/" }
-        val isXinhuaHost = (host == "news.cn" || host.endsWith(".news.cn")) &&
-            Regex("^/\\d{8}/[A-Za-z0-9_-]+/c\\.html$").matches(uri.path.orEmpty())
-        val isCctvHost = (host == "news.cctv.com" || host.endsWith(".news.cctv.com")) &&
-            uri.path.orEmpty().startsWith("/")
-        val isGoogleNewsHost = host == "news.google.com" &&
-            uri.path.orEmpty().startsWith("/rss/articles/")
-        val isNyTimesChineseHost = (host == "cn.nytimes.com" || host.endsWith(".cn.nytimes.com")) &&
-            uri.path.orEmpty().let { it.isNotBlank() && it != "/" && !it.startsWith("/rss") }
-        if (uri.scheme != "https" ||
-            (!isVoAHost && !isBbcHost && !isDwChineseHost && !isCnaHost && !isFocusTaiwanHost && !isXinhuaHost && !isCctvHost && !isGoogleNewsHost && !isNyTimesChineseHost)) {
+        if (uri.scheme != "https" || uri.host.isNullOrBlank()) {
             Toast.makeText(this, "报道链接无效，已阻止打开。", Toast.LENGTH_SHORT).show()
             return
         }
