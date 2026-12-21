@@ -255,10 +255,11 @@ class NewsRefreshWorker(
                 XmlPullParser.END_TAG -> {
                     val tag = parser.name.substringAfter(':').lowercase()
                     if (insideEntry && (tag == "item" || tag == "entry")) {
-                        if (title.isNotBlank() && feed.acceptsArticleLink(link, sourceUrl)) {
+                        val canonicalLink = feed.canonicalizeArticleLink(link)
+                        if (title.isNotBlank() && feed.acceptsArticleLink(canonicalLink, sourceUrl)) {
                             articles += FeedArticle(
                                 title = title,
-                                link = link,
+                                link = canonicalLink,
                                 publishedAt = NewsPublicationTime.normalize(publishedAt),
                                 summary = summary.take(MAX_SUMMARY_LENGTH),
                                 content = content.take(MAX_CONTENT_LENGTH),
