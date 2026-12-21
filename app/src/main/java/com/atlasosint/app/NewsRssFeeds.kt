@@ -50,6 +50,7 @@ internal data class NewsRssFeed(
         val path = uri.path.orEmpty()
         return when (sourceName) {
             "BBC中文网" -> path.startsWith("/zhongwen/")
+            "纽约时报中文网" -> path.isNotBlank() && path != "/" && !path.startsWith("/rss")
             "德国之声中文网" -> path.startsWith("/zh/")
             "中央社" -> path.startsWith("/news/")
             "中央社（Focus Taiwan 英文）" -> path.isNotBlank() && path != "/"
@@ -68,6 +69,19 @@ internal object NewsRssFeeds {
         sourceName = "BBC中文网",
         articleDomain = "bbc.com"
     )
+
+    // New York Times Chinese edition. Register the active simplified/general,
+    // traditional-Chinese and alternate official RSS endpoints. Duplicate
+    // stories across these feeds are removed by canonical article URL.
+    private val nyTimesChinese = listOf(
+        "https://cn.nytimes.com/rss/",
+        "https://cn.nytimes.com/rss/zh-hant/",
+        "https://cn.nytimes.com/rss/news.xml",
+        "https://cn.nytimes.com/rss.html",
+        "https://feeds.feedburner.com/nytcn"
+    ).map { url ->
+        NewsRssFeed(url, "纽约时报中文网", "cn.nytimes.com")
+    }
 
     // DW's official Chinese feeds: comprehensive stream plus every currently
     // verified active editorial section. Overlapping articles are deduplicated
@@ -150,7 +164,7 @@ internal object NewsRssFeeds {
     val all: List<NewsRssFeed> =
         VoARssFeeds.urls.map { url ->
             NewsRssFeed(url, "美国之音中文网", "voachinese.com")
-        } + bbcChinese + dwChinese + reutersFallback + apFallback +
+        } + bbcChinese + nyTimesChinese + dwChinese + reutersFallback + apFallback +
             cnaChinese + focusTaiwanEnglish + xinhuaNews + cctvNews + chosunChineseFeedX
 
     fun sourceNameForArticleUrl(link: String): String {
@@ -161,6 +175,8 @@ internal object NewsRssFeeds {
             (host == "bbc.com" || host.endsWith(".bbc.com") ||
                 host == "bbc.co.uk" || host.endsWith(".bbc.co.uk")) &&
                 path.startsWith("/zhongwen/") -> "BBC中文网"
+            (host == "cn.nytimes.com" || host.endsWith(".cn.nytimes.com")) &&
+                path.isNotBlank() && path != "/" && !path.startsWith("/rss") -> "纽约时报中文网"
             host == "voachinese.com" || host.endsWith(".voachinese.com") ->
                 "美国之音中文网"
             (host == "dw.com" || host.endsWith(".dw.com")) && path.startsWith("/zh/") ->

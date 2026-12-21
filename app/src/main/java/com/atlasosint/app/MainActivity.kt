@@ -464,8 +464,10 @@ class MainActivity : Activity() {
             uri.path.orEmpty().startsWith("/")
         val isGoogleNewsHost = host == "news.google.com" &&
             uri.path.orEmpty().startsWith("/rss/articles/")
+        val isNyTimesChineseHost = (host == "cn.nytimes.com" || host.endsWith(".cn.nytimes.com")) &&
+            uri.path.orEmpty().let { it.isNotBlank() && it != "/" && !it.startsWith("/rss") }
         if (uri.scheme != "https" ||
-            (!isVoAHost && !isBbcHost && !isDwChineseHost && !isCnaHost && !isFocusTaiwanHost && !isXinhuaHost && !isCctvHost && !isGoogleNewsHost)) {
+            (!isVoAHost && !isBbcHost && !isDwChineseHost && !isCnaHost && !isFocusTaiwanHost && !isXinhuaHost && !isCctvHost && !isGoogleNewsHost && !isNyTimesChineseHost)) {
             Toast.makeText(this, "报道链接无效，已阻止打开。", Toast.LENGTH_SHORT).show()
             return
         }

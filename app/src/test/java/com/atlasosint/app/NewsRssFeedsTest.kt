@@ -247,4 +247,48 @@ class NewsRssFeedsTest {
         )
     }
 
+
+    @Test
+    fun registersAllKnownNewYorkTimesChineseRssEndpoints() {
+        val feeds = NewsRssFeeds.all.filter { it.sourceName == "纽约时报中文网" }
+        assertEquals(
+            setOf(
+                "https://cn.nytimes.com/rss/",
+                "https://cn.nytimes.com/rss/zh-hant/",
+                "https://cn.nytimes.com/rss/news.xml",
+                "https://cn.nytimes.com/rss.html",
+                "https://feeds.feedburner.com/nytcn"
+            ),
+            feeds.map { it.url }.toSet()
+        )
+        assertEquals(5, feeds.size)
+    }
+
+    @Test
+    fun acceptsOnlyOriginalNewYorkTimesChineseArticleUrls() {
+        val feed = NewsRssFeeds.all.first { it.sourceName == "纽约时报中文网" }
+        assertTrue(feed.acceptsArticleLink("https://cn.nytimes.com/china/20261221/example/"))
+        assertTrue(feed.acceptsArticleLink("https://www.cn.nytimes.com/world/20261221/example/"))
+        assertFalse(feed.acceptsArticleLink("https://cn.nytimes.com/"))
+        assertFalse(feed.acceptsArticleLink("https://cn.nytimes.com/rss/"))
+        assertFalse(feed.acceptsArticleLink("https://cn.nytimes.com.evil.example/china/20261221/example/"))
+        assertFalse(feed.acceptsArticleLink("http://cn.nytimes.com/china/20261221/example/"))
+    }
+
+    @Test
+    fun identifiesNewYorkTimesChinesePublisherFromOriginalArticleUrls() {
+        assertEquals(
+            "纽约时报中文网",
+            NewsRssFeeds.sourceNameForArticleUrl("https://cn.nytimes.com/china/20261221/example/")
+        )
+        assertEquals(
+            "未知来源",
+            NewsRssFeeds.sourceNameForArticleUrl("https://cn.nytimes.com/rss/")
+        )
+        assertEquals(
+            "未知来源",
+            NewsRssFeeds.sourceNameForArticleUrl("https://cn.nytimes.com.evil.example/china/20261221/example/")
+        )
+    }
+
 }
