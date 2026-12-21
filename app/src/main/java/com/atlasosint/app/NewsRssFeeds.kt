@@ -58,6 +58,7 @@ internal data class NewsRssFeed(
             "朝鲜日报中文网（FeedX 综合 RSS）" ->
                 path == "/client/news/viw.asp" &&
                     Regex("(?:^|&)nNewsNumb=\\d+(?:&|$)").containsMatchIn(uri.rawQuery.orEmpty())
+            "大纪元时报" -> path.startsWith("/gb/")
             else -> true
         }
     }
@@ -165,7 +166,7 @@ internal object NewsRssFeeds {
         VoARssFeeds.urls.map { url ->
             NewsRssFeed(url, "美国之音中文网", "voachinese.com")
         } + bbcChinese + nyTimesChinese + dwChinese + reutersFallback + ReutersRssFeeds.all + apFallback +
-            cnaChinese + focusTaiwanEnglish + xinhuaNews + cctvNews + chosunChineseFeedX
+            cnaChinese + focusTaiwanEnglish + xinhuaNews + cctvNews + chosunChineseFeedX + EpochtimesRssFeeds.all
 
     fun sourceNameForArticleUrl(link: String): String {
         val uri = try { URI(link) } catch (_: Exception) { return "未知来源" }
@@ -185,6 +186,8 @@ internal object NewsRssFeeds {
                 "中央社"
             (host == "focustaiwan.tw" || host.endsWith(".focustaiwan.tw")) && path.isNotBlank() && path != "/" ->
                 "中央社（Focus Taiwan 英文）"
+            (host == "epochtimes.com" || host.endsWith(".epochtimes.com")) && path.startsWith("/gb/") ->
+                "大纪元时报"
             host == "news.google.com" && path.startsWith("/rss/articles/") ->
                 "Google News RSS（来源以条目署名为准）"
             (host == "news.cn" || host.endsWith(".news.cn")) &&
