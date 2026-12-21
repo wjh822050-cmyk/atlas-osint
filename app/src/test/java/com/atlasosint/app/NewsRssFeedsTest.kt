@@ -291,4 +291,26 @@ class NewsRssFeedsTest {
         )
     }
 
+    @Test
+    fun acceptsOnlySimplifiedChineseEpochTimesOriginalArticleUrls() {
+        assertEquals(
+            "大纪元时报",
+            NewsRssFeeds.sourceNameForArticleUrl(
+                "https://www.epochtimes.com/gb/26/12/21/n14911246.htm"
+            )
+        )
+        assertEquals(
+            "未知来源",
+            NewsRssFeeds.sourceNameForArticleUrl(
+                "https://www.epochtimes.com/b5/26/12/21/n14911246.htm"
+            )
+        )
+        assertEquals(
+            "未知来源",
+            NewsRssFeeds.sourceNameForArticleUrl(
+                "https://www.epochtimes.com.evil.example/gb/26/12/21/article.htm"
+            )
+        )
+    }
+
 }
