@@ -255,13 +255,16 @@ class NewsRssFeedsTest {
             setOf(
                 "https://cn.nytimes.com/rss/",
                 "https://cn.nytimes.com/rss/zh-hant/",
-                "https://cn.nytimes.com/rss/news.xml",
                 "https://cn.nytimes.com/rss.html",
-                "https://feeds.feedburner.com/nytcn"
+                "https://feeds.feedburner.com/nytcn",
+                "https://feedx.net/rss/nytimes.xml"
             ),
             feeds.map { it.url }.toSet()
         )
         assertEquals(5, feeds.size)
+        // FeedX provides full bodies and is deliberately first so duplicate
+        // official-feed entries do not replace richer article content.
+        assertEquals("https://feedx.net/rss/nytimes.xml", feeds.first().url)
     }
 
     @Test
