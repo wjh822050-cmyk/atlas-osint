@@ -14,7 +14,6 @@ object NewsRefreshScheduler {
 
     fun cancel(context: Context) {
         WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_NAME)
-        WorkManager.getInstance(context.applicationContext).cancelUniquePeriodicWork(UNIQUE_WORK_NAME)
     }
 
     fun schedule(context: Context) {
