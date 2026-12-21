@@ -153,6 +153,11 @@ class NewsArchiveDbHelper(context: Context) :
             // Publisher labels are intentionally removed from the article list UI and archive.
             db.execSQL("UPDATE articles SET publisher = ''")
         }
+        if (oldVersion < 11) {
+            // Remove legacy impact-rating data while preserving articles and categories.
+            db.execSQL("DROP TABLE IF EXISTS article_ratings")
+            db.execSQL("DROP TABLE IF EXISTS article_impact_ratings")
+        }
     }
 
     fun saveArticles(articles: List<ArchivedArticle>) {
@@ -345,7 +350,7 @@ class NewsArchiveDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_news_archive.db"
-        private const val DATABASE_VERSION = 10
+        private const val DATABASE_VERSION = 11
         private const val MAX_SQLITE_BIND_PARAMETERS = 400
         private const val MAX_SUMMARY_LENGTH = 400
 
