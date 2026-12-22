@@ -2,9 +2,9 @@ name: Android foundation
 
 on:
   push:
-    branches: [main, refactor/empty-foundation]
+    branches: [main, refactor/empty-application-shell]
   pull_request:
-    branches: [main]
+    branches: [main, refactor/empty-application-shell]
   workflow_dispatch:
 
 permissions:
