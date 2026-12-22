@@ -16,7 +16,9 @@ import android.graphics.drawable.GradientDrawable
 import com.atlasosint.app.data.ResearchQuestion
 import com.atlasosint.app.data.ResearchTask
 import com.atlasosint.app.data.ResearchTaskRepository
+import com.atlasosint.app.data.ResearchSourcePlanItem
 import com.atlasosint.app.research.ResearchQuestionDecomposer
+import com.atlasosint.app.research.ResearchSourcePlanGenerator
 import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.Executors
@@ -30,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var tasksContainer: LinearLayout
     private var selectedTask: ResearchTask? = null
     private var showingQuestions = false
+    private var showingSourcePlan = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,6 +43,7 @@ class MainActivity : Activity() {
     private fun showHome() {
         selectedTask = null
         showingQuestions = false
+        showingSourcePlan = false
         setContentView(createContentView())
         loadTasks()
     }
@@ -195,6 +199,7 @@ class MainActivity : Activity() {
     private fun showTaskDetail(task: ResearchTask) {
         selectedTask = task
         showingQuestions = false
+        showingSourcePlan = false
         val formatter = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -224,6 +229,12 @@ class MainActivity : Activity() {
             textSize = 13f
             setPadding(0, dp(8), 0, 0)
         })
+        content.addView(Button(this).apply {
+            text = "制定公开信息采集计划"
+            setOnClickListener { openSourcePlan(task) }
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(content) })
     }
 
@@ -384,6 +395,137 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun openSourcePlan(task: ResearchTask) {
+        showingSourcePlan = true
+        showSourcePlanLoading(task)
+        ioExecutor.execute {
+            try {
+                var items = repository.getSourcePlan(task.id)
+                if (items.isEmpty()) {
+                    val questions = repository.getQuestions(task.id)
+                    val generated = ResearchSourcePlanGenerator.generate(task.objective, questions)
+                    repository.saveSourcePlan(task.id, generated)
+                    items = repository.getSourcePlan(task.id)
+                }
+                val result = items
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && selectedTask?.id == task.id && showingSourcePlan) {
+                        showSourcePlanScreen(task, result)
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        showSourcePlanLoading(task, "采集计划生成失败：${error.message ?: "未知错误"}")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showSourcePlanLoading(task: ResearchTask, message: String = "正在制定公开信息采集计划…") {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(28))
+        }
+        content.addView(Button(this).apply {
+            text = "‹ 返回任务详情"
+            setOnClickListener { showingSourcePlan = false; showTaskDetail(task) }
+        })
+        content.addView(TextView(this).apply {
+            text = message
+            textSize = 17f
+            setPadding(0, dp(24), 0, 0)
+        })
+        setContentView(ScrollView(this).apply { addView(content) })
+    }
+
+    private fun showSourcePlanScreen(task: ResearchTask, items: List<ResearchSourcePlanItem>) {
+        showingSourcePlan = true
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(28))
+        }
+        content.addView(Button(this).apply {
+            text = "‹ 返回任务详情"
+            setOnClickListener { showingSourcePlan = false; showTaskDetail(task) }
+        })
+        content.addView(TextView(this).apply {
+            text = "公开信息采集计划"
+            textSize = 24f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(20), 0, dp(8))
+        })
+        content.addView(TextView(this).apply {
+            text = "根据研究目标和已拆解的问题，离线匹配需要调查的公开信息类型。这里只制定采集方向，不代表已经找到或核实资料。"
+            textSize = 14f
+            setPadding(0, 0, 0, dp(16))
+        })
+        if (items.isEmpty()) {
+            content.addView(TextView(this).apply {
+                text = "当前没有生成可用的采集类型。"
+                textSize = 15f
+            })
+        }
+        items.forEachIndexed { index, item ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                background = roundedBackground(0xFFF2F4F7.toInt())
+            }
+            card.addView(TextView(this).apply {
+                text = "${index + 1}. ${item.category}  ·  ${if (item.priority == 1) "优先" else if (item.priority == 2) "常规" else "补充"}"
+                textSize = 17f
+                setTypeface(null, Typeface.BOLD)
+            })
+            addPlanField(card, "为什么需要", item.purpose)
+            addPlanField(card, "建议收集的资料", item.collectionHints)
+            if (item.relatedQuestions.isNotEmpty()) {
+                addPlanField(card, "对应研究问题", item.relatedQuestions.joinToString("\n") { "• $it" })
+            }
+            content.addView(card, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) })
+        }
+        content.addView(Button(this).apply {
+            text = "重新生成采集计划"
+            setOnClickListener {
+                showSourcePlanLoading(task)
+                ioExecutor.execute {
+                    try {
+                        val questions = repository.getQuestions(task.id)
+                        val generated = ResearchSourcePlanGenerator.generate(task.objective, questions)
+                        repository.saveSourcePlan(task.id, generated)
+                        val result = repository.getSourcePlan(task.id)
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed && showingSourcePlan && selectedTask?.id == task.id) {
+                                showSourcePlanScreen(task, result)
+                            }
+                        }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) showSourcePlanLoading(task, "重新生成失败：${error.message ?: "未知错误"}")
+                        }
+                    }
+                }
+            }
+        })
+        setContentView(ScrollView(this).apply { isFillViewport = true; addView(content) })
+    }
+
+    private fun addPlanField(container: LinearLayout, label: String, value: String) {
+        container.addView(TextView(this).apply {
+            text = label
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(12), 0, dp(4))
+        })
+        container.addView(TextView(this).apply {
+            text = value
+            textSize = 14f
+        })
+    }
+
     private fun addDetailField(container: LinearLayout, label: String, value: String) {
         container.addView(TextView(this).apply {
             text = label
@@ -409,6 +551,7 @@ class MainActivity : Activity() {
     @Deprecated("Use the system back dispatcher when migrating to AndroidX Activity")
     override fun onBackPressed() {
         when {
+            showingSourcePlan && selectedTask != null -> { showingSourcePlan = false; showTaskDetail(selectedTask!!) }
             showingQuestions && selectedTask != null -> showTaskDetail(selectedTask!!)
             selectedTask != null -> showHome()
             else -> super.onBackPressed()
