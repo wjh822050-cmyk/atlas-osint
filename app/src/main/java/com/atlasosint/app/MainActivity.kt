@@ -1,664 +1,423 @@
 package com.atlasosint.app
 
 import android.app.Activity
-import android.graphics.Color
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
+import android.app.AlertDialog
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.text.Html
-import android.util.Xml
+import android.text.InputType
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
-import java.io.IOException
-import java.net.URL
-import java.text.SimpleDateFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import com.atlasosint.app.data.ResearchQuestion
+import com.atlasosint.app.data.ResearchTask
+import com.atlasosint.app.data.ResearchTaskRepository
+import com.atlasosint.app.research.ResearchQuestionDecomposer
+import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
 import java.util.concurrent.Executors
-import javax.net.ssl.HttpsURLConnection
-import org.xmlpull.v1.XmlPullParser
 
 class MainActivity : Activity() {
-    private val executor = Executors.newSingleThreadExecutor()
-    private val articleProcessingExecutor = Executors.newSingleThreadExecutor()
-    private val reclassificationExecutor = Executors.newSingleThreadExecutor()
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+    private lateinit var repository: ResearchTaskRepository
+    private lateinit var objectiveInput: EditText
+    private lateinit var createButton: Button
     private lateinit var statusView: TextView
-    private lateinit var contentContainer: LinearLayout
-    private lateinit var archiveDb: NewsArchiveDbHelper
-    @Volatile private var appIsForeground = false
-    private val refreshInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val refreshCoordinator = Executors.newSingleThreadExecutor()
-    private val feedExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_FEEDS)
-    private val linkValidationExecutor = Executors.newFixedThreadPool(MAX_PARALLEL_LINK_CHECKS)
-    private val articleLinkCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
-    private val activeFeedConnections =
-        java.util.concurrent.ConcurrentHashMap.newKeySet<HttpsURLConnection>()
-    private var categoryCounts: Map<String, Int> = emptyMap()
-    private var selectedCategory: String? = null
-    private var categoryOffset = 0
-    private var categoryLoading = false
-    private var loadMoreView: TextView? = null
-    private val categoryOrder = listOf(
-        "政治", "军事与安全", "司法", "国际关系", "经济与金融",
-        "科技与产业", "社会与民生", "历史", "历史争议事件",
-        "环境与气候", "健康与医学", "教育、文化与体育",
-        "能源与资源", "灾害与事故", "宗教与社会"
-    )
-
-    private val autoRefreshRunnable = object : Runnable {
-        override fun run() {
-            if (appIsForeground && !isFinishing && !isDestroyed) {
-                loadNewsFeeds()
-                if (appIsForeground && !isFinishing && !isDestroyed) {
-                    mainHandler.postDelayed(this, AUTO_REFRESH_INTERVAL_MS)
-                }
-            }
-        }
-    }
+    private lateinit var tasksContainer: LinearLayout
+    private var selectedTask: ResearchTask? = null
+    private var showingQuestions = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        archiveDb = NewsArchiveDbHelper(this)
-        NewsRefreshScheduler.cancel(this)
+        repository = ResearchTaskRepository(applicationContext)
+        showHome()
+    }
 
-        val root = LinearLayout(this).apply {
+    private fun showHome() {
+        selectedTask = null
+        showingQuestions = false
+        setContentView(createContentView())
+        loadTasks()
+    }
+
+    private fun createContentView(): ScrollView {
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 24, 20, 16)
+            setPadding(dp(20), dp(28), dp(20), dp(28))
         }
 
-        // Keep only concise technical guidance above the category list.
-        root.addView(TextView(this).apply {
-            text = "分类说明：每篇报道可匹配一个或多个类别；每个类别都必须有标题内容依据。\n更新机制：前台定时检查，后台联网自动刷新；报道保存在本机。"
-            textSize = 13f
-            setTextColor(Color.rgb(85, 98, 115))
-            setPadding(0, 0, 0, 8)
+        content.addView(TextView(this).apply {
+            text = "ATLAS OSINT"
+            textSize = 26f
+            setTypeface(null, Typeface.BOLD)
         })
+        content.addView(TextView(this).apply {
+            text = "输入一个明确的调查目标，开始一次定向公开信息调查。"
+            textSize = 16f
+            setPadding(0, dp(12), 0, dp(20))
+        })
+        content.addView(TextView(this).apply {
+            text = "调查目标"
+            textSize = 18f
+            setTypeface(null, Typeface.BOLD)
+        })
+
+        objectiveInput = EditText(this).apply {
+            hint = "例如：调查某国近期军事部署变化及其背景"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 3
+            gravity = Gravity.TOP or Gravity.START
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        content.addView(objectiveInput, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+
+        createButton = Button(this).apply {
+            text = "创建调查任务"
+            setOnClickListener { createTask() }
+        }
+        content.addView(createButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
 
         statusView = TextView(this).apply {
-            text = "正在准备本地规则分类…"
             textSize = 14f
-            setTextColor(Color.rgb(0, 121, 107))
-            setPadding(0, 0, 0, 10)
+            setPadding(0, dp(8), 0, dp(20))
         }
-        root.addView(statusView)
-
-        contentContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scrollView = ScrollView(this).apply { addView(contentContainer) }
-        root.addView(scrollView, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
-        setContentView(root)
-        // Render cached categories on the first frame; keep database and network work off the UI thread.
-        categoryCounts = readCachedCategoryCounts()
-        renderCurrentScreen()
+        content.addView(statusView)
+        content.addView(TextView(this).apply {
+            text = "调查任务"
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+        })
+        tasksContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        content.addView(tasksContainer)
+        return ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }
     }
 
-    override fun onStart() {
-        super.onStart()
-        appIsForeground = true
-
-        // Load the existing local category index first. Network refresh and
-        // archive reclassification must never gate the first category render.
-        executor.execute {
-            val counts = archiveDb.getCategoryCounts()
-            cacheCategoryCounts(counts)
-            mainHandler.post {
-                if (isFinishing || isDestroyed || !appIsForeground) return@post
-                categoryCounts = counts
-                statusView.text = if (counts.isEmpty()) {
-                    "本机暂无已分类报道；所有新闻来源已清空。"
-                } else {
-                    "本机类别已加载；所有新闻来源已清空。"
-                }
-                renderCurrentScreen()
-            }
-        }
-
-        // Reclassification is maintenance work; run it independently and
-        // refresh the category counts only after the local index is visible.
-        reclassificationExecutor.execute {
-            reclassifyArchive()
-            val counts = archiveDb.getCategoryCounts()
-            mainHandler.post {
-                if (isFinishing || isDestroyed || !appIsForeground) return@post
-                if (counts != categoryCounts) {
-                    categoryCounts = counts
-                    renderCurrentScreen()
-                }
-                if (counts.isNotEmpty()) {
-                    statusView.text = "本地类别已显示；规则分类后台校准完成。"
-                }
-            }
-        }
-
-        loadNewsFeeds()
-        mainHandler.removeCallbacks(autoRefreshRunnable)
-        mainHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_INTERVAL_MS)
-    }
-
-    override fun onStop() {
-        appIsForeground = false
-        mainHandler.removeCallbacks(autoRefreshRunnable)
-        activeFeedConnections.forEach { connection -> connection.disconnect() }
-        super.onStop()
-    }
-
-    private fun loadNewsFeeds() {
-        if (!appIsForeground) return
-        if (NewsRssFeeds.all.isEmpty()) {
-            statusView.text = "所有新闻来源已清空；本地历史归档保留，当前不会联网采集。"
+    private fun createTask() {
+        val objective = objectiveInput.text.toString().trim()
+        if (objective.isBlank()) {
+            objectiveInput.error = "请先输入调查目标"
+            objectiveInput.requestFocus()
             return
         }
-        if (!refreshInProgress.compareAndSet(false, true)) return
-        if (categoryCounts.isEmpty()) {
-            statusView.text = "本机类别读取中；新闻源正在后台检查…"
-        } else {
-            statusView.text = "本机类别已显示；正在后台检查新闻更新…"
-        }
-
-        // Network waits run independently from database/UI work. A bounded pool
-        // fetches subscriptions concurrently without creating one thread per feed.
-        refreshCoordinator.execute {
+        createButton.isEnabled = false
+        statusView.text = "正在创建调查任务…"
+        ioExecutor.execute {
             try {
-                var received = 0
-                fetchAllNewsArticles { batch, completed, sourceTotal, failed ->
-                    if (!appIsForeground) return@fetchAllNewsArticles
-                    received += batch.size
-                    mainHandler.post {
-                        if (isFinishing || isDestroyed || !appIsForeground) return@post
-                        statusView.text = "后台实时更新：已完成 $completed/$sourceTotal 个新闻源，获取 $received 条报道，失败 $failed 个；新报道正在陆续入库…"
-                    }
-                    if (batch.isNotEmpty()) {
-                        articleProcessingExecutor.execute { processFetchedArticles(batch, finishRefresh = false) }
-                    }
-                }
-                articleProcessingExecutor.execute {
-                    if (appIsForeground) {
-                        mainHandler.post {
-                            if (isFinishing || isDestroyed || !appIsForeground) return@post
-                            val now = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                            statusView.text = "本轮更新完成：共获取 $received 条报道（$now）。"
-                        }
-                    }
-                    refreshInProgress.set(false)
+                repository.create(objective)
+                val tasks = repository.getAll()
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    objectiveInput.text.clear()
+                    objectiveInput.error = null
+                    createButton.isEnabled = true
+                    statusView.text = "调查任务已创建"
+                    renderTasks(tasks)
                 }
             } catch (error: Exception) {
-                refreshInProgress.set(false)
-                showRefreshFailure(error)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    createButton.isEnabled = true
+                    statusView.text = "创建失败：${error.message ?: "未知错误"}"
+                }
             }
         }
     }
 
-    private fun processFetchedArticles(articles: List<NewsFeedArticle>, finishRefresh: Boolean = true) {
-        try {
-            if (!appIsForeground) return
-            val knownLinks = archiveDb.getKnownArticleLinks(articles.map { it.link })
-            val candidates = articles.filterNot { it.link in knownLinks }
-            // Persist feed-validated articles immediately; reachability checks run after titles are visible.
-            val newArticles = candidates
-            val knownCategories = archiveDb.getCategoryCounts().keys
-            val classifiedArticles = newArticles.map { article ->
-                article.copy(
-                    categories = classifyArticle(
-                        article.title, article.summary, knownCategories, article.content
-                    )
-                )
+    private fun loadTasks() {
+        ioExecutor.execute {
+            try {
+                val tasks = repository.getAll()
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && selectedTask == null) renderTasks(tasks)
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && selectedTask == null) {
+                        statusView.text = "读取任务失败：${error.message ?: "未知错误"}"
+                    }
+                }
             }
-            if (!appIsForeground) return
-            archiveDb.saveArticles(classifiedArticles.map { article ->
-                ArchivedArticle(
-                    title = article.title,
-                    link = article.link,
-                    publishedAt = article.publishedAt,
-                    summary = article.summary,
-                    categories = article.categories,
-                    classificationVersion = RULE_CLASSIFICATION_VERSION,
-                    content = article.content,
-                    publisher = article.publisher
-                )
+        }
+    }
+
+    private fun renderTasks(tasks: List<ResearchTask>) {
+        tasksContainer.removeAllViews()
+        if (tasks.isEmpty()) {
+            tasksContainer.addView(TextView(this).apply {
+                text = "还没有调查任务"
+                textSize = 15f
+                setPadding(0, dp(8), 0, dp(8))
             })
-            val counts = archiveDb.getCategoryCounts()
-            val totalArchived = archiveDb.getTotalArticleCount()
-            cacheCategoryCounts(counts)
-            mainHandler.post {
-                if (isFinishing || isDestroyed || !appIsForeground) return@post
-                val updatedAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                categoryCounts = counts
-                statusView.text =
-                    "已入库 ${newArticles.size} 条新报道；本机累计保存 ${totalArchived} 条（${updatedAt}），其余新闻源继续加载…"
-                renderCurrentScreen()
-            }
-
-        } catch (error: Exception) {
-            showRefreshFailure(error)
-        } finally {
-            if (finishRefresh) refreshInProgress.set(false)
-        }
-    }
-
-    private fun showRefreshFailure(error: Exception) {
-        if (!appIsForeground) return
-        mainHandler.post {
-            if (isFinishing || isDestroyed || !appIsForeground) return@post
-            statusView.text = "本次更新失败：${error.message ?: "未知错误"}。本机历史报道仍保留。"
-        }
-    }
-    private fun reclassifyArchive() {
-        if (!appIsForeground) return
-        val version = RULE_CLASSIFICATION_VERSION
-        while (appIsForeground) {
-            val batch = archiveDb.getArticlesForReclassification(50, version)
-            if (batch.isEmpty()) break
-            val knownCategories = archiveDb.getCategoryCounts().keys
-            val updated = mutableListOf<ArchivedArticle>()
-            for (article in batch) {
-                if (!appIsForeground) break
-                updated += article.copy(
-                    categories = classifyArticle(article.title, article.summary, knownCategories, article.content),
-                    classificationVersion = version
-                )
-            }
-            if (updated.isEmpty()) break
-            archiveDb.saveArticles(updated)
-            if (updated.size < batch.size) break
-        }
-    }
-
-    private fun readCachedCategoryCounts(): Map<String, Int> {
-        val snapshot = getSharedPreferences(CATEGORY_CACHE_PREFS, MODE_PRIVATE)
-            .getString(CATEGORY_CACHE_KEY, null)
-            ?: return categoryOrder.associateWith { 0 }
-        val cached = snapshot.lineSequence().mapNotNull { line ->
-            val separator = line.indexOf('\t')
-            if (separator <= 0) null else {
-                val name = line.substring(0, separator)
-                val count = line.substring(separator + 1).toIntOrNull()
-                if (name.isBlank() || count == null || count < 0) null else name to count
-            }
-        }.toMap()
-        return if (cached.isEmpty()) categoryOrder.associateWith { 0 } else cached
-    }
-
-    private fun cacheCategoryCounts(counts: Map<String, Int>) {
-        val snapshot = counts.entries.joinToString("\n") { "${it.key}\t${it.value}" }
-        getSharedPreferences(CATEGORY_CACHE_PREFS, MODE_PRIVATE).edit()
-            .putString(CATEGORY_CACHE_KEY, snapshot)
-            .apply()
-    }
-    private fun renderCurrentScreen() {
-        contentContainer.removeAllViews()
-        val category = selectedCategory
-        if (category == null) renderCategoryHome() else renderCategoryArticles(category)
-    }
-
-    private fun renderCategoryHome() {
-        contentContainer.addView(TextView(this).apply {
-            text = "新闻类别"; textSize = 21f
-            setTextColor(Color.rgb(28, 72, 125))
-            setPadding(0, 8, 0, 12)
-        })
-        val orderedCategories = (categoryOrder + categoryCounts.keys.filterNot { it in categoryOrder }).sortedWith(
-            compareBy<String> {
-                val index = categoryOrder.indexOf(it)
-                if (index < 0) Int.MAX_VALUE else index
-            }.thenBy { it }
-        )
-        orderedCategories.forEach { category ->
-            val count = categoryCounts[category] ?: 0
-            contentContainer.addView(TextView(this).apply {
-                text = "$category     $count 篇报道   ›"; textSize = 18f
-                setTextColor(categoryColor(category))
-                setPadding(14, 18, 14, 18); isClickable = true
-                setOnClickListener { selectedCategory = category; renderCurrentScreen() }
-            })
-            contentContainer.addView(TextView(this).apply { text = "────────────────────────"; textSize = 10f })
-        }
-    }
-
-    private fun renderCategoryArticles(category: String) {
-        categoryOffset = 0
-        categoryLoading = false
-        loadMoreView = null
-        contentContainer.addView(TextView(this).apply {
-            text = "‹ 返回全部类别"; textSize = 16f
-            setTextColor(Color.rgb(30, 112, 170))
-            setPadding(0, 8, 0, 18); isClickable = true
-            setOnClickListener { selectedCategory = null; renderCurrentScreen() }
-        })
-        contentContainer.addView(TextView(this).apply {
-            text = category; textSize = 22f
-            setTextColor(categoryColor(category))
-            setPadding(0, 0, 0, 6)
-        })
-        val count = categoryCounts[category] ?: 0
-        contentContainer.addView(TextView(this).apply {
-            text = "本机已保存 $count 篇报道"; textSize = 13f
-            setTextColor(Color.rgb(104, 116, 130))
-            setPadding(0, 0, 0, 12)
-        })
-        val loadingView = TextView(this).apply {
-            text = "正在读取本地归档…"; textSize = 14f
-            setTextColor(Color.rgb(0, 121, 107))
-            setPadding(0, 18, 0, 18)
-        }
-        contentContainer.addView(loadingView)
-        loadCategoryPage(category, 0, loadingView)
-    }
-
-    private fun loadCategoryPage(category: String, offset: Int, loadingView: TextView?) {
-        if (categoryLoading) return
-        categoryLoading = true
-
-        // First render the locally archived page. Link checks run only after
-        // the titles are visible and can never hold the category screen blank.
-        executor.execute {
-            val matches = archiveDb.getArticlesByCategory(category, CATEGORY_PAGE_SIZE, offset)
-            mainHandler.post {
-                categoryLoading = false
-                if (isFinishing || isDestroyed || !appIsForeground || selectedCategory != category) return@post
-                loadingView?.let { contentContainer.removeView(it) }
-                loadMoreView?.let { contentContainer.removeView(it) }
-                loadMoreView = null
-
-                if (matches.isEmpty()) {
-                    contentContainer.addView(TextView(this).apply {
-                        text = if (offset == 0) "目前没有归入此类别的报道。" else "没有更多报道。"
-                        textSize = 15f
-                        setPadding(0, 18, 0, 18)
-                    })
-                    return@post
-                }
-
-                matches.forEachIndexed { index, article ->
-                    val row = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(0, 14, 0, 14)
-                        isClickable = true
-                        setOnClickListener { openArticleInBrowser(article.link) }
-                        tag = article.link
-                    }
-                    row.addView(TextView(this).apply {
-                        text = "${offset + index + 1}. ${article.title}"
-                        textSize = 17f
-                        setTextColor(Color.rgb(35, 91, 145))
-                    })
-                    row.addView(TextView(this).apply {
-                        text = "发布时间：${NewsPublicationTime.display(article.publishedAt)}"
-                        textSize = 12f
-                        setTextColor(Color.rgb(119, 128, 140))
-                        setPadding(0, 5, 0, 0)
-                    })
-                    if (article.summary.isNotBlank()) {
-                        row.addView(TextView(this).apply {
-                            text = article.summary; textSize = 13f
-                            setTextColor(Color.rgb(75, 86, 101))
-                            setPadding(0, 7, 0, 0)
-                        })
-                    }
-                    contentContainer.addView(row)
-                    contentContainer.addView(TextView(this).apply {
-                        text = "────────────────────────"; textSize = 10f
-                    })
-                }
-
-                categoryOffset = offset + matches.size
-                if (matches.size == CATEGORY_PAGE_SIZE) {
-                    loadMoreView = TextView(this).apply {
-                        text = "加载更多历史报道"; textSize = 15f
-                        setPadding(0, 18, 0, 24); isClickable = true
-                        setOnClickListener { loadCategoryPage(category, categoryOffset, null) }
-                    }
-                    loadMoreView?.let { contentContainer.addView(it) }
-                }
-            }
-
-            // Validate links in the background after the page has been rendered.
-            linkValidationExecutor.execute {
-                val unavailableLinks = matches
-                    .filterNot { isArticleLinkReachable(it.link) }
-                    .map { it.link }
-                if (unavailableLinks.isEmpty() || !appIsForeground) return@execute
-
-                executor.execute {
-                    archiveDb.deleteArticlesByLinks(unavailableLinks)
-                    val refreshedCounts = archiveDb.getCategoryCounts()
-                    cacheCategoryCounts(refreshedCounts)
-                    mainHandler.post {
-                        if (isFinishing || isDestroyed || !appIsForeground || selectedCategory != category) return@post
-                        categoryCounts = refreshedCounts
-                        // Reload the same page from the updated local archive.
-                        renderCategoryArticles(category)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun isArticleLinkReachable(link: String): Boolean {
-        val now = System.currentTimeMillis()
-        articleLinkCache[link]?.let { cached ->
-            if (now - cached.first < LINK_CHECK_CACHE_MS) return cached.second
-        }
-        val reachable = ArticleLinkAvailability.isReachable(link)
-        articleLinkCache[link] = now to reachable
-        return reachable
-    }
-
-    private fun openArticleInBrowser(articleLink: String) {
-        val uri = Uri.parse(articleLink)
-        if (uri.scheme != "https" || uri.host.isNullOrBlank()) {
-            Toast.makeText(this, "报道链接无效，已阻止打开。", Toast.LENGTH_SHORT).show()
             return
         }
-
-        val browserIntent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
-        try {
-            startActivity(browserIntent)
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "手机上没有可打开此网页的浏览器。", Toast.LENGTH_LONG).show()
+        val formatter = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+        tasks.forEach { task ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = roundedBackground(0xFFF2F4F7.toInt())
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { showTaskDetail(task) }
+            }
+            card.addView(TextView(this).apply { text = task.objective; textSize = 16f })
+            card.addView(TextView(this).apply {
+                text = "${task.status} · ${formatter.format(Date(task.createdAt))}"
+                textSize = 12f
+                setPadding(0, dp(8), 0, 0)
+            })
+            card.addView(TextView(this).apply {
+                text = "查看任务详情  ›"
+                textSize = 13f
+                setPadding(0, dp(10), 0, 0)
+            })
+            tasksContainer.addView(card, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) })
         }
     }
 
-    private fun fetchAllNewsArticles(
-        onFeedCompleted: (List<NewsFeedArticle>, Int, Int, Int) -> Unit
-    ) {
-        val feeds = NewsRssFeeds.all
-        val completion = java.util.concurrent.ExecutorCompletionService<Pair<NewsRssFeed, List<NewsFeedArticle>>>(feedExecutor)
-        feeds.forEach { feed ->
-            completion.submit {
-                feed to fetchSingleNewsFeed(feed)
-            }
+    private fun showTaskDetail(task: ResearchTask) {
+        selectedTask = task
+        showingQuestions = false
+        val formatter = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(28))
         }
+        content.addView(Button(this).apply {
+            text = "‹ 返回任务列表"
+            setOnClickListener { showHome() }
+        })
+        content.addView(TextView(this).apply {
+            text = "研究任务详情"
+            textSize = 24f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(20), 0, dp(20))
+        })
+        addDetailField(content, "研究目标", task.objective)
+        addDetailField(content, "创建时间", formatter.format(Date(task.createdAt)))
+        addDetailField(content, "当前状态", task.status)
+        content.addView(Button(this).apply {
+            text = "自动拆解研究问题"
+            setOnClickListener { openQuestionDecomposition(task) }
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(20) })
+        content.addView(TextView(this).apply {
+            text = "完全离线的规则分析。生成的问题可以自行编辑、补充或删除。"
+            textSize = 13f
+            setPadding(0, dp(8), 0, 0)
+        })
+        setContentView(ScrollView(this).apply { isFillViewport = true; addView(content) })
+    }
 
-        var completed = 0
-        var failed = 0
-        var received = 0
-        val seenLinks = HashSet<String>()
-        repeat(feeds.size) {
-            if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
+    private fun openQuestionDecomposition(task: ResearchTask) {
+        showingQuestions = true
+        showLoadingScreen(task)
+        ioExecutor.execute {
             try {
-                val (_, articles) = completion.take().get()
-                val fresh = articles.filter { seenLinks.add(it.link) }
-                received += fresh.size
-                completed++
-                onFeedCompleted(fresh, completed, feeds.size, failed)
-            } catch (interrupted: InterruptedException) {
-                Thread.currentThread().interrupt()
-                throw interrupted
-            } catch (_: Exception) {
-                completed++
-                failed++
-                onFeedCompleted(emptyList(), completed, feeds.size, failed)
-            }
-        }
-
-        if (received == 0) {
-            throw IOException("所有新闻 RSS 订阅均未能获取有效报道（失败 $failed/${feeds.size} 个）")
-        }
-    }
-
-    private fun fetchSingleNewsFeed(feed: NewsRssFeed): List<NewsFeedArticle> {
-        val connection = (URL(feed.url).openConnection() as HttpsURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 12_000
-            readTimeout = 15_000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT-Android/0.15.0")
-            setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
-        }
-        activeFeedConnections.add(connection)
-        try {
-            if (!appIsForeground) throw InterruptedException("应用已离开前台，停止新闻更新")
-            val responseCode = connection.responseCode
-            if (responseCode !in 200..299) {
-                throw IOException("${feed.sourceName} RSS 返回 HTTP $responseCode")
-            }
-            return connection.inputStream.use { parseFeed(it, feed) }
-        } finally {
-            activeFeedConnections.remove(connection)
-            connection.disconnect()
-        }
-    }
-    private fun parseFeed(input: java.io.InputStream, feed: NewsRssFeed): List<NewsFeedArticle> {
-        val parser = Xml.newPullParser().apply {
-            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-            setInput(input, null)
-        }
-        val articles = mutableListOf<NewsFeedArticle>()
-        var insideEntry = false
-        var title = ""
-        var link = ""
-        var publishedAt = ""
-        var summary = ""
-        var content = ""
-        var sourceUrl = ""
-
-        while (parser.next() != XmlPullParser.END_DOCUMENT) {
-            when (parser.eventType) {
-                XmlPullParser.START_TAG -> {
-                    val tag = parser.name.substringAfter(':').lowercase()
-                    if (tag == "item" || tag == "entry") {
-                        insideEntry = true
-                        title = ""
-                        link = ""
-                        publishedAt = ""
-                        summary = ""
-                        content = ""
-                        sourceUrl = ""
-                    } else if (insideEntry) {
-                        when (tag) {
-                            "title" -> title = parser.nextText().trim()
-                            "source" -> {
-                                sourceUrl = parser.getAttributeValue(null, "url").orEmpty()
-                                parser.nextText()
-                            }
-                            "link" -> {
-                                link = parser.getAttributeValue(null, "href")
-                                    ?: parser.nextText().trim()
-                            }
-                            "pubdate", "published", "updated" ->
-                                publishedAt = parser.nextText().trim()
-                            "description", "summary", "content", "encoded" -> {
-                                val value = parser.nextText().trim()
-                                if (value.isNotBlank()) {
-                                    val plainBody = cleanArticleBody(value)
-                                    if (plainBody.length > content.length) content = plainBody
-                                    val plainSummary = cleanFeedText(value)
-                                    if (plainSummary.length > summary.length) summary = plainSummary
-                                }
-                            }
-                        }
+                var questions = repository.getQuestions(task.id)
+                if (questions.isEmpty()) {
+                    val generated = ResearchQuestionDecomposer.decompose(task.objective)
+                    repository.saveGeneratedQuestions(task.id, generated)
+                    questions = repository.getQuestions(task.id)
+                }
+                val result = questions
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && selectedTask?.id == task.id && showingQuestions) {
+                        showQuestionsScreen(task, result)
                     }
                 }
-                XmlPullParser.END_TAG -> {
-                    val tag = parser.name.substringAfter(':').lowercase()
-                    if (insideEntry && (tag == "item" || tag == "entry")) {
-                        val canonicalLink = feed.canonicalizeArticleLink(link)
-                        if (title.isNotBlank() && feed.acceptsArticleLink(canonicalLink, sourceUrl)) {
-                            articles.add(NewsFeedArticle(title, canonicalLink, NewsPublicationTime.normalize(publishedAt), summary, content = content, publisher = feed.sourceName))
-                        }
-                        insideEntry = false
-                    }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) showLoadingScreen(task, "拆解失败：${error.message ?: "未知错误"}")
                 }
             }
         }
+    }
 
-        if (articles.isEmpty()) {
-            throw IOException("RSS 中没有解析到有效新闻条目")
+    private fun showLoadingScreen(task: ResearchTask, message: String = "正在分析研究目标…") {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(28))
         }
-        return articles
+        content.addView(Button(this).apply {
+            text = "‹ 返回任务详情"
+            setOnClickListener { showTaskDetail(task) }
+        })
+        content.addView(TextView(this).apply {
+            text = message
+            textSize = 17f
+            setPadding(0, dp(24), 0, 0)
+        })
+        setContentView(ScrollView(this).apply { addView(content) })
     }
 
-    private fun cleanFeedText(raw: String): String = cleanArticleBody(raw).take(MAX_SUMMARY_LENGTH)
-
-    private fun cleanArticleBody(raw: String): String {
-        val plainText = Html.fromHtml(raw, Html.FROM_HTML_MODE_COMPACT).toString()
-        return plainText.replace(Regex("\\s+"), " ").trim().take(MAX_ARTICLE_CONTENT_LENGTH)
+    private fun showQuestionsScreen(task: ResearchTask, questions: List<ResearchQuestion>) {
+        showingQuestions = true
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(28))
+        }
+        content.addView(Button(this).apply {
+            text = "‹ 返回任务详情"
+            setOnClickListener { showTaskDetail(task) }
+        })
+        content.addView(TextView(this).apply {
+            text = "研究问题拆解"
+            textSize = 24f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(20), 0, dp(8))
+        })
+        content.addView(TextView(this).apply {
+            text = "以下问题由离线规则根据研究目标和识别到的领域生成。它们是调查线索，不代表事实结论。你可以逐条修改。"
+            textSize = 14f
+            setPadding(0, 0, 0, dp(16))
+        })
+        if (questions.isEmpty()) {
+            content.addView(TextView(this).apply {
+                text = "暂未识别出可用问题，请手动添加。"
+                textSize = 15f
+            })
+        }
+        questions.forEachIndexed { index, question ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = roundedBackground(0xFFF2F4F7.toInt())
+            }
+            card.addView(TextView(this).apply {
+                text = "${index + 1}. ${question.text}"
+                textSize = 15f
+            })
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            actions.addView(Button(this).apply {
+                text = "编辑"
+                setOnClickListener { editQuestion(task, question) }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            actions.addView(Button(this).apply {
+                text = "删除"
+                setOnClickListener { confirmDeleteQuestion(task, question) }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            card.addView(actions)
+            content.addView(card, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) })
+        }
+        content.addView(Button(this).apply {
+            text = "＋ 手动添加问题"
+            setOnClickListener { editQuestion(task, null) }
+        })
+        setContentView(ScrollView(this).apply { isFillViewport = true; addView(content) })
     }
 
-    private fun classifyArticle(
-        title: String,
-        summary: String,
-        knownCategories: Collection<String>,
-        content: String = ""
-    ): List<String> = NewsClassifier.classifyArticle(title, summary, knownCategories, content)
+    private fun editQuestion(task: ResearchTask, question: ResearchQuestion?) {
+        val input = EditText(this).apply {
+            setText(question?.text.orEmpty())
+            minLines = 3
+            gravity = Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            hint = "输入需要调查的具体问题"
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (question == null) "添加研究问题" else "编辑研究问题")
+            .setView(input)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("保存") { _, _ ->
+                val value = input.text.toString().trim()
+                if (value.isBlank()) {
+                    input.error = "问题不能为空"
+                    return@setPositiveButton
+                }
+                ioExecutor.execute {
+                    try {
+                        if (question == null) repository.addQuestion(task.id, value)
+                        else repository.updateQuestion(question.id, value)
+                        val updated = repository.getQuestions(task.id)
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed && showingQuestions && selectedTask?.id == task.id) {
+                                showQuestionsScreen(task, updated)
+                            }
+                        }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) showLoadingScreen(task, "保存失败：${error.message ?: "未知错误"}")
+                        }
+                    }
+                }
+            }
+            .show()
+    }
 
-    private fun categoryColor(category: String): Int = when (category) {
-        "政治" -> Color.rgb(40, 91, 160)
-        "军事与安全" -> Color.rgb(184, 75, 55)
-        "司法" -> Color.rgb(117, 82, 155)
-        "国际关系" -> Color.rgb(0, 126, 137)
-        "经济与金融" -> Color.rgb(31, 132, 91)
-        "科技与产业" -> Color.rgb(30, 125, 170)
-        "社会与民生" -> Color.rgb(190, 116, 35)
-        "历史" -> Color.rgb(135, 101, 62)
-        "历史争议事件" -> Color.rgb(153, 66, 83)
-        "环境与气候" -> Color.rgb(74, 133, 72)
-        "健康与医学" -> Color.rgb(0, 133, 125)
-        "教育、文化与体育" -> Color.rgb(112, 94, 170)
-        else -> {
-            val hue = Math.floorMod(category.hashCode(), 360).toFloat()
-            Color.HSVToColor(floatArrayOf(hue, 0.48f, 0.68f))
+    private fun confirmDeleteQuestion(task: ResearchTask, question: ResearchQuestion) {
+        AlertDialog.Builder(this)
+            .setTitle("删除这个问题？")
+            .setMessage(question.text)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("删除") { _, _ ->
+                ioExecutor.execute {
+                    repository.deleteQuestion(question.id)
+                    val updated = repository.getQuestions(task.id)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed && showingQuestions && selectedTask?.id == task.id) {
+                            showQuestionsScreen(task, updated)
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun addDetailField(container: LinearLayout, label: String, value: String) {
+        container.addView(TextView(this).apply {
+            text = label
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(12), 0, dp(6))
+        })
+        container.addView(TextView(this).apply {
+            text = value
+            textSize = 17f
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = roundedBackground(0xFFF2F4F7.toInt())
+        })
+    }
+
+    private fun roundedBackground(color: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(8).toFloat()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    @Deprecated("Use the system back dispatcher when migrating to AndroidX Activity")
+    override fun onBackPressed() {
+        when {
+            showingQuestions && selectedTask != null -> showTaskDetail(selectedTask!!)
+            selectedTask != null -> showHome()
+            else -> super.onBackPressed()
         }
     }
 
     override fun onDestroy() {
-        mainHandler.removeCallbacks(autoRefreshRunnable)
-        refreshCoordinator.shutdownNow()
-        feedExecutor.shutdownNow()
-        linkValidationExecutor.shutdownNow()
-        articleProcessingExecutor.shutdownNow()
-        reclassificationExecutor.shutdownNow()
-        executor.shutdownNow()
+        ioExecutor.execute { repository.close() }
+        ioExecutor.shutdown()
         super.onDestroy()
-    }
-
-    private data class NewsFeedArticle(
-        val title: String,
-        val link: String,
-        val publishedAt: String,
-        val summary: String = "",
-        val categories: List<String> = emptyList(),
-        val content: String = "",
-        val publisher: String = ""
-    )
-
-    companion object {
-        private const val AUTO_REFRESH_INTERVAL_MS = 15 * 60 * 1000L
-        private const val MAX_PARALLEL_FEEDS = 8
-        private const val MAX_PARALLEL_LINK_CHECKS = 8
-        private const val LINK_CHECK_CACHE_MS = 24 * 60 * 60 * 1000L
-        private const val CATEGORY_PAGE_SIZE = 50
-        private const val RULE_CLASSIFICATION_VERSION = 11
-        private const val CATEGORY_CACHE_PREFS = "atlas_startup_cache"
-        private const val CATEGORY_CACHE_KEY = "category_counts_v1"
-        private const val MAX_SUMMARY_LENGTH = 400
-        private const val MAX_ARTICLE_CONTENT_LENGTH = 100_000
     }
 }
