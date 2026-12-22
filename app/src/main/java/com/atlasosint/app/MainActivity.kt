@@ -199,6 +199,7 @@ class MainActivity : Activity() {
     private fun showTaskDetail(task: ResearchTask) {
         selectedTask = task
         showingQuestions = false
+        showingSourcePlan = false
         val formatter = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
