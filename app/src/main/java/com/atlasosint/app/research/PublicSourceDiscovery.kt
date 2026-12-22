@@ -141,8 +141,17 @@ internal object PublicSourceDiscovery {
     private fun researchTerms(value: String): List<String> {
         val normalized = value.lowercase(Locale.ROOT)
         val latin = Regex("[a-z0-9]{3,}").findAll(normalized).map { it.value }.toList()
-        val cjk = Regex("[\\u4e00-\\u9fff]{2,}").findAll(normalized).map { it.value }.toList()
-        return latin + cjk
+        val ignoredCjk = setOf("截至", "今天", "今日", "新闻", "时事", "最新", "近期", "当前",
+            "相关", "调查", "研究", "问题", "资料", "信息", "情况", "发展", "动态", "影响",
+            "方面", "哪些", "如何", "什么", "以及", "关于", "分析", "报告", "公开")
+        val cjk = Regex("[\\u4e00-\\u9fff]{2,}").findAll(normalized)
+            .flatMap { match ->
+                val phrase = match.value
+                (listOf(phrase) + phrase.windowed(2, 1)).asSequence()
+            }
+            .filter { it.length >= 2 && it !in ignoredCjk }
+            .toList()
+        return (latin + cjk).distinct()
     }
 
     private fun matchesResearchTarget(
