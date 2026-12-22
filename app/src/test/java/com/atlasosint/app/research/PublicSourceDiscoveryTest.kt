@@ -12,8 +12,8 @@ class PublicSourceDiscoveryTest {
     fun broadCurrentChinaNewsGoalProducesShortTopicalQueries() {
         val queries = PublicSourceDiscovery.discoveryQueries("中国截至今天的新闻", emptyList())
         assertTrue(queries.size >= 3)
-        assertTrue(queries.any { it.contains("中国") && it.contains("when:1d") })
-        assertTrue(queries.any { it.contains("国内新闻") })
+        assertTrue(queries.any { it.contains("中国") && it.contains("after:") && it.contains("before:") })
+        assertTrue(queries.any { it.contains("国内新闻") && it.contains("after:") && it.contains("before:") })
         assertTrue(queries.none { it.contains("围绕") || it.length > 40 })
     }
 
@@ -26,7 +26,7 @@ class PublicSourceDiscoveryTest {
         val queries = PublicSourceDiscovery.discoveryQueries("调查某项具体政策", questions)
         assertTrue(queries.contains("调查某项具体政策"))
         assertTrue(queries.any { it.contains("调查某项具体政策") && it.contains("机构 决策 官员") })
-        assertTrue(queries.any { it.contains("政策目标与动因") })
+        assertTrue(queries.any { it.contains("调查某项具体政策") && it.contains("政策目标 动因 原因") })
         assertTrue(queries.none { it.contains("围绕") || it.contains("哪些机构参与") })
     }
 
