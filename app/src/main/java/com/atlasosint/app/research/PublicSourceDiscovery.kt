@@ -130,7 +130,8 @@ internal object PublicSourceDiscovery {
         if (results.isEmpty()) {
             throw IllegalStateException(
                 "已成功读取 $successfulResponses 个 RSS/XML 响应，但没有发现与研究目标匹配的候选资料。" +
-                    "这不是“没有相关资料”的可靠结论；可能是关键词匹配过严、来源内容格式变化或网络拦截。\n" +\n                    "有效响应数：$successfulResponses；有匹配条目的来源数：$successfulFeeds。" +
+                    "这不是“没有相关资料”的可靠结论；可能是关键词匹配过严、来源内容格式变化或网络拦截。\\n" +
+                    "有效响应数：$successfulResponses；有匹配条目的来源数：$successfulFeeds。" +
                     if (failures.isNotEmpty()) "失败详情：" + failures.distinct().take(2).joinToString("；") else ""
             )
         }
