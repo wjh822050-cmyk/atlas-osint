@@ -54,11 +54,12 @@ internal object PublicSourceDiscovery {
         val target = objective.trim()
         if (target.isBlank()) return emptyList()
 
-        val current = isCurrentRequest(target)
+        val temporalScope = temporalScope(target, questions)
+        val current = isCurrentRequest(temporalScope)
         val timeOperator = when {
-            target.contains("过去24小时") || target.contains("最近24小时") -> "when:1d"
-            target.contains("最近7天") || target.contains("过去7天") || target.contains("最近一周") -> "when:7d"
-            target.contains("最近30天") || target.contains("过去30天") || target.contains("最近一个月") -> "when:30d"
+            temporalScope.contains("过去24小时") || temporalScope.contains("最近24小时") -> "when:1d"
+            temporalScope.contains("最近7天") || temporalScope.contains("过去7天") || temporalScope.contains("最近一周") -> "when:7d"
+            temporalScope.contains("最近30天") || temporalScope.contains("过去30天") || temporalScope.contains("最近一个月") -> "when:30d"
             current -> "when:1d"
             else -> ""
         }
@@ -80,6 +81,17 @@ internal object PublicSourceDiscovery {
             }
         }
         return queries.filter { it.isNotBlank() }.distinct().take(6)
+    }
+
+    private fun temporalScope(objective: String, questions: List<ResearchQuestion>): String {
+        val explicitTime = Regex(
+            "(今天|今日|截至|过去24小时|最近24小时|最近[0-9一二三四五六七八九十]+天|" +
+                "过去[0-9一二三四五六七八九十]+天|最近一周|过去一周|最近一个月|" +
+                "20\\\\d{2}-\\\\d{2}-\\\\d{2}|20\\\\d{2}年\\\\d{1,2}月\\\\d{1,2}日?)|" +
+                "(?i)today|last 24 hours|past 7 days"
+        )
+        val questionScopes = questions.map { it.text }.filter { explicitTime.containsMatchIn(it) }
+        return (listOf(objective) + questionScopes).joinToString(" ")
     }
 
     private fun isCurrentRequest(value: String): Boolean =
@@ -112,7 +124,7 @@ internal object PublicSourceDiscovery {
                 try {
                     val items = fetchFeed(feedUrl, query, sourceName)
                     successfulResponses++
-                    val filtered = items.filter { matchesResearchTarget(it, objective, timeWindow(objective)) }
+                    val filtered = items.filter { matchesResearchTarget(it, objective, timeWindow(temporalRequest)) }
                     if (filtered.isEmpty()) {
                         failures += sourceName + "：RSS/XML 有效响应，但没有符合时间范围的候选条目"
                     } else {
@@ -126,7 +138,7 @@ internal object PublicSourceDiscovery {
             }
         }
 
-        val window = timeWindow(objective)
+        val temporalRequest = temporalScope(objective, questions)\n        val window = timeWindow(temporalRequest)
         publisherFeeds().forEach { (sourceName, feedUrl) ->
             try {
                 val sourceItems = fetchFeed(feedUrl, objective, sourceName)
