@@ -20,13 +20,14 @@ class PublicSourceDiscoveryTest {
     @Test
     fun specificResearchGoalsIncludeObjectiveAndResearchQuestions() {
         val questions = listOf(
-            ResearchQuestion(1, 1, "Which official statements describe the policy?", 0),
-            ResearchQuestion(2, 1, "Which independent reports document the impact?", 1)
+            ResearchQuestion(1, 1, "决策主体与过程：围绕“调查某项具体政策”，哪些机构参与？", 0),
+            ResearchQuestion(2, 1, "政策目标与动因：围绕“调查某项具体政策”，政策目标是什么？", 1)
         )
         val queries = PublicSourceDiscovery.discoveryQueries("调查某项具体政策", questions)
         assertTrue(queries.contains("调查某项具体政策"))
         assertTrue(queries.any { it.contains("调查某项具体政策") && it.contains("决策主体与过程") })
-        assertTrue(queries.none { it.contains("哪些机构和关键决策者") })
+        assertTrue(queries.any { it.contains("政策目标与动因") })
+        assertTrue(queries.none { it.contains("围绕") || it.contains("哪些机构参与") })
     }
 
     @Test
