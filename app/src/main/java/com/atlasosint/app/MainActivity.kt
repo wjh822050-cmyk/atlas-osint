@@ -610,7 +610,7 @@ class MainActivity : Activity() {
                         addPlanField(card, "原始链接", item.url)
                         card.addView(Button(this).apply {
                             text = "打开原始资料"
-                            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
+                            setOnClickListener { openCollectedSource(item) }
                         })
                         content.addView(card, LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -621,6 +621,36 @@ class MainActivity : Activity() {
             } catch (error: Exception) {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) showSourcePlanLoading(task, "读取采集结果失败：${error.message ?: "未知错误"}")
+                }
+            }
+        }
+    }
+
+    private fun openCollectedSource(item: CollectedResearchItem) {
+        val buttonLabel = "正在解析来源链接…"
+        ioExecutor.execute {
+            try {
+                val resolvedUrl = PublicSourceDiscovery.resolveArticleUrl(item.url)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(resolvedUrl)))
+                    } catch (error: android.content.ActivityNotFoundException) {
+                        AlertDialog.Builder(this)
+                            .setMessage("设备上没有可打开该网页的浏览器。")
+                            .setPositiveButton("确定", null)
+                            .show()
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        AlertDialog.Builder(this)
+                            .setTitle("无法打开原始资料")
+                            .setMessage("来源平台没有提供可用的原文地址：${error.message ?: "链接解析失败"}")
+                            .setPositiveButton("确定", null)
+                            .show()
+                    }
                 }
             }
         }
