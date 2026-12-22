@@ -20,11 +20,31 @@ internal object PublicSourceDiscovery {
     internal fun feedUrls(query: String): List<Pair<String, String>> {
         val encoded = URLEncoder.encode(query, "UTF-8")
         return listOf(
-            "Google News（中文）" to "https://news.google.com/rss/search?q=" + encoded + "&hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
-            "Google News（英文）" to "https://news.google.com/rss/search?q=" + encoded + "&hl=en-US&gl=US&ceid=US:en",
-            "Bing News RSS" to "https://www.bing.com/news/search?q=" + encoded + "&format=rss"
+            "Google News（简体中文）" to "https://news.google.com/rss/search?q=" + encoded + "&hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
+            "Google News（繁体中文）" to "https://news.google.com/rss/search?q=" + encoded + "&hl=zh-TW&gl=TW&ceid=TW:zh-Hant",
+            "Google News（美国英语）" to "https://news.google.com/rss/search?q=" + encoded + "&hl=en-US&gl=US&ceid=US:en",
+            "Google News（英国英语）" to "https://news.google.com/rss/search?q=" + encoded + "&hl=en-GB&gl=GB&ceid=GB:en"
         )
     }
+
+    /** Direct publisher feeds add independent reporting beyond search aggregators. */
+    private fun publisherFeeds(): List<Pair<String, String>> = listOf(
+        "BBC 中文" to "https://feeds.bbci.co.uk/zhongwen/simp/rss.xml",
+        "BBC World" to "https://feeds.bbci.co.uk/news/world/rss.xml",
+        "DW 中文" to "https://rss.dw.com/rdf/rss-chi-all",
+        "DW English" to "https://rss.dw.com/rdf/rss-en-top",
+        "CNA 新加坡亚洲新闻台" to "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml",
+        "NHK World" to "https://www.nhk.or.jp/rss/news/cat0.xml",
+        "France 24" to "https://www.france24.com/en/rss",
+        "Al Jazeera" to "https://www.aljazeera.com/xml/rss/all.xml",
+        "The Guardian World" to "https://www.theguardian.com/world/rss",
+        "纽约时报 World" to "https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
+        "NPR World" to "https://feeds.npr.org/1004/rss.xml",
+        "中国新闻网" to "https://www.chinanews.com.cn/rss/scroll-news.xml",
+        "联合早报" to "https://www.zaobao.com.sg/rss.xml",
+        "South China Morning Post" to "https://www.scmp.com/rss/91/feed",
+        "The Diplomat" to "https://thediplomat.com/feed/"
+    )
 
     /** Broad, current-news goals need concise topical searches, not generated long-form questions. */
     internal fun discoveryQueries(objective: String, questions: List<ResearchQuestion>): List<String> {
@@ -61,12 +81,37 @@ internal object PublicSourceDiscovery {
             feedUrls(query).forEach { (sourceName, feedUrl) ->
                 try {
                     val items = fetchFeed(feedUrl, query, sourceName)
-                    successfulFeeds++
-                    parsedEntries += items.size
-                    items.forEach { results.putIfAbsent(it.url, it) }
+                    if (items.isEmpty()) {
+                        failures += sourceName + "：RSS/XML 有效响应，但没有候选条目"
+                    } else {
+                        successfulFeeds++
+                        parsedEntries += items.size
+                        items.forEach { results.putIfAbsent(it.url, it) }
+                    }
                 } catch (error: Exception) {
                     failures += sourceName + "：" + (error.message ?: error.javaClass.simpleName)
                 }
+            }
+        }
+
+        // Fetch publisher feeds once per task, then retain only stories matching
+        // the objective or one of its decomposed research questions.
+        val targetTerms = (listOf(objective) + questions.map { it.text })
+            .flatMap(::researchTerms)
+            .distinct()
+        publisherFeeds().forEach { (sourceName, feedUrl) ->
+            try {
+                val items = fetchFeed(feedUrl, objective, sourceName)
+                    .filter { matchesResearchTarget(it, targetTerms, objective) }
+                if (items.isEmpty()) {
+                    failures += sourceName + "：未发现与研究目标匹配的条目"
+                } else {
+                    successfulFeeds++
+                    parsedEntries += items.size
+                    items.forEach { results.putIfAbsent(it.url, it) }
+                }
+            } catch (error: Exception) {
+                failures += sourceName + "：" + (error.message ?: error.javaClass.simpleName)
             }
         }
 
@@ -83,6 +128,40 @@ internal object PublicSourceDiscovery {
             )
         }
         return results.values.toList()
+    }
+
+    private fun researchTerms(value: String): List<String> {
+        val normalized = value.lowercase(Locale.ROOT)
+        val latin = Regex("[a-z0-9]{3,}").findAll(normalized).map { it.value }.toList()
+        val cjk = Regex("[\\u4e00-\\u9fff]{2,}").findAll(normalized).map { it.value }.toList()
+        return latin + cjk
+    }
+
+    private fun matchesResearchTarget(
+        item: CollectedResearchItem,
+        terms: List<String>,
+        objective: String
+    ): Boolean {
+        val text = (item.title + " " + item.summary).lowercase(Locale.ROOT)
+        if (terms.any { it.length >= 2 && text.contains(it) }) return true
+
+        // Common bilingual equivalents keep Chinese objectives useful against
+        // English-language international publishers without accepting all feed noise.
+        val equivalents = mapOf(
+            "中国" to listOf("china", "chinese", "beijing"),
+            "美国" to listOf("united states", "u.s.", "american", "washington"),
+            "俄罗斯" to listOf("russia", "russian", "moscow"),
+            "乌克兰" to listOf("ukraine", "ukrainian", "kyiv"),
+            "台湾" to listOf("taiwan", "taipei"),
+            "日本" to listOf("japan", "japanese", "tokyo"),
+            "伊朗" to listOf("iran", "iranian", "tehran"),
+            "以色列" to listOf("israel", "israeli", "jerusalem"),
+            "朝鲜" to listOf("north korea", "pyongyang"),
+            "韩国" to listOf("south korea", "seoul")
+        )
+        return equivalents.any { (key, values) ->
+            objective.contains(key) && values.any { text.contains(it) }
+        }
     }
 
     private fun fetchFeed(feedUrl: String, query: String, sourceName: String): List<CollectedResearchItem> {
