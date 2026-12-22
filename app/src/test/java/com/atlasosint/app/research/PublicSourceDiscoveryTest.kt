@@ -7,24 +7,29 @@ import org.junit.Test
 
 class PublicSourceDiscoveryTest {
     @Test
-    fun researchQuestionsAreAvailableAsIndependentDiscoveryQueries() {
+    fun broadCurrentChinaNewsGoalProducesShortTopicalQueries() {
+        val queries = PublicSourceDiscovery.discoveryQueries("中国截至今天的新闻", emptyList())
+        assertTrue(queries.size >= 3)
+        assertTrue(queries.any { it.contains("中国 新闻") })
+        assertTrue(queries.any { it.contains("国内 国际") })
+        assertTrue(queries.none { it.contains("围绕") || it.length > 40 })
+    }
+
+    @Test
+    fun specificResearchGoalsIncludeObjectiveAndResearchQuestions() {
         val questions = listOf(
             ResearchQuestion(1, 1, "Which official statements describe the policy?", 0),
             ResearchQuestion(2, 1, "Which independent reports document the impact?", 1)
         )
-        assertEquals(2, questions.size)
-        assertTrue(questions.all { it.text.isNotBlank() })
+        val queries = PublicSourceDiscovery.discoveryQueries("调查某项具体政策", questions)
+        assertTrue(queries.contains("调查某项具体政策"))
+        assertTrue(queries.contains(questions[0].text))
+        assertTrue(queries.contains(questions[1].text))
     }
 
     @Test
-    fun duplicateOriginalUrlsCanBeCollapsed() {
-        val urls = listOf("https://example.org/a", "https://example.org/a", "https://example.org/b")
-        assertEquals(2, urls.distinct().size)
-    }
-
-    @Test
-    fun eachQuestionUsesChineseEnglishAndIndependentNewsSearchFeeds() {
-        val feeds = PublicSourceDiscovery.feedUrls("德国经济政策")
+    fun eachQueryUsesChineseEnglishAndBingNewsFeeds() {
+        val feeds = PublicSourceDiscovery.feedUrls("中国 新闻 when:1d")
         assertEquals(3, feeds.size)
         assertTrue(feeds.any { it.first.contains("中文") && it.second.contains("hl=zh-CN") })
         assertTrue(feeds.any { it.first.contains("英文") && it.second.contains("hl=en-US") })
@@ -33,7 +38,7 @@ class PublicSourceDiscoveryTest {
 
     @Test
     fun queryIsUrlEncodedForSearchRequests() {
-        val feeds = PublicSourceDiscovery.feedUrls("德国经济政策")
+        val feeds = PublicSourceDiscovery.feedUrls("中国 新闻 when:1d")
         assertTrue(feeds.all { it.second.contains("%") })
     }
 }
