@@ -166,17 +166,42 @@ internal object PublicSourceDiscovery {
     private fun timeWindow(objective: String, now: Long = System.currentTimeMillis()): TimeWindow? {
         val text = objective.lowercase(Locale.ROOT)
         val day = 24L * 60 * 60 * 1000
+
+        val isoDate = Regex("(20\\\\d{2})-(\\\\d{2})-(\\\\d{2})").find(text)
+        val chineseDate = Regex("(20\\\\d{2})年(\\\\d{1,2})月(\\\\d{1,2})日?").find(text)
+        val dateParts = isoDate?.groupValues?.drop(1) ?: chineseDate?.groupValues?.drop(1)
+        if (dateParts != null) {
+            val year = dateParts[0].toInt()
+            val month = dateParts[1].toInt()
+            val date = dateParts[2].toInt()
+            val calendar = java.util.Calendar.getInstance().apply {
+                set(year, month - 1, date, 0, 0, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }
+            val start = calendar.timeInMillis
+            calendar.add(java.util.Calendar.DAY_OF_MONTH, 1)
+            return TimeWindow(start, calendar.timeInMillis - 1)
+        }
+
         val duration = when {
-            text.contains("过去24小时") || text.contains("最近24小时") ||
-                text.contains("today") || text.contains("今天") || text.contains("今日") ||
-                text.contains("截至") || text.contains("最新") || text.contains("当前") -> day
             text.contains("最近7天") || text.contains("过去7天") ||
                 text.contains("最近一周") || text.contains("past 7 days") -> 7 * day
             text.contains("最近30天") || text.contains("过去30天") ||
                 text.contains("最近一个月") -> 30 * day
+            text.contains("过去24小时") || text.contains("最近24小时") ||
+                text.contains("last 24 hours") -> day
+            text.contains("today") || text.contains("今天") || text.contains("今日") ||
+                text.contains("截至") || text.contains("最新") || text.contains("当前") -> {
+                val calendar = java.util.Calendar.getInstance().apply { timeInMillis = now }
+                calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                calendar.set(java.util.Calendar.MINUTE, 0)
+                calendar.set(java.util.Calendar.SECOND, 0)
+                calendar.set(java.util.Calendar.MILLISECOND, 0)
+                return TimeWindow(calendar.timeInMillis, now)
+            }
             else -> return null
         }
-        return TimeWindow(now - duration, now + 6 * 60 * 60 * 1000)
+        return TimeWindow(now - duration, now)
     }
 
     private fun parsePublishedAt(value: String): Long? {
