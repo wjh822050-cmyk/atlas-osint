@@ -21,11 +21,13 @@ internal class ResearchTaskDatabase(context: Context) :
         )
         createQuestionsTable(db)
         createSourcePlanTable(db)
+        createCollectedItemsTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createQuestionsTable(db)
         if (oldVersion < 3) createSourcePlanTable(db)
+        if (oldVersion < 4) createCollectedItemsTable(db)
     }
 
     private fun createSourcePlanTable(db: SQLiteDatabase) {
@@ -44,6 +46,71 @@ internal class ResearchTaskDatabase(context: Context) :
             """.trimIndent()
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_source_plan_task ON $TABLE_SOURCE_PLAN($PLAN_TASK_ID, $PLAN_PRIORITY)")
+    }
+
+    private fun createCollectedItemsTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_COLLECTED_ITEMS (
+                $ITEM_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+                $ITEM_TASK_ID INTEGER NOT NULL,
+                $ITEM_QUESTION TEXT NOT NULL,
+                $ITEM_TITLE TEXT NOT NULL,
+                $ITEM_URL TEXT NOT NULL,
+                $ITEM_SOURCE TEXT NOT NULL,
+                $ITEM_PUBLISHED TEXT NOT NULL,
+                $ITEM_SUMMARY TEXT NOT NULL,
+                $ITEM_COLLECTED_AT INTEGER NOT NULL,
+                UNIQUE($ITEM_TASK_ID, $ITEM_URL),
+                FOREIGN KEY($ITEM_TASK_ID) REFERENCES $TABLE_TASKS($COLUMN_ID) ON DELETE CASCADE
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_collected_task ON $TABLE_COLLECTED_ITEMS($ITEM_TASK_ID, $ITEM_COLLECTED_AT DESC)")
+    }
+
+    fun saveCollectedItems(taskId: Long, items: List<CollectedResearchItem>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            items.forEach { item ->
+                val values = ContentValues().apply {
+                    put(ITEM_TASK_ID, taskId)
+                    put(ITEM_QUESTION, item.researchQuestion)
+                    put(ITEM_TITLE, item.title)
+                    put(ITEM_URL, item.url)
+                    put(ITEM_SOURCE, item.source)
+                    put(ITEM_PUBLISHED, item.publishedAt)
+                    put(ITEM_SUMMARY, item.summary)
+                    put(ITEM_COLLECTED_AT, item.collectedAt)
+                }
+                db.insertWithOnConflict(TABLE_COLLECTED_ITEMS, null, values, SQLiteDatabase.CONFLICT_IGNORE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun getCollectedItems(taskId: Long): List<CollectedResearchItem> {
+        val items = mutableListOf<CollectedResearchItem>()
+        readableDatabase.query(
+            TABLE_COLLECTED_ITEMS,
+            arrayOf(ITEM_ID, ITEM_TASK_ID, ITEM_QUESTION, ITEM_TITLE, ITEM_URL, ITEM_SOURCE, ITEM_PUBLISHED, ITEM_SUMMARY, ITEM_COLLECTED_AT),
+            "$ITEM_TASK_ID = ?", arrayOf(taskId.toString()), null, null,
+            "$ITEM_COLLECTED_AT DESC, $ITEM_ID DESC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                items += CollectedResearchItem(
+                    id = cursor.getLong(0), taskId = cursor.getLong(1),
+                    researchQuestion = cursor.getString(2), title = cursor.getString(3),
+                    url = cursor.getString(4), source = cursor.getString(5),
+                    publishedAt = cursor.getString(6), summary = cursor.getString(7),
+                    collectedAt = cursor.getLong(8)
+                )
+            }
+        }
+        return items
     }
 
     fun getSourcePlan(taskId: Long): List<ResearchSourcePlanItem> {
@@ -205,6 +272,7 @@ internal class ResearchTaskDatabase(context: Context) :
         private const val TABLE_TASKS = "research_tasks"
         private const val TABLE_QUESTIONS = "research_questions"
         private const val TABLE_SOURCE_PLAN = "research_source_plan"
+        private const val TABLE_COLLECTED_ITEMS = "collected_research_items"
         private const val COLUMN_ID = "id"
         private const val COLUMN_OBJECTIVE = "objective"
         private const val COLUMN_CREATED_AT = "created_at"
@@ -221,6 +289,15 @@ internal class ResearchTaskDatabase(context: Context) :
         private const val PLAN_HINTS = "collection_hints"
         private const val PLAN_RELATED_QUESTIONS = "related_questions"
         private const val PLAN_PRIORITY = "priority"
+        private const val ITEM_ID = "id"
+        private const val ITEM_TASK_ID = "task_id"
+        private const val ITEM_QUESTION = "research_question"
+        private const val ITEM_TITLE = "title"
+        private const val ITEM_URL = "url"
+        private const val ITEM_SOURCE = "source"
+        private const val ITEM_PUBLISHED = "published_at"
+        private const val ITEM_SUMMARY = "summary"
+        private const val ITEM_COLLECTED_AT = "collected_at"
         private const val QUESTION_SEPARATOR = "\u001F"
     }
 }
