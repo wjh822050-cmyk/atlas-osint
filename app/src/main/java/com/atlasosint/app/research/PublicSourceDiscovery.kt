@@ -57,7 +57,7 @@ internal object PublicSourceDiscovery {
         val temporalScope = temporalScope(target, questions)
         val current = isCurrentRequest(temporalScope)
         val timeOperator = when {
-            Regex("20\\\\d{2}-\\\\d{2}-\\\\d{2}|20\\\\d{2}年\\\\d{1,2}月\\\\d{1,2}日?").containsMatchIn(temporalScope) ->
+            Regex("20\\d{2}-\\d{2}-\\d{2}|20\\d{2}年\\d{1,2}月\\d{1,2}日?").containsMatchIn(temporalScope) ->
                 googleExplicitDateFilter(temporalScope)
             temporalScope.contains("今天") || temporalScope.contains("今日") ||
                 temporalScope.contains("today", ignoreCase = true) -> googleTodayFilter()
@@ -120,7 +120,7 @@ internal object PublicSourceDiscovery {
     }
 
     private fun googleExplicitDateFilter(value: String): String {
-        val match = Regex("(20\\\\d{2})-(\\\\d{2})-(\\\\d{2})|20\\\\d{2}年\\\\d{1,2}月\\\\d{1,2}日?").find(value)
+        val match = Regex("(20\\d{2})-(\\d{2})-(\\d{2})|20\\d{2}年\\d{1,2}月\\d{1,2}日?").find(value)
             ?: return ""
         val parts = if (match.value.contains("-")) match.value.split("-")
             else Regex("\\d+").findAll(match.value).map { it.value }.toList()
