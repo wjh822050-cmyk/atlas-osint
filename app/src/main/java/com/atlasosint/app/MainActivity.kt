@@ -3,6 +3,8 @@ package com.atlasosint.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import android.text.InputType
 import android.view.Gravity
 import android.view.ViewGroup
@@ -17,6 +19,8 @@ import com.atlasosint.app.data.ResearchQuestion
 import com.atlasosint.app.data.ResearchTask
 import com.atlasosint.app.data.ResearchTaskRepository
 import com.atlasosint.app.data.ResearchSourcePlanItem
+import com.atlasosint.app.data.CollectedResearchItem
+import com.atlasosint.app.research.PublicSourceDiscovery
 import com.atlasosint.app.research.ResearchQuestionDecomposer
 import com.atlasosint.app.research.ResearchSourcePlanGenerator
 import java.text.DateFormat
@@ -488,6 +492,16 @@ class MainActivity : Activity() {
             ).apply { bottomMargin = dp(12) })
         }
         content.addView(Button(this).apply {
+            text = "开始发现并采集公开信息"
+            setOnClickListener { discoverPublicInformation(task) }
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+        content.addView(Button(this).apply {
+            text = "查看已采集资料"
+            setOnClickListener { showCollectedItems(task) }
+        })
+        content.addView(Button(this).apply {
             text = "重新生成采集计划"
             setOnClickListener {
                 showSourcePlanLoading(task)
@@ -511,6 +525,135 @@ class MainActivity : Activity() {
             }
         })
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(content) })
+    }
+
+    private fun discoverPublicInformation(task: ResearchTask) {
+        showSourcePlanLoading(task, "正在根据研究问题发现公开来源并采集资料…")
+        ioExecutor.execute {
+            try {
+                var questions = repository.getQuestions(task.id)
+                if (questions.isEmpty()) {
+                    repository.saveGeneratedQuestions(task.id, ResearchQuestionDecomposer.decompose(task.objective))
+                    questions = repository.getQuestions(task.id)
+                }
+                val discovered = PublicSourceDiscovery.discover(task.objective, questions)
+                repository.saveCollectedItems(task.id, discovered)
+                val saved = repository.getCollectedItems(task.id)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && selectedTask?.id == task.id && showingSourcePlan) {
+                        showCollectedItems(task, saved, if (discovered.isEmpty()) "已完成搜索，但本次没有检索到候选资料。系统已尝试中文/英文 Google News 和 Bing News RSS；可检查研究问题是否过于宽泛或搜索服务是否限制访问。" else "本次发现 ${discovered.size} 条候选资料；已保存 ${saved.size} 条（按 URL 去重）。")
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        showSourcePlanLoading(task, "发现或采集失败：${error.message ?: "未知错误"}")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showCollectedItems(
+        task: ResearchTask,
+        items: List<CollectedResearchItem>? = null,
+        message: String? = null
+    ) {
+        ioExecutor.execute {
+            try {
+                val result = items ?: repository.getCollectedItems(task.id)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed || selectedTask?.id != task.id) return@runOnUiThread
+                    val content = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(20), dp(24), dp(20), dp(28))
+                    }
+                    content.addView(Button(this).apply {
+                        text = "‹ 返回采集计划"
+                        setOnClickListener {
+                            ioExecutor.execute {
+                                val plan = repository.getSourcePlan(task.id)
+                                runOnUiThread { if (!isFinishing && !isDestroyed) showSourcePlanScreen(task, plan) }
+                            }
+                        }
+                    })
+                    content.addView(TextView(this).apply {
+                        text = "已采集公开资料"
+                        textSize = 24f
+                        setTypeface(null, Typeface.BOLD)
+                        setPadding(0, dp(20), 0, dp(8))
+                    })
+                    if (message != null) content.addView(TextView(this).apply {
+                        text = message
+                        textSize = 14f
+                        setPadding(0, 0, 0, dp(12))
+                    })
+                    if (result.isEmpty()) content.addView(TextView(this).apply {
+                        text = "当前任务尚未保存任何资料。请返回采集计划重新执行发现；如果研究问题列表为空，请先完成研究问题拆解。"
+                        textSize = 15f
+                    })
+                    result.forEachIndexed { index, item ->
+                        val card = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(12), dp(12), dp(12), dp(12))
+                            background = roundedBackground(0xFFF2F4F7.toInt())
+                        }
+                        card.addView(TextView(this).apply {
+                            text = "${index + 1}. ${item.title}"
+                            textSize = 16f
+                            setTypeface(null, Typeface.BOLD)
+                        })
+                        addPlanField(card, "公开来源", item.source)
+                        addPlanField(card, "对应研究问题", item.researchQuestion)
+                        if (item.publishedAt.isNotBlank()) addPlanField(card, "发布时间", item.publishedAt)
+                        if (item.summary.isNotBlank()) addPlanField(card, "摘要", item.summary)
+                        addPlanField(card, "原始链接", item.url)
+                        card.addView(Button(this).apply {
+                            text = "打开原始资料"
+                            setOnClickListener { openCollectedSource(item) }
+                        })
+                        content.addView(card, LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = dp(10) })
+                    }
+                    setContentView(ScrollView(this).apply { isFillViewport = true; addView(content) })
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) showSourcePlanLoading(task, "读取采集结果失败：${error.message ?: "未知错误"}")
+                }
+            }
+        }
+    }
+
+    private fun openCollectedSource(item: CollectedResearchItem) {
+        val buttonLabel = "正在解析来源链接…"
+        ioExecutor.execute {
+            try {
+                val resolvedUrl = PublicSourceDiscovery.resolveArticleUrl(item.url)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(resolvedUrl)))
+                    } catch (error: android.content.ActivityNotFoundException) {
+                        AlertDialog.Builder(this)
+                            .setMessage("设备上没有可打开该网页的浏览器。")
+                            .setPositiveButton("确定", null)
+                            .show()
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        AlertDialog.Builder(this)
+                            .setTitle("无法打开原始资料")
+                            .setMessage("来源平台没有提供可用的原文地址：${error.message ?: "链接解析失败"}")
+                            .setPositiveButton("确定", null)
+                            .show()
+                    }
+                }
+            }
+        }
     }
 
     private fun addPlanField(container: LinearLayout, label: String, value: String) {
