@@ -167,8 +167,8 @@ internal object PublicSourceDiscovery {
         val text = objective.lowercase(Locale.ROOT)
         val day = 24L * 60 * 60 * 1000
 
-        val isoDate = Regex("(20\\\\d{2})-(\\\\d{2})-(\\\\d{2})").find(text)
-        val chineseDate = Regex("(20\\\\d{2})年(\\\\d{1,2})月(\\\\d{1,2})日?").find(text)
+        val isoDate = Regex("(20\\d{2})-(\\d{2})-(\\d{2})").find(text)
+        val chineseDate = Regex("(20\\d{2})年(\\d{1,2})月(\\d{1,2})日?").find(text)
         val dateParts = isoDate?.groupValues?.drop(1) ?: chineseDate?.groupValues?.drop(1)
         if (dateParts != null) {
             val year = dateParts[0].toInt()
@@ -434,7 +434,7 @@ internal object PublicSourceDiscovery {
                         if (value.isNotBlank()) source = value
                         event = parser.eventType
                     }
-                    "pubdate", "published", "updated" -> {
+                    "pubdate", "published", "updated", "date" -> {
                         published = readElementText(parser)
                         event = parser.eventType
                     }
