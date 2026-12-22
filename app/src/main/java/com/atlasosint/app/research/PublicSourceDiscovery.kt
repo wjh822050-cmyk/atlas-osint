@@ -156,6 +156,7 @@ internal object PublicSourceDiscovery {
         var topic = value.trim()
         topic = topic.replace(Regex("(?i)\\b(as of today|today|latest|news|current)\\b"), " ")
         topic = topic.replace(Regex("(截至)?(今天|今日|目前|当前|最新|近期|过去24小时|最近24小时|最近7天|过去7天|最近一周|最近30天|过去30天|最近一个月)"), " ")
+        topic = topic.replace(Regex("20\\d{2}-\\d{2}-\\d{2}|20\\d{2}年\\d{1,2}月\\d{1,2}日?"), " ")
         topic = topic.replace(Regex("(的)?(新闻|时事|动态|情况|资料|信息)$"), " ")
         topic = topic.replace(Regex("\\s+"), " ").trim(' ', '，', ',', '。', '？', '?')
         return topic.ifBlank { value.trim() }
