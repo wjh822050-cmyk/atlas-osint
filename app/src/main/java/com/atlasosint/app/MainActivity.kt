@@ -541,7 +541,7 @@ class MainActivity : Activity() {
                 val saved = repository.getCollectedItems(task.id)
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed && selectedTask?.id == task.id && showingSourcePlan) {
-                        showCollectedItems(task, saved, "本次发现 ${discovered.size} 条候选资料；已保存 ${saved.size} 条（按 URL 去重）。")
+                        showCollectedItems(task, saved, if (discovered.isEmpty()) "已完成搜索，但本次没有检索到候选资料。系统已尝试中文/英文 Google News 和 Bing News RSS；可检查研究问题是否过于宽泛或搜索服务是否限制访问。" else "本次发现 ${discovered.size} 条候选资料；已保存 ${saved.size} 条（按 URL 去重）。")
                     }
                 }
             } catch (error: Exception) {
@@ -589,7 +589,7 @@ class MainActivity : Activity() {
                         setPadding(0, 0, 0, dp(12))
                     })
                     if (result.isEmpty()) content.addView(TextView(this).apply {
-                        text = "尚无资料。请先完成研究问题拆解，再启动发现与采集。"
+                        text = "当前任务尚未保存任何资料。请返回采集计划重新执行发现；如果研究问题列表为空，请先完成研究问题拆解。"
                         textSize = 15f
                     })
                     result.forEachIndexed { index, item ->
