@@ -7,13 +7,15 @@ import org.xmlpull.v1.XmlPullParser
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** Goal/question-driven RSS discovery. Results are leads, not verified facts. */
+/** Goal/question-driven RSS and Atom discovery. Results are leads, not verified facts. */
 internal object PublicSourceDiscovery {
-    private const val MAX_QUESTIONS = 6
     private const val MAX_RESULTS_PER_QUERY = 12
-    private const val CONNECT_TIMEOUT_MS = 12000
-    private const val READ_TIMEOUT_MS = 15000
+    private const val CONNECT_TIMEOUT_MS = 8000
+    private const val READ_TIMEOUT_MS = 10000
 
     internal fun feedUrls(query: String): List<Pair<String, String>> {
         val encoded = URLEncoder.encode(query, "UTF-8")
@@ -24,20 +26,43 @@ internal object PublicSourceDiscovery {
         )
     }
 
+    /** Broad, current-news goals need concise topical searches, not generated long-form questions. */
+    internal fun discoveryQueries(objective: String, questions: List<ResearchQuestion>): List<String> {
+        val target = objective.trim()
+        val isCurrentNews = (target.contains("新闻") || target.contains("时事") ||
+            target.contains("news", ignoreCase = true)) &&
+            (target.contains("今天") || target.contains("今日") || target.contains("截至") ||
+                target.contains("最新") || target.contains("近期") || target.contains("当前") ||
+                target.contains("today", ignoreCase = true) || target.contains("latest", ignoreCase = true))
+
+        if (isCurrentNews && target.contains("中国")) {
+            return listOf(
+                "中国 新闻 when:1d",
+                "中国 国内 国际 新闻 when:1d",
+                "中国 政治 经济 社会 科技 新闻 when:1d",
+                "China news today"
+            )
+        }
+
+        val questionQueries = questions.map { it.text.trim() }.filter { it.isNotBlank() }.distinct()
+        return (listOf(target) + questionQueries).filter { it.isNotBlank() }.distinct().take(6)
+    }
+
     fun discover(objective: String, questions: List<ResearchQuestion>): List<CollectedResearchItem> {
-        val queries = questions.map { it.text.trim() }.filter { it.isNotBlank() }
-            .distinct().take(MAX_QUESTIONS).ifEmpty { listOf(objective.trim()) }
-        require(queries.any { it.isNotBlank() }) { "调查目标和研究问题均为空，无法发现公开资料" }
+        val queries = discoveryQueries(objective, questions)
+        require(queries.isNotEmpty()) { "调查目标和研究问题均为空，无法发现公开资料" }
 
         val results = linkedMapOf<String, CollectedResearchItem>()
         val failures = mutableListOf<String>()
         var successfulFeeds = 0
+        var parsedEntries = 0
 
         queries.forEach { query ->
             feedUrls(query).forEach { (sourceName, feedUrl) ->
                 try {
                     val items = fetchFeed(feedUrl, query, sourceName)
                     successfulFeeds++
+                    parsedEntries += items.size
                     items.forEach { results.putIfAbsent(it.url, it) }
                 } catch (error: Exception) {
                     failures += sourceName + "：" + (error.message ?: error.javaClass.simpleName)
@@ -50,6 +75,13 @@ internal object PublicSourceDiscovery {
                 "所有公开搜索入口均连接失败：" + failures.distinct().take(3).joinToString("；")
             )
         }
+        if (results.isEmpty()) {
+            throw IllegalStateException(
+                "搜索请求有 $successfulFeeds 个成功响应，但 RSS/Atom 未解析出任何候选新闻条目。" +
+                    "这不是“没有相关新闻”的可靠结论；可能是搜索服务返回格式变化、反爬页面或网络拦截。" +
+                    if (failures.isNotEmpty()) "失败详情：" + failures.distinct().take(2).joinToString("；") else ""
+            )
+        }
         return results.values.toList()
     }
 
@@ -59,14 +91,14 @@ internal object PublicSourceDiscovery {
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 ATLAS-OSINT/0.22")
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 ATLAS-OSINT/0.23")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml, */*")
         }
         try {
             val status = connection.responseCode
-            require(status in 200..299) { sourceName + " 返回 HTTP " + status }
+            require(status in 200..299) { "$sourceName 返回 HTTP $status" }
             require(connection.contentType?.contains("html", ignoreCase = true) != true) {
-                sourceName + " 返回了网页而不是 RSS/XML"
+                "$sourceName 返回了网页而不是 RSS/XML"
             }
             connection.inputStream.use { stream ->
                 val parser = Xml.newPullParser()
@@ -75,8 +107,10 @@ internal object PublicSourceDiscovery {
                 val items = mutableListOf<CollectedResearchItem>()
                 var event = parser.eventType
                 while (event != XmlPullParser.END_DOCUMENT && items.size < MAX_RESULTS_PER_QUERY) {
-                    if (event == XmlPullParser.START_TAG && parser.name.equals("item", ignoreCase = true)) {
-                        parseItem(parser, query, sourceName)?.let(items::add)
+                    if (event == XmlPullParser.START_TAG &&
+                        (parser.name.equals("item", ignoreCase = true) ||
+                            parser.name.equals("entry", ignoreCase = true))) {
+                        parseEntry(parser, query, sourceName)?.let(items::add)
                     }
                     event = parser.next()
                 }
@@ -87,7 +121,14 @@ internal object PublicSourceDiscovery {
         }
     }
 
-    private fun parseItem(parser: XmlPullParser, query: String, fallbackSource: String): CollectedResearchItem? {
+    /** Supports RSS item/link text and Atom entry/link href attributes. */
+    private fun parseEntry(
+        parser: XmlPullParser,
+        query: String,
+        fallbackSource: String
+    ): CollectedResearchItem? {
+        val entryTag = parser.name
+        val entryDepth = parser.depth
         var title = ""
         var link = ""
         var source = fallbackSource
@@ -95,21 +136,43 @@ internal object PublicSourceDiscovery {
         var description = ""
 
         var event = parser.next()
-        while (!(event == XmlPullParser.END_TAG && parser.name.equals("item", ignoreCase = true)) &&
+        while (!(event == XmlPullParser.END_TAG && parser.depth == entryDepth &&
+                    parser.name.equals(entryTag, ignoreCase = true)) &&
             event != XmlPullParser.END_DOCUMENT) {
             if (event == XmlPullParser.START_TAG) {
-                val tag = parser.name.substringAfter(':').lowercase()
-                val value = readElementText(parser)
+                val tag = parser.name.substringAfter(':').lowercase(Locale.ROOT)
                 when (tag) {
-                    "title" -> title = value
-                    "link" -> link = value
-                    "source", "creator" -> if (value.isNotBlank()) source = value
-                    "pubdate", "published", "updated" -> published = value
-                    "description", "summary", "encoded" -> description = value
+                    "link" -> {
+                        val href = parser.getAttributeValue(null, "href")
+                        if (!href.isNullOrBlank()) {
+                            link = href
+                            event = parser.next()
+                        } else {
+                            link = readElementText(parser)
+                            event = parser.eventType
+                        }
+                    }
+                    "title" -> {
+                        title = readElementText(parser)
+                        event = parser.eventType
+                    }
+                    "source", "creator" -> {
+                        val value = readElementText(parser)
+                        if (value.isNotBlank()) source = value
+                        event = parser.eventType
+                    }
+                    "pubdate", "published", "updated" -> {
+                        published = readElementText(parser)
+                        event = parser.eventType
+                    }
+                    "description", "summary", "encoded", "content" -> {
+                        val value = readElementText(parser)
+                        if (value.isNotBlank()) description = value
+                        event = parser.eventType
+                    }
+                    else -> event = parser.next()
                 }
-            }
-            event = parser.eventType
-            if (event != XmlPullParser.END_TAG || !parser.name.equals("item", ignoreCase = true)) {
+            } else {
                 event = parser.next()
             }
         }
