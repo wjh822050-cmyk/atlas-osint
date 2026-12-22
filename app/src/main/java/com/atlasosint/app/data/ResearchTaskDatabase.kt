@@ -19,10 +19,26 @@ internal class ResearchTaskDatabase(context: Context) :
             )
             """.trimIndent()
         )
+        createQuestionsTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Future schema changes must use explicit migrations to preserve user tasks.
+        if (oldVersion < 2) createQuestionsTable(db)
+    }
+
+    private fun createQuestionsTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_QUESTIONS (
+                $QUESTION_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+                $QUESTION_TASK_ID INTEGER NOT NULL,
+                $QUESTION_TEXT TEXT NOT NULL,
+                $QUESTION_POSITION INTEGER NOT NULL,
+                FOREIGN KEY($QUESTION_TASK_ID) REFERENCES $TABLE_TASKS($COLUMN_ID) ON DELETE CASCADE
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_questions_task ON $TABLE_QUESTIONS($QUESTION_TASK_ID, $QUESTION_POSITION)")
     }
 
     fun insertTask(objective: String, createdAt: Long): Long {
@@ -39,10 +55,7 @@ internal class ResearchTaskDatabase(context: Context) :
         readableDatabase.query(
             TABLE_TASKS,
             arrayOf(COLUMN_ID, COLUMN_OBJECTIVE, COLUMN_CREATED_AT, COLUMN_STATUS),
-            null,
-            null,
-            null,
-            null,
+            null, null, null, null,
             "$COLUMN_CREATED_AT DESC, $COLUMN_ID DESC"
         ).use { cursor ->
             val idIndex = cursor.getColumnIndexOrThrow(COLUMN_ID)
@@ -61,14 +74,79 @@ internal class ResearchTaskDatabase(context: Context) :
         return tasks
     }
 
+    fun getQuestions(taskId: Long): List<ResearchQuestion> {
+        val questions = mutableListOf<ResearchQuestion>()
+        readableDatabase.query(
+            TABLE_QUESTIONS,
+            arrayOf(QUESTION_ID, QUESTION_TASK_ID, QUESTION_TEXT, QUESTION_POSITION),
+            "$QUESTION_TASK_ID = ?",
+            arrayOf(taskId.toString()),
+            null, null,
+            "$QUESTION_POSITION ASC, $QUESTION_ID ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                questions += ResearchQuestion(
+                    id = cursor.getLong(0),
+                    taskId = cursor.getLong(1),
+                    text = cursor.getString(2),
+                    position = cursor.getInt(3)
+                )
+            }
+        }
+        return questions
+    }
+
+    fun replaceQuestions(taskId: Long, questions: List<String>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE_QUESTIONS, "$QUESTION_TASK_ID = ?", arrayOf(taskId.toString()))
+            questions.forEachIndexed { index, text ->
+                val values = ContentValues().apply {
+                    put(QUESTION_TASK_ID, taskId)
+                    put(QUESTION_TEXT, text.trim())
+                    put(QUESTION_POSITION, index)
+                }
+                db.insertOrThrow(TABLE_QUESTIONS, null, values)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun updateQuestion(questionId: Long, text: String) {
+        val values = ContentValues().apply { put(QUESTION_TEXT, text.trim()) }
+        writableDatabase.update(TABLE_QUESTIONS, values, "$QUESTION_ID = ?", arrayOf(questionId.toString()))
+    }
+
+    fun addQuestion(taskId: Long, text: String) {
+        val position = getQuestions(taskId).size
+        val values = ContentValues().apply {
+            put(QUESTION_TASK_ID, taskId)
+            put(QUESTION_TEXT, text.trim())
+            put(QUESTION_POSITION, position)
+        }
+        writableDatabase.insertOrThrow(TABLE_QUESTIONS, null, values)
+    }
+
+    fun deleteQuestion(questionId: Long) {
+        writableDatabase.delete(TABLE_QUESTIONS, "$QUESTION_ID = ?", arrayOf(questionId.toString()))
+    }
+
     companion object {
         private const val DATABASE_NAME = "atlas_research.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
         private const val TABLE_TASKS = "research_tasks"
+        private const val TABLE_QUESTIONS = "research_questions"
         private const val COLUMN_ID = "id"
         private const val COLUMN_OBJECTIVE = "objective"
         private const val COLUMN_CREATED_AT = "created_at"
         private const val COLUMN_STATUS = "status"
         private const val STATUS_PENDING = "待调查"
+        private const val QUESTION_ID = "id"
+        private const val QUESTION_TASK_ID = "task_id"
+        private const val QUESTION_TEXT = "question_text"
+        private const val QUESTION_POSITION = "position"
     }
 }
