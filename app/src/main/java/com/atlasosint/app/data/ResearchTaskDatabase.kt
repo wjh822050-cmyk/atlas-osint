@@ -20,10 +20,75 @@ internal class ResearchTaskDatabase(context: Context) :
             """.trimIndent()
         )
         createQuestionsTable(db)
+        createSourcePlanTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createQuestionsTable(db)
+        if (oldVersion < 3) createSourcePlanTable(db)
+    }
+
+    private fun createSourcePlanTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_SOURCE_PLAN (
+                $PLAN_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+                $PLAN_TASK_ID INTEGER NOT NULL,
+                $PLAN_CATEGORY TEXT NOT NULL,
+                $PLAN_PURPOSE TEXT NOT NULL,
+                $PLAN_HINTS TEXT NOT NULL,
+                $PLAN_RELATED_QUESTIONS TEXT NOT NULL,
+                $PLAN_PRIORITY INTEGER NOT NULL,
+                FOREIGN KEY($PLAN_TASK_ID) REFERENCES $TABLE_TASKS($COLUMN_ID) ON DELETE CASCADE
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_source_plan_task ON $TABLE_SOURCE_PLAN($PLAN_TASK_ID, $PLAN_PRIORITY)")
+    }
+
+    fun getSourcePlan(taskId: Long): List<ResearchSourcePlanItem> {
+        val items = mutableListOf<ResearchSourcePlanItem>()
+        readableDatabase.query(
+            TABLE_SOURCE_PLAN,
+            arrayOf(PLAN_ID, PLAN_TASK_ID, PLAN_CATEGORY, PLAN_PURPOSE, PLAN_HINTS, PLAN_RELATED_QUESTIONS, PLAN_PRIORITY),
+            "$PLAN_TASK_ID = ?", arrayOf(taskId.toString()), null, null,
+            "$PLAN_PRIORITY ASC, $PLAN_ID ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                items += ResearchSourcePlanItem(
+                    id = cursor.getLong(0),
+                    taskId = cursor.getLong(1),
+                    category = cursor.getString(2),
+                    purpose = cursor.getString(3),
+                    collectionHints = cursor.getString(4),
+                    relatedQuestions = cursor.getString(5).split(QUESTION_SEPARATOR).filter { it.isNotBlank() },
+                    priority = cursor.getInt(6)
+                )
+            }
+        }
+        return items
+    }
+
+    fun replaceSourcePlan(taskId: Long, items: List<ResearchSourcePlanItem>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE_SOURCE_PLAN, "$PLAN_TASK_ID = ?", arrayOf(taskId.toString()))
+            items.forEach { item ->
+                val values = ContentValues().apply {
+                    put(PLAN_TASK_ID, taskId)
+                    put(PLAN_CATEGORY, item.category)
+                    put(PLAN_PURPOSE, item.purpose)
+                    put(PLAN_HINTS, item.collectionHints)
+                    put(PLAN_RELATED_QUESTIONS, item.relatedQuestions.joinToString(QUESTION_SEPARATOR))
+                    put(PLAN_PRIORITY, item.priority)
+                }
+                db.insertOrThrow(TABLE_SOURCE_PLAN, null, values)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     private fun createQuestionsTable(db: SQLiteDatabase) {
@@ -136,9 +201,10 @@ internal class ResearchTaskDatabase(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_research.db"
-        private const val DATABASE_VERSION = 2
+        private const val DATABASE_VERSION = 3
         private const val TABLE_TASKS = "research_tasks"
         private const val TABLE_QUESTIONS = "research_questions"
+        private const val TABLE_SOURCE_PLAN = "research_source_plan"
         private const val COLUMN_ID = "id"
         private const val COLUMN_OBJECTIVE = "objective"
         private const val COLUMN_CREATED_AT = "created_at"
@@ -148,5 +214,13 @@ internal class ResearchTaskDatabase(context: Context) :
         private const val QUESTION_TASK_ID = "task_id"
         private const val QUESTION_TEXT = "question_text"
         private const val QUESTION_POSITION = "position"
+        private const val PLAN_ID = "id"
+        private const val PLAN_TASK_ID = "task_id"
+        private const val PLAN_CATEGORY = "category"
+        private const val PLAN_PURPOSE = "purpose"
+        private const val PLAN_HINTS = "collection_hints"
+        private const val PLAN_RELATED_QUESTIONS = "related_questions"
+        private const val PLAN_PRIORITY = "priority"
+        private const val QUESTION_SEPARATOR = "\u001F"
     }
 }
