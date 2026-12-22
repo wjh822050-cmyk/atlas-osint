@@ -34,6 +34,10 @@ internal object PublicSourceDiscovery {
         "DW 中文" to "https://rss.dw.com/rdf/rss-chi-all",
         "DW English" to "https://rss.dw.com/rdf/rss-en-top",
         "CNA 新加坡亚洲新闻台" to "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml",
+        "美国之音中文" to "https://www.voachinese.com/api/epiqq",
+        "法国国际广播电台中文" to "https://www.rfi.fr/cn/rss",
+        "美联社 AP" to "https://flipboard.com/@associatedpress/top-stories-u7govdf1z.rss",
+        "自由亚洲电台中文" to "https://www.rfa.org/mandarin/rss2.xml",
         "NHK World" to "https://www.nhk.or.jp/rss/news/cat0.xml",
         "France 24" to "https://www.france24.com/en/rss",
         "Al Jazeera" to "https://www.aljazeera.com/xml/rss/all.xml",
@@ -74,6 +78,7 @@ internal object PublicSourceDiscovery {
 
         val results = linkedMapOf<String, CollectedResearchItem>()
         val failures = mutableListOf<String>()
+        var successfulResponses = 0
         var successfulFeeds = 0
         var parsedEntries = 0
 
@@ -81,6 +86,7 @@ internal object PublicSourceDiscovery {
             feedUrls(query).forEach { (sourceName, feedUrl) ->
                 try {
                     val items = fetchFeed(feedUrl, query, sourceName)
+                    successfulResponses++
                     if (items.isEmpty()) {
                         failures += sourceName + "：RSS/XML 有效响应，但没有候选条目"
                     } else {
@@ -101,10 +107,11 @@ internal object PublicSourceDiscovery {
             .distinct()
         publisherFeeds().forEach { (sourceName, feedUrl) ->
             try {
-                val items = fetchFeed(feedUrl, objective, sourceName)
-                    .filter { matchesResearchTarget(it, targetTerms, objective) }
+                val sourceItems = fetchFeed(feedUrl, objective, sourceName)
+                successfulResponses++
+                val items = sourceItems.filter { matchesResearchTarget(it, targetTerms, objective) }
                 if (items.isEmpty()) {
-                    failures += sourceName + "：未发现与研究目标匹配的条目"
+                    failures += sourceName + "：已读取 " + sourceItems.size + " 条，但没有匹配研究目标"
                 } else {
                     successfulFeeds++
                     parsedEntries += items.size
@@ -115,15 +122,15 @@ internal object PublicSourceDiscovery {
             }
         }
 
-        if (successfulFeeds == 0) {
+        if (successfulResponses == 0) {
             throw IllegalStateException(
-                "所有公开搜索入口均连接失败：" + failures.distinct().take(3).joinToString("；")
+                "所有公开信息入口均未能读取有效 RSS/XML：" + failures.distinct().take(3).joinToString("；")
             )
         }
         if (results.isEmpty()) {
             throw IllegalStateException(
-                "搜索请求有 $successfulFeeds 个成功响应，但 RSS/Atom 未解析出任何候选新闻条目。" +
-                    "这不是“没有相关新闻”的可靠结论；可能是搜索服务返回格式变化、反爬页面或网络拦截。" +
+                "已成功读取 $successfulResponses 个 RSS/XML 响应，但没有发现与研究目标匹配的候选资料。" +
+                    "这不是“没有相关资料”的可靠结论；可能是关键词匹配过严、来源内容格式变化或网络拦截。\n" +\n                    "有效响应数：$successfulResponses；有匹配条目的来源数：$successfulFeeds。" +
                     if (failures.isNotEmpty()) "失败详情：" + failures.distinct().take(2).joinToString("；") else ""
             )
         }
