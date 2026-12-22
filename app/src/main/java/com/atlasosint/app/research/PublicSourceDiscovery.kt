@@ -50,26 +50,52 @@ internal object PublicSourceDiscovery {
         "The Diplomat" to "https://thediplomat.com/feed/"
     )
 
-    /** Broad, current-news goals need concise topical searches, not generated long-form questions. */
+    /** Build compact topic searches; generated full-sentence questions are not search queries. */
     internal fun discoveryQueries(objective: String, questions: List<ResearchQuestion>): List<String> {
         val target = objective.trim()
-        val isCurrentNews = (target.contains("新闻") || target.contains("时事") ||
-            target.contains("news", ignoreCase = true)) &&
-            (target.contains("今天") || target.contains("今日") || target.contains("截至") ||
-                target.contains("最新") || target.contains("近期") || target.contains("当前") ||
-                target.contains("today", ignoreCase = true) || target.contains("latest", ignoreCase = true))
+        if (target.isBlank()) return emptyList()
 
-        if (isCurrentNews && target.contains("中国")) {
-            return listOf(
-                "中国 新闻 when:1d",
-                "中国 国内 国际 新闻 when:1d",
-                "中国 政治 经济 社会 科技 新闻 when:1d",
-                "China news today"
-            )
+        val current = isCurrentRequest(target)
+        val timeOperator = when {
+            target.contains("过去24小时") || target.contains("最近24小时") -> "when:1d"
+            target.contains("最近7天") || target.contains("过去7天") || target.contains("最近一周") -> "when:7d"
+            target.contains("最近30天") || target.contains("过去30天") || target.contains("最近一个月") -> "when:30d"
+            current -> "when:1d"
+            else -> ""
         }
+        val topic = extractTopic(target)
+        val dimensions = questions.mapNotNull { question ->
+            val label = question.text.substringBefore("：").substringBefore(":").trim()
+            label.takeIf { it.isNotBlank() && it.length <= 16 &&
+                !it.contains("围绕") && !it.contains("哪些机构") }
+        }.distinct().take(5)
 
-        val questionQueries = questions.map { it.text.trim() }.filter { it.isNotBlank() }.distinct()
-        return (listOf(target) + questionQueries).filter { it.isNotBlank() }.distinct().take(6)
+        val queries = mutableListOf<String>()
+        queries += listOf(topic, timeOperator).filter { it.isNotBlank() }.joinToString(" ")
+        dimensions.forEach { dimension ->
+            queries += listOf(topic, dimension, timeOperator).filter { it.isNotBlank() }.joinToString(" ")
+        }
+        if (current && topic.contains("中国")) {
+            queries += listOf("中国 国内新闻", "中国 国际新闻", "中国 政治经济社会").map {
+                listOf(it, timeOperator).filter(String::isNotBlank).joinToString(" ")
+            }
+        }
+        return queries.filter { it.isNotBlank() }.distinct().take(6)
+    }
+
+    private fun isCurrentRequest(value: String): Boolean =
+        listOf("今天", "今日", "截至", "最新", "当前", "过去24小时", "最近24小时",
+            "最近7天", "过去7天", "最近一周", "最近30天", "过去30天", "最近一个月",
+            "today", "latest", "last 24 hours", "past 7 days")
+            .any { value.contains(it, ignoreCase = true) }
+
+    private fun extractTopic(value: String): String {
+        var topic = value.trim()
+        topic = topic.replace(Regex("(?i)\\b(as of today|today|latest|news|current)\\b"), " ")
+        topic = topic.replace(Regex("(截至)?(今天|今日|目前|当前|最新|近期|过去24小时|最近24小时|最近7天|过去7天|最近一周|最近30天|过去30天|最近一个月)"), " ")
+        topic = topic.replace(Regex("(的)?(新闻|时事|动态|情况|资料|信息)$"), " ")
+        topic = topic.replace(Regex("\\s+"), " ").trim(' ', '，', ',', '。', '？', '?')
+        return topic.ifBlank { value.trim() }
     }
 
     fun discover(objective: String, questions: List<ResearchQuestion>): List<CollectedResearchItem> {
@@ -87,12 +113,13 @@ internal object PublicSourceDiscovery {
                 try {
                     val items = fetchFeed(feedUrl, query, sourceName)
                     successfulResponses++
-                    if (items.isEmpty()) {
-                        failures += sourceName + "：RSS/XML 有效响应，但没有候选条目"
+                    val filtered = items.filter { isWithinRequestedTime(it, timeWindow(objective)) }
+                    if (filtered.isEmpty()) {
+                        failures += sourceName + "：RSS/XML 有效响应，但没有符合时间范围的候选条目"
                     } else {
                         successfulFeeds++
-                        parsedEntries += items.size
-                        items.forEach { results.putIfAbsent(it.url, it) }
+                        parsedEntries += filtered.size
+                        filtered.forEach { results.putIfAbsent(it.url, it) }
                     }
                 } catch (error: Exception) {
                     failures += sourceName + "：" + (error.message ?: error.javaClass.simpleName)
@@ -100,18 +127,15 @@ internal object PublicSourceDiscovery {
             }
         }
 
-        // Fetch publisher feeds once per task, then retain only stories matching
-        // the objective or one of its decomposed research questions.
-        val targetTerms = (listOf(objective) + questions.map { it.text })
-            .flatMap(::researchTerms)
-            .distinct()
+        val window = timeWindow(objective)
         publisherFeeds().forEach { (sourceName, feedUrl) ->
             try {
                 val sourceItems = fetchFeed(feedUrl, objective, sourceName)
                 successfulResponses++
-                val items = sourceItems.filter { matchesResearchTarget(it, targetTerms, objective) }
+                val items = sourceItems.filter { matchesResearchTarget(it, objective, window) }
                 if (items.isEmpty()) {
-                    failures += sourceName + "：已读取 " + sourceItems.size + " 条，但没有匹配研究目标"
+                    failures += sourceName + "：读取 " + sourceItems.size +
+                        " 条，严格主题/时间筛选后为 0 条"
                 } else {
                     successfulFeeds++
                     parsedEntries += items.size
@@ -138,35 +162,120 @@ internal object PublicSourceDiscovery {
         return results.values.toList()
     }
 
-    private fun researchTerms(value: String): List<String> {
-        val normalized = value.lowercase(Locale.ROOT)
-        val latin = Regex("[a-z0-9]{3,}").findAll(normalized).map { it.value }.toList()
-        val ignoredCjk = setOf("截至", "今天", "今日", "新闻", "时事", "最新", "近期", "当前",
-            "相关", "调查", "研究", "问题", "资料", "信息", "情况", "发展", "动态", "影响",
-            "方面", "哪些", "如何", "什么", "以及", "关于", "分析", "报告", "公开")
-        val cjk = Regex("[\\u4e00-\\u9fff]{2,}").findAll(normalized)
-            .flatMap { match ->
-                val phrase = match.value
-                (listOf(phrase) + phrase.windowed(2, 1)).asSequence()
-            }
-            .filter { it.length >= 2 && it !in ignoredCjk }
-            .toList()
-        return (latin + cjk).distinct()
+    private data class TimeWindow(val startInclusive: Long, val endInclusive: Long)
+
+    private fun timeWindow(objective: String, now: Long = System.currentTimeMillis()): TimeWindow? {
+        val text = objective.lowercase(Locale.ROOT)
+        val day = 24L * 60 * 60 * 1000
+        val duration = when {
+            text.contains("过去24小时") || text.contains("最近24小时") ||
+                text.contains("today") || text.contains("今天") || text.contains("今日") ||
+                text.contains("截至") || text.contains("最新") || text.contains("当前") -> day
+            text.contains("最近7天") || text.contains("过去7天") ||
+                text.contains("最近一周") || text.contains("past 7 days") -> 7 * day
+            text.contains("最近30天") || text.contains("过去30天") ||
+                text.contains("最近一个月") -> 30 * day
+            else -> return null
+        }
+        return TimeWindow(now - duration, now + 6 * 60 * 60 * 1000)
     }
+
+    private fun parsePublishedAt(value: String): Long? {
+        val text = value.trim()
+        if (text.isBlank()) return null
+        val patterns = listOf(
+            "EEE, dd MMM yyyy HH:mm:ss z",
+            "EEE, dd MMM yyyy HH:mm z",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd"
+        )
+        for (pattern in patterns) {
+            try {
+                val format = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
+                if (pattern.endsWith("'Z'")) format.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                return format.parse(text)?.time
+            } catch (_: Exception) {
+                // Try the next known RSS/Atom date representation.
+            }
+        }
+        return null
+    }
+
+    private fun isWithinRequestedTime(item: CollectedResearchItem, window: TimeWindow?): Boolean {
+        if (window == null) return true
+        val published = parsePublishedAt(item.publishedAt) ?: return false
+        return published in window.startInclusive..window.endInclusive
+    }
+
+    private val ignoredTerms = setOf(
+        "截至", "今天", "今日", "新闻", "时事", "最新", "近期", "当前", "相关", "调查",
+        "研究", "问题", "资料", "信息", "情况", "发展", "动态", "影响", "方面", "哪些",
+        "如何", "什么", "以及", "关于", "分析", "报告", "公开", "时间线", "最新状态",
+        "来源", "证据", "核验", "后续", "观察", "事件", "目前", "一个", "这个", "那个"
+    )
+
+    private fun cjkBigrams(value: String): Set<String> =
+        Regex("[\\u4e00-\\u9fff]{2,}").findAll(value.lowercase(Locale.ROOT))
+            .flatMap { it.value.windowed(2, 1).asSequence() }
+            .filter { it !in ignoredTerms }
+            .toSet()
+
+    private fun latinTerms(value: String): Set<String> =
+        Regex("[a-z0-9]{3,}").findAll(value.lowercase(Locale.ROOT))
+            .map { it.value }
+            .filter { it !in setOf("the", "and", "for", "with", "from", "about", "which", "what",
+                "when", "where", "have", "been", "that", "this", "into", "their", "they",
+                "official", "statements", "describe", "independent", "reports", "document",
+                "impact", "timeline", "latest", "status", "sources", "evidence", "verify") }
+            .toSet()
 
     private fun matchesResearchTarget(
         item: CollectedResearchItem,
-        terms: List<String>,
-        objective: String
+        objective: String,
+        window: TimeWindow?
     ): Boolean {
+        if (!isWithinRequestedTime(item, window)) return false
+        val title = item.title.lowercase(Locale.ROOT)
         val text = (item.title + " " + item.summary).lowercase(Locale.ROOT)
-        if (terms.any { it.length >= 2 && text.contains(it) }) return true
+        val topic = extractTopic(objective).lowercase(Locale.ROOT)
+        if (topic.isBlank()) return false
 
-        // Common bilingual equivalents keep Chinese objectives useful against
-        // English-language international publishers without accepting all feed noise.
-        val equivalents = mapOf(
+        val topicCjk = cjkBigrams(topic)
+        val articleCjk = cjkBigrams(text)
+        val topicLatin = latinTerms(topic)
+        val articleLatin = latinTerms(text)
+
+        // A deliberately broad "China news today" request is entity-scoped,
+        // while specific investigations must match multiple topic signals.
+        val broadChinaNews = topic.replace(" ", "").let {
+            it == "中国" || it == "中国新闻" || it == "中国国内国际"
+        } && isCurrentRequest(objective)
+        if (broadChinaNews) {
+            return listOf("中国", "china", "chinese", "beijing").any { text.contains(it) }
+        }
+
+        if (topic.length >= 5 && text.contains(topic)) return true
+        val matchedCjk = topicCjk.intersect(articleCjk).size
+        val requiredCjk = when {
+            topicCjk.size <= 2 -> topicCjk.size
+            topicCjk.size <= 5 -> 2
+            else -> 3
+        }
+        val cjkMatch = topicCjk.isNotEmpty() && matchedCjk >= requiredCjk &&
+            matchedCjk.toDouble() / topicCjk.size >= 0.22
+
+        val matchedLatin = topicLatin.intersect(articleLatin).size
+        val latinMatch = topicLatin.isNotEmpty() &&
+            matchedLatin >= if (topicLatin.size <= 2) topicLatin.size else 2
+
+        // Cross-language entity aliases are only one anchor; a second topical
+        // signal is still required to prevent "same country" false positives.
+        val aliases = mapOf(
             "中国" to listOf("china", "chinese", "beijing"),
-            "美国" to listOf("united states", "u.s.", "american", "washington"),
+            "美国" to listOf("united states", "american", "washington"),
             "俄罗斯" to listOf("russia", "russian", "moscow"),
             "乌克兰" to listOf("ukraine", "ukrainian", "kyiv"),
             "台湾" to listOf("taiwan", "taipei"),
@@ -176,9 +285,11 @@ internal object PublicSourceDiscovery {
             "朝鲜" to listOf("north korea", "pyongyang"),
             "韩国" to listOf("south korea", "seoul")
         )
-        return equivalents.any { (key, values) ->
-            objective.contains(key) && values.any { text.contains(it) }
-        }
+        val alias = aliases.entries.firstOrNull { topic.contains(it.key) }
+        val aliasMatch = alias != null && alias.value.any { text.contains(it) } &&
+            (topicCjk.size > 2 || topicLatin.size > 1) &&
+            (matchedCjk >= 1 || matchedLatin >= 1)
+        return cjkMatch || latinMatch || aliasMatch
     }
 
     private fun fetchFeed(feedUrl: String, query: String, sourceName: String): List<CollectedResearchItem> {
