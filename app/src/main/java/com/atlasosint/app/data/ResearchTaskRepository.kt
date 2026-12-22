@@ -12,5 +12,22 @@ internal class ResearchTaskRepository(context: Context) {
 
     fun getAll(): List<ResearchTask> = database.getTasks()
 
+    fun getQuestions(taskId: Long): List<ResearchQuestion> = database.getQuestions(taskId)
+
+    fun saveGeneratedQuestions(taskId: Long, questions: List<String>) =
+        database.replaceQuestions(taskId, questions.filter { it.isNotBlank() }.distinct())
+
+    fun updateQuestion(questionId: Long, text: String) {
+        require(text.isNotBlank()) { "问题不能为空" }
+        database.updateQuestion(questionId, text)
+    }
+
+    fun addQuestion(taskId: Long, text: String) {
+        require(text.isNotBlank()) { "问题不能为空" }
+        database.addQuestion(taskId, text)
+    }
+
+    fun deleteQuestion(questionId: Long) = database.deleteQuestion(questionId)
+
     fun close() = database.close()
 }
