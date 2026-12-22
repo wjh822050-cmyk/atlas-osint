@@ -25,7 +25,7 @@ class PublicSourceDiscoveryTest {
         )
         val queries = PublicSourceDiscovery.discoveryQueries("调查某项具体政策", questions)
         assertTrue(queries.contains("调查某项具体政策"))
-        assertTrue(queries.any { it.contains("调查某项具体政策") && it.contains("决策主体与过程") })
+        assertTrue(queries.any { it.contains("调查某项具体政策") && it.contains("机构 决策 官员") })
         assertTrue(queries.any { it.contains("政策目标与动因") })
         assertTrue(queries.none { it.contains("围绕") || it.contains("哪些机构参与") })
     }
@@ -86,6 +86,14 @@ class PublicSourceDiscoveryTest {
         assertFalse(PublicSourceDiscovery.isRelevantCandidate(old, "中国截至今天的新闻", now))
         assertFalse(PublicSourceDiscovery.isRelevantCandidate(undated, "中国截至今天的新闻", now))
     }
+
+
+    @Test
+    fun explicitDateIsAppliedToSearchQuery() {
+        val queries = PublicSourceDiscovery.discoveryQueries("调查2026年12月21日的某项政策", emptyList())
+        assertTrue(queries.any { it.contains("after:2026-12-21") && it.contains("before:2026-12-22") })
+    }
+
 
     private fun item(title: String, summary: String, publishedAt: String) =
         CollectedResearchItem(
