@@ -122,17 +122,19 @@ internal object PublicSourceDiscovery {
     }
 
     /**
-     * Resolve aggregator links to publisher URLs before opening them.
-     * Google News RSS item links are opaque redirect tokens; ordinary HTTP redirect
-     * following stops on a Google interstitial, so use its current garturl RPC.
+     * Resolve ordinary HTTP redirectors. Google News article IDs are opaque and
+     * resolving them server-side is rate-limited (HTTP 429); return the original
+     * Google URL so a full browser can execute Google's JavaScript redirect.
      */
     internal fun resolveArticleUrl(rawUrl: String): String {
         val uri = android.net.Uri.parse(rawUrl)
         require(uri.scheme == "https" || uri.scheme == "http") { "来源链接不是有效的 HTTP(S) 地址" }
         val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
         if (host == "news.google.com" &&
-            (uri.path.orEmpty().contains("/rss/articles/") || uri.path.orEmpty().contains("/read/"))) {
-            return resolveGoogleNewsUrl(rawUrl)
+            (uri.path.orEmpty().contains("/rss/articles/") ||
+                uri.path.orEmpty().contains("/read/") ||
+                uri.path.orEmpty().contains("/articles/"))) {
+            return rawUrl
         }
 
         val connection = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
@@ -153,65 +155,6 @@ internal object PublicSourceDiscovery {
         } finally {
             connection.disconnect()
         }
-    }
-
-    private fun resolveGoogleNewsUrl(rawUrl: String): String {
-        val uri = android.net.Uri.parse(rawUrl)
-        val articleId = uri.lastPathSegment?.takeIf { it.isNotBlank() }
-            ?: throw IllegalArgumentException("Google News 文章编号缺失")
-        val pageConnection = (URL("https://news.google.com/rss/articles/" + articleId).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Mozilla/5.0")
-            setRequestProperty("Cookie", "CONSENT=YES+cb; SOCS=CAI")
-        }
-        val html = try {
-            require(pageConnection.responseCode in 200..299) { "Google News 解析页面请求失败：HTTP ${pageConnection.responseCode}" }
-            pageConnection.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            pageConnection.disconnect()
-        }
-        val signature = Regex("""data-n-a-sg="([^"]+)"""").find(html)?.groupValues?.get(1)
-            ?: throw IllegalStateException("Google News 未提供链接签名，无法解析原文地址")
-        val timestamp = Regex("""data-n-a-ts="([^"]+)"""").find(html)?.groupValues?.get(1)
-            ?: throw IllegalStateException("Google News 未提供链接时间戳，无法解析原文地址")
-
-        val inner = """["garturlreq",[["X","X",["X","X"],null,null,1,1,"US:en",null,1,null,null,null,null,null,0,1],"X","X",1,[1,1,1],1,1,null,0,0,null,0],"$articleId",$timestamp,"$signature"]"""
-        val request = org.json.JSONArray().put(
-            org.json.JSONArray().put(
-                org.json.JSONArray().put("Fbv4je").put(inner).put(org.json.JSONObject.NULL).put("generic")
-            )
-        ).toString()
-        val postBody = "f.req=" + URLEncoder.encode(request, "UTF-8")
-        val rpc = (URL("https://news.google.com/_/DotsSplashUi/data/batchexecute?rpcids=Fbv4je").openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            doOutput = true
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
-            setRequestProperty("User-Agent", "Mozilla/5.0")
-            setRequestProperty("Cookie", "CONSENT=YES+cb; SOCS=CAI")
-            setRequestProperty("Content-Type", "application/x-www-form-urlencoded;charset=UTF-8")
-        }
-        val response = try {
-            rpc.outputStream.use { it.write(postBody.toByteArray(Charsets.UTF_8)) }
-            require(rpc.responseCode in 200..299) { "Google News 原文解析失败：HTTP ${rpc.responseCode}" }
-            rpc.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            rpc.disconnect()
-        }
-        val payload = response.substringAfter("\n\n", response).trim()
-        val row = org.json.JSONArray(payload).getJSONArray(0)
-        val encodedResult = row.optString(2).takeIf { it.isNotBlank() && it != "null" }
-            ?: throw IllegalStateException("Google News 未返回原文地址（可能触发限流）")
-        val resolved = org.json.JSONArray(encodedResult).optString(1)
-        val resolvedUri = android.net.Uri.parse(resolved)
-        require((resolvedUri.scheme == "https" || resolvedUri.scheme == "http") &&
-            !resolvedUri.host.isNullOrBlank() && resolvedUri.host != "news.google.com") {
-            "Google News 返回的原文地址无效"
-        }
-        return resolved
     }
 
     /** Supports RSS item/link text and Atom entry/link href attributes. */
