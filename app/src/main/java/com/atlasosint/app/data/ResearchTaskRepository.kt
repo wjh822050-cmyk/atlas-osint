@@ -17,6 +17,11 @@ internal class ResearchTaskRepository(context: Context) {
     fun saveGeneratedQuestions(taskId: Long, questions: List<String>) =
         database.replaceQuestions(taskId, questions.filter { it.isNotBlank() }.distinct())
 
+    fun getSourcePlan(taskId: Long): List<ResearchSourcePlanItem> = database.getSourcePlan(taskId)
+
+    fun saveSourcePlan(taskId: Long, items: List<ResearchSourcePlanItem>) =
+        database.replaceSourcePlan(taskId, items)
+
     fun updateQuestion(questionId: Long, text: String) {
         require(text.isNotBlank()) { "问题不能为空" }
         database.updateQuestion(questionId, text)
