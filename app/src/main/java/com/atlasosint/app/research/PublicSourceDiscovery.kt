@@ -201,7 +201,7 @@ internal object PublicSourceDiscovery {
         } finally {
             rpc.disconnect()
         }
-        val payload = response.substringAfter("\\n\\n", response).trim()
+        val payload = response.substringAfter("\n\n", response).trim()
         val row = org.json.JSONArray(payload).getJSONArray(0)
         val encodedResult = row.optString(2).takeIf { it.isNotBlank() && it != "null" }
             ?: throw IllegalStateException("Google News 未返回原文地址（可能触发限流）")
