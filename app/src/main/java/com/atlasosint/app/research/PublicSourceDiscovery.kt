@@ -57,6 +57,10 @@ internal object PublicSourceDiscovery {
         val temporalScope = temporalScope(target, questions)
         val current = isCurrentRequest(temporalScope)
         val timeOperator = when {
+            Regex("20\\\\d{2}-\\\\d{2}-\\\\d{2}|20\\\\d{2}年\\\\d{1,2}月\\\\d{1,2}日?").containsMatchIn(temporalScope) ->
+                googleExplicitDateFilter(temporalScope)
+            temporalScope.contains("今天") || temporalScope.contains("今日") ||
+                temporalScope.contains("today", ignoreCase = true) -> googleTodayFilter()
             temporalScope.contains("过去24小时") || temporalScope.contains("最近24小时") -> "when:1d"
             temporalScope.contains("最近7天") || temporalScope.contains("过去7天") || temporalScope.contains("最近一周") -> "when:7d"
             temporalScope.contains("最近30天") || temporalScope.contains("过去30天") || temporalScope.contains("最近一个月") -> "when:30d"
@@ -64,10 +68,34 @@ internal object PublicSourceDiscovery {
             else -> ""
         }
         val topic = extractTopic(target)
+        val dimensionTerms = mapOf(
+            "决策主体与过程" to "机构 决策 官员",
+            "政策目标与动因" to "政策目标 动因 原因",
+            "执行与落实" to "政策执行 实施 进度",
+            "各方立场" to "各方立场 官方回应 声明",
+            "行动与部署变化" to "军事行动 兵力部署 袭击",
+            "参与方与能力" to "参与方 部队 装备",
+            "战略目的与约束" to "战略目标 后勤 约束",
+            "升级与外溢风险" to "冲突升级 外溢 风险",
+            "规模与趋势" to "规模 趋势 数据",
+            "传导机制" to "供应链 金融 传导",
+            "受影响主体" to "受影响国家 行业 企业",
+            "政策与市场反应" to "政府 企业 市场回应",
+            "技术与产品事实" to "技术 产品 性能",
+            "研发与控制主体" to "研发 制造 企业",
+            "产业链影响" to "产业链 供应链 影响",
+            "竞争与限制" to "竞争 技术限制 替代",
+            "法律依据与管辖" to "法律依据 司法管辖",
+            "程序与关键节点" to "程序进展 关键节点",
+            "当事方主张与证据" to "当事方 主张 证据",
+            "可能后果" to "法律后果 后续程序",
+            "时间线与最新状态" to "事件进展 最新状态",
+            "来源与证据核验" to "原始文件 独立来源 证据",
+            "影响与后续观察" to "实际影响 后续变化"
+        )
         val dimensions = questions.mapNotNull { question ->
             val label = question.text.substringBefore("：").substringBefore(":").trim()
-            label.takeIf { it.isNotBlank() && it.length <= 16 &&
-                !it.contains("围绕") && !it.contains("哪些机构") }
+            dimensionTerms[label]
         }.distinct().take(5)
 
         val queries = mutableListOf<String>()
@@ -81,6 +109,30 @@ internal object PublicSourceDiscovery {
             }
         }
         return queries.filter { it.isNotBlank() }.distinct().take(6)
+    }
+
+    private fun googleTodayFilter(now: Long = System.currentTimeMillis()): String {
+        val calendar = java.util.Calendar.getInstance().apply { timeInMillis = now }
+        val start = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(calendar.time)
+        calendar.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        val end = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(calendar.time)
+        return "after:$start before:$end"
+    }
+
+    private fun googleExplicitDateFilter(value: String): String {
+        val match = Regex("(20\\\\d{2})-(\\\\d{2})-(\\\\d{2})|20\\\\d{2}年\\\\d{1,2}月\\\\d{1,2}日?").find(value)
+            ?: return ""
+        val parts = if (match.value.contains("-")) match.value.split("-")
+            else Regex("\\d+").findAll(match.value).map { it.value }.toList()
+        if (parts.size < 3) return ""
+        val calendar = java.util.Calendar.getInstance().apply {
+            set(parts[0].toInt(), parts[1].toInt() - 1, parts[2].toInt(), 0, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val start = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(calendar.time)
+        calendar.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        val end = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(calendar.time)
+        return "after:$start before:$end"
     }
 
     private fun temporalScope(objective: String, questions: List<ResearchQuestion>): String {
