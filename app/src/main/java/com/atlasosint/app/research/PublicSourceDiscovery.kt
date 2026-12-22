@@ -140,7 +140,6 @@ internal object PublicSourceDiscovery {
             }
         }
 
-        val temporalRequest = temporalScope(objective, questions)\n        val window = timeWindow(temporalRequest)
         publisherFeeds().forEach { (sourceName, feedUrl) ->
             try {
                 val sourceItems = fetchFeed(feedUrl, objective, sourceName)
