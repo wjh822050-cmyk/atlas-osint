@@ -28,12 +28,13 @@ class PublicSourceDiscoveryTest {
     }
 
     @Test
-    fun eachQueryUsesChineseEnglishAndBingNewsFeeds() {
+    fun eachQueryUsesMultipleGoogleNewsLanguageAndRegionEditions() {
         val feeds = PublicSourceDiscovery.feedUrls("中国 新闻 when:1d")
-        assertEquals(3, feeds.size)
-        assertTrue(feeds.any { it.first.contains("中文") && it.second.contains("hl=zh-CN") })
-        assertTrue(feeds.any { it.first.contains("英文") && it.second.contains("hl=en-US") })
-        assertTrue(feeds.any { it.first.contains("Bing") && it.second.contains("format=rss") })
+        assertEquals(4, feeds.size)
+        assertTrue(feeds.any { it.first.contains("简体中文") && it.second.contains("hl=zh-CN") })
+        assertTrue(feeds.any { it.first.contains("繁体中文") && it.second.contains("hl=zh-TW") })
+        assertTrue(feeds.any { it.first.contains("美国英语") && it.second.contains("hl=en-US") })
+        assertTrue(feeds.any { it.first.contains("英国英语") && it.second.contains("hl=en-GB") })
     }
 
     @Test
