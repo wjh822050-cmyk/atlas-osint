@@ -118,13 +118,15 @@ internal object PublicSourceDiscovery {
         var successfulResponses = 0
         var successfulFeeds = 0
         var parsedEntries = 0
+        val temporalRequest = temporalScope(objective, questions)
+        val window = timeWindow(temporalRequest)
 
         queries.forEach { query ->
             feedUrls(query).forEach { (sourceName, feedUrl) ->
                 try {
                     val items = fetchFeed(feedUrl, query, sourceName)
                     successfulResponses++
-                    val filtered = items.filter { matchesResearchTarget(it, objective, timeWindow(temporalRequest)) }
+                    val filtered = items.filter { matchesResearchTarget(it, objective, window) }
                     if (filtered.isEmpty()) {
                         failures += sourceName + "：RSS/XML 有效响应，但没有符合时间范围的候选条目"
                     } else {
