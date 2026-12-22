@@ -1,6 +1,7 @@
 package com.atlasosint.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -12,8 +13,10 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import com.atlasosint.app.data.ResearchQuestion
 import com.atlasosint.app.data.ResearchTask
 import com.atlasosint.app.data.ResearchTaskRepository
+import com.atlasosint.app.research.ResearchQuestionDecomposer
 import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.Executors
@@ -26,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var tasksContainer: LinearLayout
     private var selectedTask: ResearchTask? = null
+    private var showingQuestions = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,6 +39,7 @@ class MainActivity : Activity() {
 
     private fun showHome() {
         selectedTask = null
+        showingQuestions = false
         setContentView(createContentView())
         loadTasks()
     }
@@ -50,13 +55,11 @@ class MainActivity : Activity() {
             textSize = 26f
             setTypeface(null, Typeface.BOLD)
         })
-
         content.addView(TextView(this).apply {
             text = "输入一个明确的调查目标，开始一次定向公开信息调查。"
             textSize = 16f
             setPadding(0, dp(12), 0, dp(20))
         })
-
         content.addView(TextView(this).apply {
             text = "调查目标"
             textSize = 18f
@@ -71,44 +74,33 @@ class MainActivity : Activity() {
             gravity = Gravity.TOP or Gravity.START
             setPadding(dp(12), dp(12), dp(12), dp(12))
         }
-        content.addView(
-            objectiveInput,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(8) }
-        )
+        content.addView(objectiveInput, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
 
         createButton = Button(this).apply {
             text = "创建调查任务"
             setOnClickListener { createTask() }
         }
-        content.addView(
-            createButton,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(12) }
-        )
+        content.addView(createButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
 
         statusView = TextView(this).apply {
             textSize = 14f
             setPadding(0, dp(8), 0, dp(20))
         }
         content.addView(statusView)
-
         content.addView(TextView(this).apply {
             text = "调查任务"
             textSize = 20f
             setTypeface(null, Typeface.BOLD)
         })
-
         tasksContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, 0)
         }
         content.addView(tasksContainer)
-
         return ScrollView(this).apply {
             isFillViewport = true
             addView(content)
@@ -122,7 +114,6 @@ class MainActivity : Activity() {
             objectiveInput.requestFocus()
             return
         }
-
         createButton.isEnabled = false
         statusView.text = "正在创建调查任务…"
         ioExecutor.execute {
@@ -174,7 +165,6 @@ class MainActivity : Activity() {
             })
             return
         }
-
         val formatter = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         tasks.forEach { task ->
             val card = LinearLayout(this).apply {
@@ -185,10 +175,7 @@ class MainActivity : Activity() {
                 isFocusable = true
                 setOnClickListener { showTaskDetail(task) }
             }
-            card.addView(TextView(this).apply {
-                text = task.objective
-                textSize = 16f
-            })
+            card.addView(TextView(this).apply { text = task.objective; textSize = 16f })
             card.addView(TextView(this).apply {
                 text = "${task.status} · ${formatter.format(Date(task.createdAt))}"
                 textSize = 12f
@@ -199,50 +186,202 @@ class MainActivity : Activity() {
                 textSize = 13f
                 setPadding(0, dp(10), 0, 0)
             })
-            tasksContainer.addView(
-                card,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(10) }
-            )
+            tasksContainer.addView(card, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) })
         }
     }
 
     private fun showTaskDetail(task: ResearchTask) {
         selectedTask = task
+        showingQuestions = false
         val formatter = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(24), dp(20), dp(28))
         }
-
         content.addView(Button(this).apply {
             text = "‹ 返回任务列表"
             setOnClickListener { showHome() }
         })
-
         content.addView(TextView(this).apply {
             text = "研究任务详情"
             textSize = 24f
             setTypeface(null, Typeface.BOLD)
             setPadding(0, dp(20), 0, dp(20))
         })
-
         addDetailField(content, "研究目标", task.objective)
         addDetailField(content, "创建时间", formatter.format(Date(task.createdAt)))
         addDetailField(content, "当前状态", task.status)
-
+        content.addView(Button(this).apply {
+            text = "自动拆解研究问题"
+            setOnClickListener { openQuestionDecomposition(task) }
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(20) })
         content.addView(TextView(this).apply {
-            text = "该页面展示已保存的任务信息。后续研究步骤将在此任务下继续进行。"
-            textSize = 14f
-            setPadding(0, dp(18), 0, 0)
+            text = "完全离线的规则分析。生成的问题可以自行编辑、补充或删除。"
+            textSize = 13f
+            setPadding(0, dp(8), 0, 0)
         })
+        setContentView(ScrollView(this).apply { isFillViewport = true; addView(content) })
+    }
 
-        setContentView(ScrollView(this).apply {
-            isFillViewport = true
-            addView(content)
+    private fun openQuestionDecomposition(task: ResearchTask) {
+        showingQuestions = true
+        showLoadingScreen(task)
+        ioExecutor.execute {
+            try {
+                var questions = repository.getQuestions(task.id)
+                if (questions.isEmpty()) {
+                    val generated = ResearchQuestionDecomposer.decompose(task.objective)
+                    repository.saveGeneratedQuestions(task.id, generated)
+                    questions = repository.getQuestions(task.id)
+                }
+                val result = questions
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && selectedTask?.id == task.id && showingQuestions) {
+                        showQuestionsScreen(task, result)
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) showLoadingScreen(task, "拆解失败：${error.message ?: "未知错误"}")
+                }
+            }
+        }
+    }
+
+    private fun showLoadingScreen(task: ResearchTask, message: String = "正在分析研究目标…") {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(28))
+        }
+        content.addView(Button(this).apply {
+            text = "‹ 返回任务详情"
+            setOnClickListener { showTaskDetail(task) }
         })
+        content.addView(TextView(this).apply {
+            text = message
+            textSize = 17f
+            setPadding(0, dp(24), 0, 0)
+        })
+        setContentView(ScrollView(this).apply { addView(content) })
+    }
+
+    private fun showQuestionsScreen(task: ResearchTask, questions: List<ResearchQuestion>) {
+        showingQuestions = true
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(28))
+        }
+        content.addView(Button(this).apply {
+            text = "‹ 返回任务详情"
+            setOnClickListener { showTaskDetail(task) }
+        })
+        content.addView(TextView(this).apply {
+            text = "研究问题拆解"
+            textSize = 24f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(20), 0, dp(8))
+        })
+        content.addView(TextView(this).apply {
+            text = "以下问题由离线规则根据研究目标和识别到的领域生成。它们是调查线索，不代表事实结论。你可以逐条修改。"
+            textSize = 14f
+            setPadding(0, 0, 0, dp(16))
+        })
+        if (questions.isEmpty()) {
+            content.addView(TextView(this).apply {
+                text = "暂未识别出可用问题，请手动添加。"
+                textSize = 15f
+            })
+        }
+        questions.forEachIndexed { index, question ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = roundedBackground(0xFFF2F4F7.toInt())
+            }
+            card.addView(TextView(this).apply {
+                text = "${index + 1}. ${question.text}"
+                textSize = 15f
+            })
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            actions.addView(Button(this).apply {
+                text = "编辑"
+                setOnClickListener { editQuestion(task, question) }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            actions.addView(Button(this).apply {
+                text = "删除"
+                setOnClickListener { confirmDeleteQuestion(task, question) }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            card.addView(actions)
+            content.addView(card, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) })
+        }
+        content.addView(Button(this).apply {
+            text = "＋ 手动添加问题"
+            setOnClickListener { editQuestion(task, null) }
+        })
+        setContentView(ScrollView(this).apply { isFillViewport = true; addView(content) })
+    }
+
+    private fun editQuestion(task: ResearchTask, question: ResearchQuestion?) {
+        val input = EditText(this).apply {
+            setText(question?.text.orEmpty())
+            minLines = 3
+            gravity = Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            hint = "输入需要调查的具体问题"
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (question == null) "添加研究问题" else "编辑研究问题")
+            .setView(input)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("保存") { _, _ ->
+                val value = input.text.toString().trim()
+                if (value.isBlank()) {
+                    input.error = "问题不能为空"
+                    return@setPositiveButton
+                }
+                ioExecutor.execute {
+                    try {
+                        if (question == null) repository.addQuestion(task.id, value)
+                        else repository.updateQuestion(question.id, value)
+                        val updated = repository.getQuestions(task.id)
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed && showingQuestions && selectedTask?.id == task.id) {
+                                showQuestionsScreen(task, updated)
+                            }
+                        }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) showLoadingScreen(task, "保存失败：${error.message ?: "未知错误"}")
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun confirmDeleteQuestion(task: ResearchTask, question: ResearchQuestion) {
+        AlertDialog.Builder(this)
+            .setTitle("删除这个问题？")
+            .setMessage(question.text)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("删除") { _, _ ->
+                ioExecutor.execute {
+                    repository.deleteQuestion(question.id)
+                    val updated = repository.getQuestions(task.id)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed && showingQuestions && selectedTask?.id == task.id) {
+                            showQuestionsScreen(task, updated)
+                        }
+                    }
+                }
+            }
+            .show()
     }
 
     private fun addDetailField(container: LinearLayout, label: String, value: String) {
@@ -269,10 +408,10 @@ class MainActivity : Activity() {
 
     @Deprecated("Use the system back dispatcher when migrating to AndroidX Activity")
     override fun onBackPressed() {
-        if (selectedTask != null) {
-            showHome()
-        } else {
-            super.onBackPressed()
+        when {
+            showingQuestions && selectedTask != null -> showTaskDetail(selectedTask!!)
+            selectedTask != null -> showHome()
+            else -> super.onBackPressed()
         }
     }
 
