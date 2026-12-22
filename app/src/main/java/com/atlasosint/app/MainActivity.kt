@@ -10,7 +10,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import com.atlasosint.app.data.ResearchTask
 import com.atlasosint.app.data.ResearchTaskRepository
 import java.text.DateFormat
@@ -24,10 +25,16 @@ class MainActivity : Activity() {
     private lateinit var createButton: Button
     private lateinit var statusView: TextView
     private lateinit var tasksContainer: LinearLayout
+    private var selectedTask: ResearchTask? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repository = ResearchTaskRepository(applicationContext)
+        showHome()
+    }
+
+    private fun showHome() {
+        selectedTask = null
         setContentView(createContentView())
         loadTasks()
     }
@@ -41,7 +48,7 @@ class MainActivity : Activity() {
         content.addView(TextView(this).apply {
             text = "ATLAS OSINT"
             textSize = 26f
-            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTypeface(null, Typeface.BOLD)
         })
 
         content.addView(TextView(this).apply {
@@ -53,7 +60,7 @@ class MainActivity : Activity() {
         content.addView(TextView(this).apply {
             text = "调查目标"
             textSize = 18f
-            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTypeface(null, Typeface.BOLD)
         })
 
         objectiveInput = EditText(this).apply {
@@ -93,7 +100,7 @@ class MainActivity : Activity() {
         content.addView(TextView(this).apply {
             text = "调查任务"
             textSize = 20f
-            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTypeface(null, Typeface.BOLD)
         })
 
         tasksContainer = LinearLayout(this).apply {
@@ -145,11 +152,11 @@ class MainActivity : Activity() {
             try {
                 val tasks = repository.getAll()
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed) renderTasks(tasks)
+                    if (!isFinishing && !isDestroyed && selectedTask == null) renderTasks(tasks)
                 }
             } catch (error: Exception) {
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed) {
+                    if (!isFinishing && !isDestroyed && selectedTask == null) {
                         statusView.text = "读取任务失败：${error.message ?: "未知错误"}"
                     }
                 }
@@ -173,10 +180,10 @@ class MainActivity : Activity() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(0xFFF2F4F7.toInt())
-                    cornerRadius = dp(8).toFloat()
-                }
+                background = roundedBackground(0xFFF2F4F7.toInt())
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { showTaskDetail(task) }
             }
             card.addView(TextView(this).apply {
                 text = task.objective
@@ -186,6 +193,11 @@ class MainActivity : Activity() {
                 text = "${task.status} · ${formatter.format(Date(task.createdAt))}"
                 textSize = 12f
                 setPadding(0, dp(8), 0, 0)
+            })
+            card.addView(TextView(this).apply {
+                text = "查看任务详情  ›"
+                textSize = 13f
+                setPadding(0, dp(10), 0, 0)
             })
             tasksContainer.addView(
                 card,
@@ -197,7 +209,72 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showTaskDetail(task: ResearchTask) {
+        selectedTask = task
+        val formatter = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(28))
+        }
+
+        content.addView(Button(this).apply {
+            text = "‹ 返回任务列表"
+            setOnClickListener { showHome() }
+        })
+
+        content.addView(TextView(this).apply {
+            text = "研究任务详情"
+            textSize = 24f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(20), 0, dp(20))
+        })
+
+        addDetailField(content, "研究目标", task.objective)
+        addDetailField(content, "创建时间", formatter.format(Date(task.createdAt)))
+        addDetailField(content, "当前状态", task.status)
+
+        content.addView(TextView(this).apply {
+            text = "该页面展示已保存的任务信息。后续研究步骤将在此任务下继续进行。"
+            textSize = 14f
+            setPadding(0, dp(18), 0, 0)
+        })
+
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        })
+    }
+
+    private fun addDetailField(container: LinearLayout, label: String, value: String) {
+        container.addView(TextView(this).apply {
+            text = label
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(12), 0, dp(6))
+        })
+        container.addView(TextView(this).apply {
+            text = value
+            textSize = 17f
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = roundedBackground(0xFFF2F4F7.toInt())
+        })
+    }
+
+    private fun roundedBackground(color: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(8).toFloat()
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    @Deprecated("Use the system back dispatcher when migrating to AndroidX Activity")
+    override fun onBackPressed() {
+        if (selectedTask != null) {
+            showHome()
+        } else {
+            super.onBackPressed()
+        }
+    }
 
     override fun onDestroy() {
         ioExecutor.execute { repository.close() }
