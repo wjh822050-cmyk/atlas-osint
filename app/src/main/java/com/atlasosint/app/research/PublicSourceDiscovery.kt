@@ -87,7 +87,7 @@ internal object PublicSourceDiscovery {
         val explicitTime = Regex(
             "(今天|今日|截至|过去24小时|最近24小时|最近[0-9一二三四五六七八九十]+天|" +
                 "过去[0-9一二三四五六七八九十]+天|最近一周|过去一周|最近一个月|" +
-                "20\\\\d{2}-\\\\d{2}-\\\\d{2}|20\\\\d{2}年\\\\d{1,2}月\\\\d{1,2}日?)|" +
+                "20\\d{2}-\\d{2}-\\d{2}|20\\d{2}年\\d{1,2}月\\d{1,2}日?)|" +
                 "(?i)today|last 24 hours|past 7 days"
         )
         val questionScopes = questions.map { it.text }.filter { explicitTime.containsMatchIn(it) }
