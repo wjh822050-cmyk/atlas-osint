@@ -21,4 +21,19 @@ class PublicSourceDiscoveryTest {
         val urls = listOf("https://example.org/a", "https://example.org/a", "https://example.org/b")
         assertEquals(2, urls.distinct().size)
     }
+
+    @Test
+    fun eachQuestionUsesChineseEnglishAndIndependentNewsSearchFeeds() {
+        val feeds = PublicSourceDiscovery.feedUrls("德国经济政策")
+        assertEquals(3, feeds.size)
+        assertTrue(feeds.any { it.first.contains("中文") && it.second.contains("hl=zh-CN") })
+        assertTrue(feeds.any { it.first.contains("英文") && it.second.contains("hl=en-US") })
+        assertTrue(feeds.any { it.first.contains("Bing") && it.second.contains("format=rss") })
+    }
+
+    @Test
+    fun queryIsUrlEncodedForSearchRequests() {
+        val feeds = PublicSourceDiscovery.feedUrls("德国经济政策")
+        assertTrue(feeds.all { it.second.contains("%") })
+    }
 }
