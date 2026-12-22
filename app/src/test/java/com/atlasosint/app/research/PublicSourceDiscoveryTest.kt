@@ -1,7 +1,9 @@
 package com.atlasosint.app.research
 
+import com.atlasosint.app.data.CollectedResearchItem
 import com.atlasosint.app.data.ResearchQuestion
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -10,8 +12,8 @@ class PublicSourceDiscoveryTest {
     fun broadCurrentChinaNewsGoalProducesShortTopicalQueries() {
         val queries = PublicSourceDiscovery.discoveryQueries("中国截至今天的新闻", emptyList())
         assertTrue(queries.size >= 3)
-        assertTrue(queries.any { it.contains("中国 新闻") })
-        assertTrue(queries.any { it.contains("国内 国际") })
+        assertTrue(queries.any { it.contains("中国") && it.contains("when:1d") })
+        assertTrue(queries.any { it.contains("国内新闻") })
         assertTrue(queries.none { it.contains("围绕") || it.length > 40 })
     }
 
@@ -23,8 +25,8 @@ class PublicSourceDiscoveryTest {
         )
         val queries = PublicSourceDiscovery.discoveryQueries("调查某项具体政策", questions)
         assertTrue(queries.contains("调查某项具体政策"))
-        assertTrue(queries.contains(questions[0].text))
-        assertTrue(queries.contains(questions[1].text))
+        assertTrue(queries.any { it.contains("调查某项具体政策") && it.contains("决策主体与过程") })
+        assertTrue(queries.none { it.contains("哪些机构和关键决策者") })
     }
 
     @Test
@@ -43,3 +45,52 @@ class PublicSourceDiscoveryTest {
         assertTrue(feeds.all { it.second.contains("%") })
     }
 }
+
+    @Test
+    fun specificTopicRejectsSameCountryButUnrelatedStory() {
+        val irrelevant = item(
+            title = "俄罗斯足球队公布新赛季名单",
+            summary = "俄罗斯国内体育赛事相关报道",
+            publishedAt = "Mon, 21 Dec 2026 12:00:00 GMT"
+        )
+        val relevant = item(
+            title = "俄罗斯对乌克兰发动新一轮军事袭击",
+            summary = "乌克兰方面报告相关军事行动与基础设施受损情况",
+            publishedAt = "Mon, 21 Dec 2026 12:00:00 GMT"
+        )
+        assertFalse(PublicSourceDiscovery.isRelevantCandidate(irrelevant, "俄罗斯入侵乌克兰"))
+        assertTrue(PublicSourceDiscovery.isRelevantCandidate(relevant, "俄罗斯入侵乌克兰"))
+    }
+
+    @Test
+    fun todayRequestRejectsOldOrUndatedArticles() {
+        val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+            .parse("2026-12-22T17:00:00Z")!!.time
+        val today = item(
+            title = "中国公布新的经济政策",
+            summary = "中国经济政策最新进展",
+            publishedAt = "2026-12-22T10:00:00Z"
+        )
+        val old = item(
+            title = "中国公布新的经济政策",
+            summary = "中国经济政策相关报道",
+            publishedAt = "2026-12-20T10:00:00Z"
+        )
+        val undated = item(
+            title = "中国公布新的经济政策",
+            summary = "中国经济政策相关报道",
+            publishedAt = ""
+        )
+        assertTrue(PublicSourceDiscovery.isRelevantCandidate(today, "中国截至今天的新闻", now))
+        assertFalse(PublicSourceDiscovery.isRelevantCandidate(old, "中国截至今天的新闻", now))
+        assertFalse(PublicSourceDiscovery.isRelevantCandidate(undated, "中国截至今天的新闻", now))
+    }
+
+    private fun item(title: String, summary: String, publishedAt: String) =
+        CollectedResearchItem(
+            id = 0, taskId = 1, researchQuestion = "", title = title,
+            url = "https://example.com/article", source = "test",
+            publishedAt = publishedAt, summary = summary, collectedAt = 0L
+        )
+
