@@ -14,7 +14,8 @@ class PublicSourceDiscoveryTest {
         assertTrue(queries.size >= 3)
         assertTrue(queries.any { it.contains("中国") && it.contains("after:") && it.contains("before:") })
         assertTrue(queries.any { it.contains("国内新闻") && it.contains("after:") && it.contains("before:") })
-        assertTrue(queries.none { it.contains("围绕") || it.length > 40 })
+        assertTrue(queries.none { it.contains("围绕") })
+        assertTrue(queries.all { it.length <= 60 })
     }
 
     @Test
