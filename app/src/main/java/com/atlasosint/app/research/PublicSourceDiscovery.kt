@@ -8,7 +8,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /** Goal/question-driven RSS and Atom discovery. Results are leads, not verified facts. */
@@ -113,7 +112,7 @@ internal object PublicSourceDiscovery {
                 try {
                     val items = fetchFeed(feedUrl, query, sourceName)
                     successfulResponses++
-                    val filtered = items.filter { isWithinRequestedTime(it, timeWindow(objective)) }
+                    val filtered = items.filter { matchesResearchTarget(it, objective, timeWindow(objective)) }
                     if (filtered.isEmpty()) {
                         failures += sourceName + "：RSS/XML 有效响应，但没有符合时间范围的候选条目"
                     } else {
@@ -288,9 +287,15 @@ internal object PublicSourceDiscovery {
         val alias = aliases.entries.firstOrNull { topic.contains(it.key) }
         val aliasMatch = alias != null && alias.value.any { text.contains(it) } &&
             (topicCjk.size > 2 || topicLatin.size > 1) &&
-            (matchedCjk >= 1 || matchedLatin >= 1)
+            (matchedCjk >= 2 || matchedLatin >= 2)
         return cjkMatch || latinMatch || aliasMatch
     }
+
+    internal fun isRelevantCandidate(
+        item: CollectedResearchItem,
+        objective: String,
+        now: Long = System.currentTimeMillis()
+    ): Boolean = matchesResearchTarget(item, objective, timeWindow(objective, now))
 
     private fun fetchFeed(feedUrl: String, query: String, sourceName: String): List<CollectedResearchItem> {
         val connection = (URL(feedUrl).openConnection() as HttpURLConnection).apply {
