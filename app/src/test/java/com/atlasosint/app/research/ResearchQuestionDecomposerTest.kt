@@ -23,6 +23,13 @@ class ResearchQuestionDecomposerTest {
     }
 
     @Test
+    fun generalObjectivesStillGetVerificationAndTrackingAngles() {
+        val questions = ResearchQuestionDecomposer.decompose("调查某个尚未明确领域的公共事件")
+        assertTrue(questions.any { it.contains("来源与证据核验") })
+        assertTrue(questions.any { it.contains("时间线与最新状态") })
+    }
+
+    @Test
     fun blankObjectiveProducesNoQuestions() {
         assertTrue(ResearchQuestionDecomposer.decompose("  ").isEmpty())
     }
