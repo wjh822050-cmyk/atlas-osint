@@ -104,7 +104,7 @@ internal object PublicSourceDiscovery {
             queries += listOf(topic, dimension, timeOperator).filter { it.isNotBlank() }.joinToString(" ")
         }
         if (current && topic.contains("中国")) {
-            queries += listOf("中国 国内新闻", "中国 国际新闻", "中国 政治经济社会").map {
+            queries += listOf("中国 国内新闻", "中国 国际新闻").map {
                 listOf(it, timeOperator).filter(String::isNotBlank).joinToString(" ")
             }
         }
