@@ -2,9 +2,9 @@ name: Android foundation
 
 on:
   push:
-    branches: [main, refactor/empty-foundation]
+    branches: [main, refactor/empty-foundation, feature/source-collection-plan]
   pull_request:
-    branches: [main]
+    branches: [main, feature/offline-question-decomposition]
   workflow_dispatch:
 
 permissions:
