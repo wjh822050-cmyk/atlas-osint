@@ -201,7 +201,7 @@ internal class ResearchTaskDatabase(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "atlas_research.db"
-        private const val DATABASE_VERSION = 3
+        private const val DATABASE_VERSION = 4
         private const val TABLE_TASKS = "research_tasks"
         private const val TABLE_QUESTIONS = "research_questions"
         private const val TABLE_SOURCE_PLAN = "research_source_plan"
