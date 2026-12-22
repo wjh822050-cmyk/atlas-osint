@@ -18,7 +18,7 @@ class PublicSourceDiscoveryTest {
     }
 
     @Test
-    fun specificResearchGoalsIncludeObjectiveAndResearchQuestions() {
+    fun specificResearchGoalsUseQuestionDimensionsNotGeneratedParagraphs() {
         val questions = listOf(
             ResearchQuestion(1, 1, "决策主体与过程：围绕“调查某项具体政策”，哪些机构参与？", 0),
             ResearchQuestion(2, 1, "政策目标与动因：围绕“调查某项具体政策”，政策目标是什么？", 1)
@@ -45,7 +45,6 @@ class PublicSourceDiscoveryTest {
         val feeds = PublicSourceDiscovery.feedUrls("中国 新闻 when:1d")
         assertTrue(feeds.all { it.second.contains("%") })
     }
-}
 
     @Test
     fun specificTopicRejectsSameCountryButUnrelatedStory() {
@@ -94,4 +93,4 @@ class PublicSourceDiscoveryTest {
             url = "https://example.com/article", source = "test",
             publishedAt = publishedAt, summary = summary, collectedAt = 0L
         )
-
+}
