@@ -19,7 +19,7 @@ data class RefreshResult(val success: Boolean, val added: Int = 0, val message: 
 object FeedRepository {
     private const val PREFS = "public_feed"
     private const val ITEMS = "sentdefender_items"
-    private const val FEED_URL = "https://rsshub.app/twitter/user/sentdefender"
+    private val FEED_URLS = listOf("https://rsshub.ktachibana.party/twitter/user/sentdefender", "https://rss.wudifeixue.com/twitter/user/sentdefender")
     private val lock = Any()
 
     fun readSaved(context: Context): List<FeedItem> {
@@ -35,34 +35,49 @@ object FeedRepository {
     }
 
     fun refresh(context: Context): RefreshResult = synchronized(lock) {
-        var connection: HttpURLConnection? = null
-        try {
-            connection = (URL(FEED_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"; connectTimeout = 15000; readTimeout = 20000
-                setRequestProperty("User-Agent", "ATLAS-OSINT-Android/1.0")
-                setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
+        val failures = mutableListOf<String>()
+        for (feedUrl in FEED_URLS) {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(feedUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 12000
+                    readTimeout = 18000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "ATLAS-OSINT-Android/1.0")
+                    setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
+                }
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    failures.add("${URL(feedUrl).host}: HTTP $code")
+                    continue
+                }
+                val parser = XmlPullParserFactory.newInstance().newPullParser()
+                val fresh = connection.inputStream.use { parser.setInput(it, null); parseFeed(parser) }
+                if (fresh.isEmpty()) {
+                    failures.add("${URL(feedUrl).host}: 订阅源没有可用条目")
+                    continue
+                }
+                val old = readSaved(context)
+                val merged = LinkedHashMap<String, FeedItem>()
+                (old + fresh).forEach { item -> merged.putIfAbsent(item.id, item) }
+                val sorted = merged.values.sortedByDescending { it.publishedAt }
+                val json = JSONArray()
+                sorted.forEach { item ->
+                    json.put(JSONObject().apply {
+                        put("id", item.id); put("title", item.title); put("link", item.link)
+                        put("description", item.description); put("publishedAt", item.publishedAt)
+                    })
+                }
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ITEMS, json.toString()).apply()
+                return@synchronized RefreshResult(true, added = (sorted.size - old.size).coerceAtLeast(0))
+            } catch (error: Exception) {
+                failures.add("${URL(feedUrl).host}: ${error.message ?: error.javaClass.simpleName}")
+            } finally {
+                connection?.disconnect()
             }
-            val code = connection.responseCode
-            if (code !in 200..299) return@synchronized RefreshResult(false, message = "HTTP $code")
-            val parser = XmlPullParserFactory.newInstance().newPullParser()
-            val fresh = connection.inputStream.use { parser.setInput(it, null); parseFeed(parser) }
-            if (fresh.isEmpty()) return@synchronized RefreshResult(false, message = "订阅源没有返回可用条目")
-            val old = readSaved(context)
-            val merged = LinkedHashMap<String, FeedItem>()
-            (old + fresh).forEach { item -> merged.putIfAbsent(item.id, item) }
-            val sorted = merged.values.sortedByDescending { it.publishedAt }
-            val json = JSONArray()
-            sorted.forEach { item ->
-                json.put(JSONObject().apply {
-                    put("id", item.id); put("title", item.title); put("link", item.link)
-                    put("description", item.description); put("publishedAt", item.publishedAt)
-                })
-            }
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ITEMS, json.toString()).apply()
-            RefreshResult(true, added = (sorted.size - old.size).coerceAtLeast(0))
-        } catch (error: Exception) {
-            RefreshResult(false, message = error.message ?: error.javaClass.simpleName)
-        } finally { connection?.disconnect() }
+        }
+        RefreshResult(false, message = "所有公开订阅源均不可用（${failures.joinToString("；")}）。已保留本地内容。")
     }
 
     private fun parseFeed(parser: XmlPullParser): List<FeedItem> {
