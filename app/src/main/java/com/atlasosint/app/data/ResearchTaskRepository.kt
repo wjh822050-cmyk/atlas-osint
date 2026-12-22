@@ -22,6 +22,10 @@ internal class ResearchTaskRepository(context: Context) {
     fun saveSourcePlan(taskId: Long, items: List<ResearchSourcePlanItem>) =
         database.replaceSourcePlan(taskId, items)
 
+    fun saveCollectedItems(taskId: Long, items: List<CollectedResearchItem>) = database.saveCollectedItems(taskId, items)
+
+    fun getCollectedItems(taskId: Long): List<CollectedResearchItem> = database.getCollectedItems(taskId)
+
     fun updateQuestion(questionId: Long, text: String) {
         require(text.isNotBlank()) { "问题不能为空" }
         database.updateQuestion(questionId, text)
