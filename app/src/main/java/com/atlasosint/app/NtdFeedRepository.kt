@@ -66,6 +66,7 @@ object NtdFeedRepository {
     // robots.txt and sitemap discovery cover all public site sections and archive URLs.
     private val siteSources = listOf(
         SiteSource("en", "NTD English", "ntd.com"),
+        SiteSource("zh-TW", "新唐人中文主站", "ntdtv.com"),
         SiteSource("zh-TW", "新唐人正體/簡體中文", "ntdtv.com"),
         SiteSource("zh-TW", "新唐人亞太台", "ntdtv.com.tw"),
         SiteSource("fr", "NTD Français", "ntdtv.fr"),
