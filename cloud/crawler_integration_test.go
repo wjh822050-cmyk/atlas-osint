@@ -70,9 +70,8 @@ func TestCrawlerRetriesAfterHTTPFailureAndRecoversAfterRestart(t *testing.T) {
 		_,_=fmt.Fprintf(w,"<html><head><title>Recovered article</title></head><body><article>%s</article></body></html>",strings.Repeat("Recovered public report ",12))
 	})
 	server:=httptest.NewServer(mux);defer server.Close()
-	dir:=t.TempDir();queuePath:=filepath.Join(dir,"crawler-queue.jsonl")
 	s:=newIntegrationState(t,server)
-	s.dataDir=dir
+	queuePath:=filepath.Join(s.dataDir,"crawler-queue.jsonl")
 	if _,err:=s.queue.Enqueue("https://atlas.test/story",0);err!=nil {t.Fatal(err)}
 	s.crawlPages(context.Background())
 	if task:=s.queue.tasks["https://atlas.test/story"];task.Status!="pending" || task.Attempts!=1 {t.Fatalf("expected retry-pending task after 503, got %#v",task)}
