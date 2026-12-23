@@ -267,7 +267,7 @@ object NtdFeedRepository {
         )),
         HtmlSource("ru", "ntdtv.ru", listOf(Page("ru", "NTD Новости", "https://ntdtv.ru/"))),
         HtmlSource("ja", "ntdtv.jp", listOf(Page("ja", "NTD 日本語", "https://www.ntdtv.jp/"))),
-        HtmlSource("ko", "ntdtv.co.kr", listOf(Page("ko", "NTD 한국어", "https://www.ntdtv.kr/"))),
+        HtmlSource("ko", "ntdtv.co.kr", listOf(Page("ko", "NTD 한국어", "https://ntdtv.co.kr/"))),
         HtmlSource("id", "ntdindonesia.com", listOf(Page("id", "NTD Indonesia", "https://ntdindonesia.com/"))),
         HtmlSource("uk", "ntdtv.com.ua", listOf(Page("uk", "NTD Україна", "https://ntdtv.com.ua/"))),
         HtmlSource("sv", "ntdtv.se", listOf(Page("sv", "NTD Sverige", "https://ntdtv.se/"))),
