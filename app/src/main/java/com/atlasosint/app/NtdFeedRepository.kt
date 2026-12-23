@@ -38,7 +38,7 @@ object NtdFeedRepository {
     private const val FRONTIER = "html_frontier"
     private const val API_CURSORS = "api_cursors"
     private const val RSS_CURSOR = "rss_cursor"
-    private const val MAX_HTML_PAGES = 55
+    private const val MAX_HTML_PAGES = 10
     private const val MAX_ITEMS = 30000
     private const val PAGE_SIZE = 100
 
@@ -195,7 +195,7 @@ object NtdFeedRepository {
         apiSources.forEach { source ->
             val cursor = cursors.optInt(source.language, 3)
             var nextCursor = cursor
-            val pages = listOf(1, 2) + (if (cursor >= 3) (cursor until cursor + 3).toList() else emptyList())
+            val pages = listOf(1, 2) + (if (cursor >= 3) (cursor until cursor + 2).toList() else emptyList())
             for (page in pages.distinct()) {
                 try {
                     val items = fetchWpPage(source, page)
