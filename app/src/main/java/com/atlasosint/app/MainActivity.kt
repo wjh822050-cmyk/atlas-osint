@@ -33,6 +33,9 @@ class MainActivity : Activity() {
     private var selectedTask: ResearchTask? = null
     private var showingQuestions = false
     private var showingSourcePlan = false
+    private lateinit var feedContainer: LinearLayout
+    private lateinit var feedStatusView: TextView
+    private lateinit var feedRefreshButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +49,81 @@ class MainActivity : Activity() {
         showingSourcePlan = false
         setContentView(createContentView())
         loadTasks()
+        scheduleTimelineRefresh()
+        renderSavedTimeline()
+        refreshTimeline()
+    }
+
+    private fun renderSavedTimeline() {
+        if (!::feedContainer.isInitialized) return
+        val items = FeedRepository.readSaved(this)
+        feedContainer.removeAllViews()
+        feedStatusView.text = if (items.isEmpty()) "暂无已保存帖子" else "已保存 ${items.size} 条 · 按发布时间排序"
+        items.forEach { item ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = roundedBackground(0xFFF2F4F7.toInt())
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    if (item.link.isNotBlank()) {
+                        runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(item.link))) }
+                    }
+                }
+            }
+            card.addView(TextView(this).apply {
+                text = item.title.ifBlank { "(无标题)" }
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
+            })
+            val date = if (item.publishedAt > 0L) {
+                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.publishedAt))
+            } else "时间未知"
+            card.addView(TextView(this).apply {
+                text = "@${item.account} · $date"
+                textSize = 12f
+                alpha = 0.7f
+                setPadding(0, dp(6), 0, dp(6))
+            })
+            val summary = android.text.Html.fromHtml(item.description, android.text.Html.FROM_HTML_MODE_COMPACT).toString().trim()
+            if (summary.isNotBlank()) {
+                card.addView(TextView(this).apply { text = summary; textSize = 14f; maxLines = 6 })
+            }
+            feedContainer.addView(card, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) })
+        }
+    }
+
+    private fun refreshTimeline() {
+        if (!::feedRefreshButton.isInitialized) return
+        feedRefreshButton.isEnabled = false
+        feedStatusView.text = "正在更新两个 X 账号…"
+        ioExecutor.execute {
+            val result = runCatching { FeedRepository.refresh(this) }
+                .getOrElse { RefreshResult(false, message = it.message ?: "未知错误") }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || !::feedContainer.isInitialized) return@runOnUiThread
+                renderSavedTimeline()
+                feedStatusView.text = if (result.success) {
+                    "${result.message} · 新增 ${result.added} 条 · 共 ${FeedRepository.readSaved(this).size} 条"
+                } else result.message
+                feedRefreshButton.isEnabled = true
+            }
+        }
+    }
+
+    private fun scheduleTimelineRefresh() {
+        val scheduler = getSystemService(android.content.Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
+        val job = android.app.job.JobInfo.Builder(
+            FeedRefreshJobService.JOB_ID,
+            android.content.ComponentName(this, FeedRefreshJobService::class.java)
+        ).setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)
+            .setPersisted(true)
+            .setPeriodic(15 * 60 * 1000L)
+            .build()
+        scheduler.schedule(job)
     }
 
     private fun createContentView(): ScrollView {
@@ -105,6 +183,35 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, 0)
         }
         content.addView(tasksContainer)
+
+        content.addView(TextView(this).apply {
+            text = "X 公开时间线"
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(24), 0, dp(6))
+        })
+        content.addView(TextView(this).apply {
+            text = "@sentdefender · @Osinttechnical"
+            textSize = 13f
+            alpha = 0.7f
+            setPadding(0, 0, 0, dp(6))
+        })
+        feedStatusView = TextView(this).apply {
+            text = "正在读取已保存的订阅内容…"
+            textSize = 13f
+            setPadding(0, 0, 0, dp(8))
+        }
+        content.addView(feedStatusView)
+        feedRefreshButton = Button(this).apply {
+            text = "立即更新时间线"
+            setOnClickListener { refreshTimeline() }
+        }
+        content.addView(feedRefreshButton)
+        feedContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        content.addView(feedContainer)
         return ScrollView(this).apply {
             isFillViewport = true
             addView(content)
