@@ -31,6 +31,7 @@ object NtdVideoSourceRepository {
                 val o = array.optJSONObject(i) ?: return@mapNotNull null
                 FeedItem(o.optString("id"), o.optString("account"), o.optString("title"),
                     o.optString("link"), o.optString("description"), o.optLong("publishedAt"))
+                    .takeIf { NtdIntelligenceScope.isRelevant(it.title, it.description) }
             }.sortedByDescending { it.publishedAt }
         }.getOrDefault(emptyList())
     }
