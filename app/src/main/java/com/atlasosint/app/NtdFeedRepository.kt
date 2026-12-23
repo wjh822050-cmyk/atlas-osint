@@ -89,8 +89,7 @@ object NtdFeedRepository {
         VideoSource("fr", "YouTube · NTD France", "UCIWw8PPP5OPNkDCLBrG9zVA"),
         VideoSource("he", "YouTube · NTD Hebrew", "UCm5SSxaO740GEwbxNpZXLJQ"),
         VideoSource("sv", "YouTube · NTD Sverige", "UCt44Rfi9o_ZrLZirVhY-ZjQ"),
-        VideoSource("zh-TW", "YouTube · 新唐人亞太台", "UCi4AGjvmSMB9Nn6oyFPYPeQ"),
-        VideoSource("es", "YouTube · NTD en español", "PLGSj1dfd-y7ExolbabFRP20sNpdqnDNA")
+        VideoSource("zh-TW", "YouTube · 新唐人亞太台", "UCi4AGjvmSMB9Nn6oyFPYPeQ")
     )
 
     // Official public editions and public category/archive entry points discovered from NTD site navigation.
@@ -112,6 +111,16 @@ object NtdFeedRepository {
             Page("en", "Programs", "https://www.ntd.com/programs"),
             Page("en", "NTD+ shows", "https://www.ntd.com/ntdplus/shows"),
             Page("en", "NTD+ live", "https://www.ntd.com/ntdplus/live-now"),
+            Page("en", "Weather", "https://www.ntd.com/weather"),
+            Page("en", "Science", "https://www.ntd.com/science"),
+            Page("en", "Lifestyle", "https://www.ntd.com/life"),
+            Page("en", "Food", "https://www.ntd.com/food"),
+            Page("en", "Travel", "https://www.ntd.com/travel"),
+            Page("en", "Beauty", "https://www.ntd.com/beauty"),
+            Page("en", "Personal finance", "https://www.ntd.com/personal-finance"),
+            Page("en", "Inspired", "https://www.ntd.com/inspired"),
+            Page("en", "About NTD", "https://www.ntd.com/about.htm"),
+            Page("en", "Newsletter", "https://www.ntd.com/newsletter.htm"),
             Page("en", "Tiffany Meier Tonight", "https://www.ntd.com/ntdplus/tiffany-meier-tonight"),
             Page("en", "Capitol Report", "https://www.ntd.com/ntdplus/capitol-report"),
             Page("en", "NTD Evening News", "https://www.ntd.com/ntdplus/ntd-evening-news"),
@@ -281,6 +290,7 @@ object NtdFeedRepository {
         HtmlSource("en", "facebook.com", listOf(Page("en", "Facebook · NTD", "https://www.facebook.com/NTDTelevision"))),
         HtmlSource("en", "x.com", listOf(Page("en", "X · NTD News", "https://x.com/NTDNews"))),
         HtmlSource("en", "instagram.com", listOf(Page("en", "Instagram · NTD News", "https://www.instagram.com/ntdnews/"))),
+        HtmlSource("en", "linkedin.com", listOf(Page("en", "LinkedIn · NTD Television", "https://www.linkedin.com/company/ntd-television/"))),
         HtmlSource("zh-TW", "facebook.com", listOf(Page("zh-TW", "Facebook · NTD Chinese", "https://www.facebook.com/ntdchinese"))),
         HtmlSource("zh-TW", "youtube.com", listOf(Page("zh-TW", "YouTube · NTD Chinese", "https://www.youtube.com/ntdchinese"))),
         HtmlSource("he", "facebook.com", listOf(Page("he", "Facebook · NTD Hebrew", "https://www.facebook.com/ntdhebrew"))),
@@ -726,6 +736,7 @@ object NtdFeedRepository {
         if ((host == "x.com" || host == "twitter.com") && Regex("/[^/]+/status/\\d+").containsMatchIn(path)) return true
         if (host == "facebook.com" && (path.contains("/posts/") || path.contains("/videos/") || path.contains("/reel/"))) return true
         if (host == "instagram.com" && (path.startsWith("/p/") || path.startsWith("/reel/") || path.startsWith("/tv/"))) return true
+        if (host == "linkedin.com" && (path.contains("/posts/") || path.contains("/feed/update/"))) return true
         if (host == "youtube.com" && (path == "/watch" || path.startsWith("/shorts/") || path.startsWith("/live/"))) return true
         if (host == "ganjingworld.com" && path.startsWith("/video/")) return true
         if (path.endsWith(".pdf", true) || path.endsWith(".mp4", true) || path.endsWith(".mp3", true) || path.endsWith(".m3u8", true)) return true
@@ -750,6 +761,7 @@ object NtdFeedRepository {
             host == "facebook.com" || host == "www.facebook.com" || host == "x.com" || host == "www.x.com" ||
             host == "twitter.com" || host == "www.twitter.com" || host == "instagram.com" ||
             host == "www.instagram.com" || host == "youtube.com" || host == "www.youtube.com" ||
+            host == "linkedin.com" || host == "www.linkedin.com" ||
             host == "ganjingworld.com" || host == "www.ganjingworld.com") return true
         return isAllowedNtdHost(host)
     }
