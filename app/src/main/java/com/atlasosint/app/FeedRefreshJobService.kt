@@ -9,8 +9,12 @@ class FeedRefreshJobService : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         executor.execute {
-            FeedRepository.refresh(applicationContext)
-            jobFinished(params, false)
+            try {
+                FeedRepository.refresh(applicationContext)
+                PresidentialFeedRepository.refresh(applicationContext)
+            } finally {
+                jobFinished(params, false)
+            }
         }
         return true
     }
