@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>Example Atom</title><entry><title>Atom briefing</title><link rel="alternate" href="https://example.org/briefing/2"/><summary>Briefing summary.</summary><published>2026-12-22T08:30:00Z</published></entry></feed>

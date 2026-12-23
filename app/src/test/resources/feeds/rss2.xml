@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Example News</title><link>https://example.org/news</link><language>en</language><item><title>Field report</title><link>/news/report-1</link><description>Full report body.</description><pubDate>Tue, 22 Dec 2026 08:30:00 GMT</pubDate><enclosure url="/images/report.jpg" type="image/jpeg"/></item></channel></rss>
