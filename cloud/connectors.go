@@ -267,6 +267,7 @@ func sourceAdapterForURL(raw string) (string,string,string) {
 	u,err:=url.Parse(raw); if err!=nil { return "generic-http","","document" }
 	host:=strings.ToLower(u.Hostname()); path:=strings.ToLower(u.Path)
 	switch {
+	case (host=="youtube.com" || host=="www.youtube.com") && strings.Contains(path,"/feeds/videos.xml"): return "youtube-atom-feed","youtube","video"
 	case host=="catalog.data.gov": return "ckan-open-data-catalog","data.gov","dataset"
 	case host=="api.crossref.org": return "crossref-works","crossref","research"
 	case host=="api.openalex.org": return "openalex-works","openalex","research"
