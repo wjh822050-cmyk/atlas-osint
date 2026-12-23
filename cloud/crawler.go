@@ -148,9 +148,9 @@ func (s *State) crawlPages(ctx context.Context) {
 		}
 		if strings.Contains(lowerType, "html") || strings.Contains(lowerType, "xhtml") {
 			title, summary, text := extractPage(string(body))
-			if title != "" && len(text) >= 160 {
+			mediaURL, thumbnailURL, language := extractMediaMetadata(body, task.URL)
+			if title != "" && (len(text) >= 160 || mediaURL != "" || thumbnailURL != "") {
 				u, _ := url.Parse(task.URL)
-				mediaURL, thumbnailURL, language := extractMediaMetadata(body, task.URL)
 				resourceType := "article"
 				if mediaURL != "" || thumbnailURL != "" { resourceType = "media" }
 				article := Article{ID: task.URL, Title: title, Summary: summary, Body: text, URL: task.URL, Source: u.Scheme + "://" + u.Host, ResourceType: resourceType, MediaURL: mediaURL, ThumbnailURL: thumbnailURL, Language: language, CollectedAt: time.Now().UTC()}
@@ -206,4 +206,12 @@ func parseJSONFeed(body []byte, source string) []Article {
   out=append(out,Article{ID:link,Title:strings.TrimSpace(item.Title),Summary:summary,Body:bodyText,Author:author,URL:link,Source:source,Published:published,CollectedAt:time.Now().UTC()})
  }
  return out
+}
+
+func isPublicMediaHost(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	for _, domain := range []string{"youtube.com","youtu.be","youtube-nocookie.com","vimeo.com","dailymotion.com"} {
+		if host == domain || strings.HasSuffix(host, "."+domain) { return true }
+	}
+	return false
 }
