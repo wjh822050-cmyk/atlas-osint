@@ -24,7 +24,8 @@ object IswFeedRepository {
   Source("research","Research and analysis","posts"),
   Source("maps","Conflict maps and geospatial products","map"),
   Source("newsroom","Newsroom and media","newsroom"),
-  Source("pages","Public project and reference pages","pages")
+  Source("pages","Public project and reference pages","pages"),
+  Source("people","Public ISW staff and contributor profiles","people")
  )
  private val lock=Any()
 
@@ -101,7 +102,7 @@ object IswFeedRepository {
  private data class SourceResult(val source:Source,val items:List<IswItem>,val successfulPages:Int,val failed:Boolean,val nextCursor:Int)
 
  private fun fetchPage(source:Source,page:Int):List<IswItem> {
-  val url=URL("$BASE/\${source.endpoint}?per_page=$PAGE_SIZE&page=$page&_fields=id,date_gmt,modified_gmt,link,title,excerpt")
+  val url=URL("$BASE/${source.endpoint}?per_page=$PAGE_SIZE&page=$page&_fields=id,date_gmt,modified_gmt,link,title,excerpt")
   val c=(url.openConnection() as HttpURLConnection).apply {
    requestMethod="GET"; connectTimeout=10000; readTimeout=18000; instanceFollowRedirects=true
    setRequestProperty("User-Agent","ATLAS-OSINT-Android/1.0")
@@ -120,7 +121,7 @@ object IswFeedRepository {
     if(title.isBlank()) return@mapNotNull null
     val excerpt=renderedText(o.optJSONObject("excerpt")?.optString("rendered").orEmpty())
     val date=o.optString("date_gmt").ifBlank{o.optString("modified_gmt")}
-    IswItem("\${source.key}:\${o.optLong("id")}",source.label,title,link,excerpt.take(1200),parseDate(date))
+    IswItem("${source.key}:${o.optLong("id")}",source.label,title,link,excerpt.take(1200),parseDate(date))
    }
   } finally { c.disconnect() }
  }
@@ -130,7 +131,7 @@ object IswFeedRepository {
 
  private fun parseDate(value:String):Long {
   if(value.isBlank()) return 0L
-  return try { Instant.parse(if(value.endsWith("Z")) value else "\${value}Z").toEpochMilli() }
+  return try { Instant.parse(if(value.endsWith("Z")) value else "${value}Z").toEpochMilli() }
   catch(_:DateTimeParseException){0L}
  }
 }
