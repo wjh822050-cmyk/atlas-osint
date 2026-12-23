@@ -36,9 +36,8 @@ class MainActivity : Activity() {
 
     private fun showHome() {
         setContentView(createContentView())
-        scheduleTimelineRefresh()
+        cancelScheduledRefreshes()
         renderTimeline()
-        refreshAllSources()
     }
 
     private fun readUnifiedTimeline(): List<TimelineEntry> {
@@ -85,13 +84,13 @@ class MainActivity : Activity() {
             if (summary.isNotBlank()) card.addView(makeText(summary, 14f))
             timelineContainer.addView(card, itemLayoutParams())
         }
-        statusView.text = if (entries.isEmpty()) "正在加载公开信息…" else "共 ${entries.size} 条 · 所有来源合并 · 按时间倒序"
+        statusView.text = if (entries.isEmpty()) "尚无本地资料，请手动刷新" else "共 ${entries.size} 条 · 所有来源合并 · 按时间倒序"
     }
 
     private fun refreshAllSources() {
         if (!::refreshButton.isInitialized || !refreshButton.isEnabled) return
         refreshButton.isEnabled = false
-        statusView.text = "正在更新全部公开信息源…"
+        statusView.text = "正在并发更新全部公开信息源…"
         ioExecutor.execute {
             val batch = FeedRefreshCoordinator.refreshAll(applicationContext)
             runOnUiThread {
@@ -109,26 +108,13 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun scheduleTimelineRefresh() {
+    private fun cancelScheduledRefreshes() {
         val scheduler = getSystemService(android.content.Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
-
-        // Remove the previous seven per-source jobs before installing the single
-        // coordinator job. Source definitions and collection code are untouched.
-        for (legacyId in FeedRefreshJobService.JOB_ID until
+        // Cancel the coordinator job and all legacy per-source jobs. Refresh is manual-only.
+        for (jobId in FeedRefreshJobService.JOB_ID until
             FeedRefreshJobService.JOB_ID + FeedRefreshJobService.LEGACY_JOB_COUNT) {
-            scheduler.cancel(legacyId)
+            scheduler.cancel(jobId)
         }
-
-        val job = android.app.job.JobInfo.Builder(
-            FeedRefreshJobService.JOB_ID,
-            android.content.ComponentName(this, FeedRefreshJobService::class.java)
-        ).setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)
-            .setPersisted(true)
-            .setBackoffCriteria(60_000L, android.app.job.JobInfo.BACKOFF_POLICY_EXPONENTIAL)
-            // Android's minimum periodic job interval is 15 minutes.
-            .setPeriodic(15 * 60 * 1000L)
-            .build()
-        scheduler.schedule(job)
     }
 
     private fun createContentView(): ScrollView {
@@ -138,7 +124,7 @@ class MainActivity : Activity() {
         }
         content.addView(makeText("ATLAS OSINT", 23f, true))
         content.addView(makeText("全球公开信息时间线", 14f).apply { alpha = 0.75f })
-        statusView = makeText("正在读取本地资料…", 12f)
+        statusView = makeText("显示本地已保存资料；刷新仅由你手动触发", 12f)
         content.addView(statusView)
         refreshButton = Button(this).apply {
             text = "刷新全部来源"
