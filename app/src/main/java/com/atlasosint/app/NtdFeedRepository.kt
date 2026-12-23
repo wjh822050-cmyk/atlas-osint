@@ -46,12 +46,23 @@ object NtdFeedRepository {
     private data class Page(val language: String, val section: String, val url: String)
     private data class HtmlSource(val language: String, val host: String, val roots: List<Page>)
     private data class ApiSource(val language: String, val label: String, val endpoint: String)
+    private data class VideoSource(val language: String, val label: String, val channelId: String)
     private data class ParsedPage(val items: List<NtdItem>, val next: List<Page>)
 
     private val apiSources = listOf(
         ApiSource("fr", "NTD Français", "https://ntdtv.fr/wp-json/wp/v2/posts"),
         ApiSource("ko", "NTD 한국어", "https://www.ntdtv.kr/wp-json/wp/v2/posts"),
         ApiSource("he", "NTD עברית", "https://ntdtv.co.il/wp-json/wp/v2/posts")
+    )
+
+    // Verified official NTD YouTube channels. Their public Atom feeds expose new uploads.
+    private val videoSources = listOf(
+        VideoSource("en", "YouTube · NTD", "UC8Ioh4atNDO5a0Vy2qFmauQ"),
+        VideoSource("zh", "YouTube · 新唐人電視台", "UCdbvc-yJ4JQjNGTgFiJIZNA"),
+        VideoSource("ja", "YouTube · NTDTVJP", "UChqot50AxJ3BtvAXFXc-JYw"),
+        VideoSource("fr", "YouTube · NTD France", "UCIWw8PPP5OPNkDCLBrG9zVA"),
+        VideoSource("he", "YouTube · NTD Hebrew", "UCm5SSxaO740GEwbxNpZXLJQ"),
+        VideoSource("sv", "YouTube · NTD Sverige", "UCt44Rfi9o_ZrLZirVhY-ZjQ")
     )
 
     // Official public editions and public category/archive entry points discovered from NTD site navigation.
@@ -153,7 +164,12 @@ object NtdFeedRepository {
         )),
         HtmlSource("vi", "www.ntdvn.com", listOf(
             Page("vi", "NTD Tiếng Việt", "https://www.ntdvn.com/")
-        ))
+        )),
+        // Public Telegram previews are readable without joining private groups or signing in.
+        HtmlSource("en", "t.me", listOf(Page("en", "Telegram · NTD", "https://t.me/s/NTDNews"))),
+        HtmlSource("zh-TW", "t.me", listOf(Page("zh-TW", "Telegram · 新唐人電視台", "https://t.me/s/NTDChinese"))),
+        HtmlSource("he", "t.me", listOf(Page("he", "Telegram · NTD עברית", "https://t.me/s/NTD_Hebrew"))),
+        HtmlSource("fr", "t.me", listOf(Page("fr", "Telegram · NTD Français", "https://t.me/s/NTDFrancais")))
     )
 
     private val lock = Any()
@@ -187,6 +203,15 @@ object NtdFeedRepository {
                 succeeded++
                 items.forEach { merged.putIfAbsent(it.id, it) }
                 if (page == rssCursor && items.isNotEmpty()) prefs.edit().putInt(RSS_CURSOR, rssCursor + 1).apply()
+            } catch (_: Exception) { failed++ }
+        }
+
+        // Public video uploads from verified official NTD YouTube channels.
+        videoSources.forEach { source ->
+            try {
+                val items = fetchYoutubeRss(source)
+                succeeded++
+                items.forEach { merged.putIfAbsent(it.id, it) }
             } catch (_: Exception) { failed++ }
         }
 
@@ -292,6 +317,50 @@ object NtdFeedRepository {
             else -> "新唐人本次更新失败，已保留本地资料"
         }
         NtdRefreshResult(succeeded > 0, added, succeeded, failed, message)
+    }
+
+    private fun fetchYoutubeRss(source: VideoSource): List<NtdItem> {
+        val connection = open("https://www.youtube.com/feeds/videos.xml?channel_id=" + source.channelId)
+        try {
+            val parser = Xml.newPullParser()
+            parser.setInput(connection.inputStream, "UTF-8")
+            val out = mutableListOf<NtdItem>()
+            var inEntry = false
+            var tag = ""
+            var title = ""
+            var videoId = ""
+            var published = ""
+            var event = parser.eventType
+            while (event != XmlPullParser.END_DOCUMENT) {
+                when (event) {
+                    XmlPullParser.START_TAG -> {
+                        tag = parser.name.substringAfter(':').lowercase(Locale.ROOT)
+                        if (tag == "entry") {
+                            inEntry = true; title = ""; videoId = ""; published = ""
+                        }
+                    }
+                    XmlPullParser.TEXT, XmlPullParser.CDSECT -> if (inEntry) {
+                        when (tag) {
+                            "title" -> title += parser.text.orEmpty()
+                            "videoid" -> videoId += parser.text.orEmpty()
+                            "published", "updated" -> published += parser.text.orEmpty()
+                        }
+                    }
+                    XmlPullParser.END_TAG -> if (parser.name.equals("entry", true)) {
+                        val id = videoId.trim()
+                        val cleanTitle = clean(title)
+                        if (id.isNotBlank() && cleanTitle.isNotBlank()) {
+                            val link = "https://www.youtube.com/watch?v=" + id
+                            out.add(NtdItem("youtube:" + id, source.language, source.label,
+                                cleanTitle, link, "NTD 官方 YouTube 视频；公开订阅源条目。", parseDate(published)))
+                        }
+                        inEntry = false
+                    }
+                }
+                event = parser.next()
+            }
+            return out
+        } finally { connection.disconnect() }
     }
 
     private fun fetchWpPage(source: ApiSource, page: Int): List<NtdItem> {
@@ -400,6 +469,7 @@ object NtdFeedRepository {
             "es" -> u.host == "rumble.com" && Regex("/v[a-z0-9]+-[^/]+\\.html$").containsMatchIn(path)
             "vi" -> u.host.endsWith("ntdvn.com") &&
                 (Regex("/\\d{4}/\\d{2}/").containsMatchIn(path) || path.count { it == '-' } >= 2)
+            "en", "zh-TW", "he", "fr" -> u.host == "t.me" && Regex("/s/[^/]+/\\d+").containsMatchIn(path)
             else -> false
         }
     }
@@ -423,6 +493,7 @@ object NtdFeedRepository {
             "sv" -> host == "www.ntdtv.se" || host == "ntdtv.se"
             "es" -> host == "rumble.com" || host == "www.rumble.com"
             "vi" -> host == "www.ntdvn.com" || host == "ntdvn.com"
+            "en", "zh-TW", "he", "fr" -> host == "t.me" || host == "telegram.me"
             else -> false
         }
     }
