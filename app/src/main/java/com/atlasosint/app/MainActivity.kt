@@ -37,7 +37,7 @@ class MainActivity : Activity() {
         if (!::feedContainer.isInitialized) return
         val items = FeedRepository.readSaved(this)
         feedContainer.removeAllViews()
-        feedStatusView.text = if (items.isEmpty()) "暂无已保存帖子" else "已保存 ${items.size} 条 · 按发布时间排序"
+        feedStatusView.text = if (items.isEmpty()) "全部来源已清空" else "已保存 ${items.size} 条 · 按发布时间排序"
         items.forEach { item ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -80,7 +80,7 @@ class MainActivity : Activity() {
     private fun refreshTimeline() {
         if (!::feedRefreshButton.isInitialized) return
         feedRefreshButton.isEnabled = false
-        feedStatusView.text = "正在更新两个 X 账号…"
+        feedStatusView.text = "正在检查来源状态…"
         ioExecutor.execute {
             val result = runCatching { FeedRepository.refresh(this) }
                 .getOrElse { RefreshResult(false, message = it.message ?: "未知错误") }
@@ -118,19 +118,19 @@ class MainActivity : Activity() {
             setTypeface(null, Typeface.BOLD)
         })
         content.addView(TextView(this).apply {
-            text = "X 公开时间线"
+            text = "公开信息时间线"
             textSize = 20f
             setTypeface(null, Typeface.BOLD)
             setPadding(0, dp(24), 0, dp(6))
         })
         content.addView(TextView(this).apply {
-            text = "@sentdefender · @Osinttechnical"
+            text = "当前未启用任何信息来源"
             textSize = 13f
             alpha = 0.7f
             setPadding(0, 0, 0, dp(6))
         })
         feedStatusView = TextView(this).apply {
-            text = "正在读取已保存的订阅内容…"
+            text = "全部来源已清空；刷新机制保留"
             textSize = 13f
             setPadding(0, 0, 0, dp(8))
         }
