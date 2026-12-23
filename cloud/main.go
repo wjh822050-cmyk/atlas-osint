@@ -21,8 +21,11 @@ import (
 )
 
 type Source struct {
-	URL      string `json:"url"`
+	URL string `json:"url"`
 	Category string `json:"category"`
+	Adapter string `json:"adapter,omitempty"`
+	Platform string `json:"platform,omitempty"`
+	ResourceType string `json:"resource_type,omitempty"`
 	DiscoveredAt time.Time `json:"discovered_at"`
 	LastChecked time.Time `json:"last_checked,omitempty"`
 }
@@ -34,6 +37,11 @@ type Article struct {
 	Author string `json:"author,omitempty"`
 	URL string `json:"url"`
 	Source string `json:"source"`
+	Platform string `json:"platform,omitempty"`
+	ResourceType string `json:"resource_type,omitempty"`
+	MediaURL string `json:"media_url,omitempty"`
+	ThumbnailURL string `json:"thumbnail_url,omitempty"`
+	Language string `json:"language,omitempty"`
 	Published time.Time `json:"published,omitempty"`
 	CollectedAt time.Time `json:"collected_at"`
 }
@@ -148,7 +156,7 @@ func (s *State) addSource(raw, category string) {
 	u.Fragment=""; key:=u.String()
 	s.mu.Lock(); defer s.mu.Unlock()
 	if _,ok:=s.sources[key]; ok{return}
-	x:=Source{URL:key,Category:category,DiscoveredAt:time.Now().UTC()}; s.sources[key]=x; s.persist("sources.jsonl",x)
+	adapter, platform, kind := sourceAdapterForURL(key); x:=Source{URL:key,Category:category,Adapter:adapter,Platform:platform,ResourceType:kind,DiscoveredAt:time.Now().UTC()}; s.sources[key]=x; s.persist("sources.jsonl",x)
 }
 func isPublicIP(ip net.IP) bool {
 	return ip != nil && ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsLoopback() &&
