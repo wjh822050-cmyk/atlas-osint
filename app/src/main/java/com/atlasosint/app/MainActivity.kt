@@ -125,14 +125,21 @@ class MainActivity : Activity() {
 
     private fun scheduleTimelineRefresh() {
         val scheduler = getSystemService(android.content.Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
-        val job = android.app.job.JobInfo.Builder(
-            FeedRefreshJobService.JOB_ID,
-            android.content.ComponentName(this, FeedRefreshJobService::class.java)
-        ).setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)
-            .setPersisted(true)
-            .setPeriodic(15 * 60 * 1000L)
-            .build()
-        scheduler.schedule(job)
+        FeedRefreshJobService.SOURCE_IDS.forEach { sourceId ->
+            val extras = android.os.PersistableBundle().apply {
+                putInt(FeedRefreshJobService.EXTRA_SOURCE_ID, sourceId)
+            }
+            val job = android.app.job.JobInfo.Builder(
+                FeedRefreshJobService.JOB_ID_BASE + sourceId,
+                android.content.ComponentName(this, FeedRefreshJobService::class.java)
+            ).setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)
+                .setPersisted(true)
+                .setExtras(extras)
+                .setBackoffCriteria(30_000L, android.app.job.JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+                .setPeriodic(15 * 60 * 1000L)
+                .build()
+            scheduler.schedule(job)
+        }
     }
 
     private fun createContentView(): ScrollView {
