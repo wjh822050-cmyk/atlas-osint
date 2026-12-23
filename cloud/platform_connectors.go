@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/url"
+	"strconv"
 	"regexp"
 	"strings"
 	"time"
@@ -33,6 +34,8 @@ func arrayValue(v any) []any { a, _ := v.([]any); return a }
 func textValue(v any) string {
 	switch x := v.(type) {
 	case string: return strings.TrimSpace(x)
+	case float64: return strconv.FormatFloat(x, 'f', -1, 64)
+	case json.Number: return x.String()
 	case []any:
 		for _, item := range x { if s := textValue(item); s != "" { return s } }
 	case map[string]any:
