@@ -97,3 +97,18 @@ func TestCrawlerContextCancellationDuringHostWait(t *testing.T) {
 	if err!=context.Canceled {t.Fatalf("expected context cancellation, got %v",err)}
 	if time.Since(started)>100*time.Millisecond {t.Fatal("canceled host wait did not return promptly")}
 }
+
+func TestCollectionHTTPIntegrationDispatchesCSVAndJSONConnectors(t *testing.T) {
+	mux:=http.NewServeMux()
+	mux.HandleFunc("/robots.txt",func(w http.ResponseWriter,r *http.Request){_,_=io.WriteString(w,"User-agent: *\\nAllow: /\\n")})
+	mux.HandleFunc("/data.csv",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Content-Type","text/csv");_,_=io.WriteString(w,"title,url,description\\nCSV dataset item,https://atlas.test/csv-item,CSV source body\\n")})
+	mux.HandleFunc("/api.json",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Content-Type","application/json");_,_=io.WriteString(w,`{"results":[{"headline":"JSON API item","url":"https://atlas.test/json-item","summary":"JSON source body"}]}`)})
+	server:=httptest.NewServer(mux);defer server.Close()
+	s:=newIntegrationState(t,server)
+	s.addSource("https://atlas.test/data.csv","dataset")
+	s.addSource("https://atlas.test/api.json","api")
+	s.collect(context.Background())
+	if len(s.articles)!=2 {t.Fatalf("expected two normalized connector articles, got %d: %#v",len(s.articles),s.articles)}
+	if _,ok:=s.articles["https://atlas.test/csv-item"];!ok {t.Fatal("CSV connector result missing")}
+	if _,ok:=s.articles["https://atlas.test/json-item"];!ok {t.Fatal("JSON connector result missing")}
+}
