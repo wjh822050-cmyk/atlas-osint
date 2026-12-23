@@ -88,7 +88,7 @@ func worldBankConnector() SourceConnector {
 		if json.Unmarshal(rows[1],&records)!=nil{return nil}; out:=[]Article{}
 		for _,m:=range records { country:=nestedText(mapValue(m["country"]),"value"); indicator:=nestedText(mapValue(m["indicator"]),"value"); date:=nestedText(m,"date"); value:=textValue(m["value"]); if country=="" || indicator=="" || date=="" {continue}
 			title:=indicator+" — "+country+" ("+date+")"; summary:="Value: "+value
-			a:=newPlatformArticle(source,"world-bank","dataset-observation",title,source,summary,"World Bank",parseFeedTime(date)); a.ResourceType="dataset-observation"; out=append(out,a)
+			a:=newPlatformArticle(source,"world-bank","dataset-observation",title,source,summary,"World Bank",parseFeedTime(date)); a.ID=source+"|"+country+"|"+indicator+"|"+date; a.ResourceType="dataset-observation"; out=append(out,a)
 		}; return out
 	}}
 }
