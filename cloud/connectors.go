@@ -246,7 +246,7 @@ func parseWithConnectors(body []byte,contentType,source string) []Article {
 }
 
 var (
-	ogImageRE = regexp.MustCompile(`(?is)<meta[^>]+(?:property|name)=["']og:image["'][^>]+content=["']([^"']+)["']`)
+	ogImageRE = regexp.MustCompile(`(?is)<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]+content=["']([^"']+)["']`)
 	ogVideoRE = regexp.MustCompile(`(?is)<meta[^>]+(?:property|name)=["']og:video(?::url)?["'][^>]+content=["']([^"']+)["']`)
 	ogLanguageRE = regexp.MustCompile(`(?is)<html[^>]+lang=["']([^"']+)["']`)
 )
