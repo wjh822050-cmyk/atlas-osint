@@ -28,11 +28,14 @@ The service binds to 127.0.0.1:8080 on the host by default. Put a TLS reverse pr
 - Scheduled discovery and collection loops.
 - Seeded bootstrap domains, HTML RSS/Atom autodiscovery.
 - Extensible source connector registry for RSS, Atom, JSON Feed, generic JSON API documents, embedded JSON-LD, CSV datasets, iCalendar events, HTML pages and Sitemap crawling.
+- Specialized public API adapters for Crossref, OpenAlex, USGS GeoJSON, NASA EONET, Mastodon public timelines and Bluesky public search results.
+- Structured-link autodiscovery for RSS/Atom, JSON Feed, ActivityPub JSON, GeoJSON, CSV, iCalendar and explicitly declared JSON API links.
+- Normalized resource metadata for platform, resource type, public media URL, thumbnail URL and page language; Open Graph metadata is extracted during collection and page crawling.
 - Bounded response size, request timeout, redirect limit and private/local IP rejection.
 - Health endpoint, container restart policy and CI tests.
 
 ## Important scope boundary
 
-This is the first integrated cloud runtime, not a claim of complete global coverage. The seed list is only a bootstrap. Discovery is limited to publicly reachable links and feeds found from those seeds; it is not a universal web index. Search-engine connectors, social-platform public interfaces, document extraction, richer sitemap crawling, language processing, entity/event correlation, authentication, retention controls, and Android-to-cloud configuration remain follow-up engineering. Respect robots.txt, site terms, copyright, rate limits and access controls; do not bypass logins or paywalls.
+This is the first integrated cloud runtime, not a claim of complete global coverage. The seed list is only a bootstrap. Discovery is limited to publicly reachable links and feeds found from those seeds; it is not a universal web index. Coverage remains adapter-scoped, not universal: Bluesky search is query-scoped, Mastodon public timelines are instance-scoped, and YouTube media discovery requires public channel/video links or feeds. Private posts, authenticated timelines, login walls and paywalls are not accessed. Broader government catalog adapters, additional social/video providers, document/PDF extraction, language processing, entity/event correlation, authentication, retention controls, and Android-to-cloud configuration remain follow-up engineering. Respect robots.txt, site terms, copyright, rate limits and access controls; do not bypass logins or paywalls.
 
 Data is stored under the persistent `/data` volume. Back up that volume before upgrades. The crawler task journal is append-only; journal compaction and queue observability are follow-up work.
