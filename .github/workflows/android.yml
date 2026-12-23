@@ -49,13 +49,13 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           mkdir -p dist
-          cp "$APK" dist/atlas-osint-empty-shell-debug.apk
+          cp "$APK" dist/atlas-osint-cloud-timeline-debug.apk
           sha256sum dist/atlas-osint-empty-shell-debug.apk | tee dist/SHA256SUMS.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          name: atlas-osint-empty-shell-debug
+          name: atlas-osint-cloud-timeline-debug
           path: dist/*
           if-no-files-found: error
           retention-days: 30
