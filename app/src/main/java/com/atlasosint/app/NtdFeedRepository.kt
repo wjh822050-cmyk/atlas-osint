@@ -468,14 +468,15 @@ object NtdFeedRepository {
         if ((u.host == "t.me" || u.host == "telegram.me") &&
             Regex("/s/[^/]+/\\d+").containsMatchIn(path)) return true
         return when (language) {
-            "en" -> u.host.endsWith("ntd.com") && Regex("_\\d+\\.html$").containsMatchIn(path)
+            "en" -> (u.host.endsWith("ntd.com") && Regex("_\\d+\\.html$").containsMatchIn(path)) ||
+                (u.host == "rumble.com" && Regex("/v[a-z0-9]+-[^/]+\\.html$").containsMatchIn(path))
             "zh-TW", "zh-CN" -> u.host.endsWith("ntdtv.com") &&
                 Regex("/(b5|gb)/\\d{4}/\\d{2}/\\d{2}/a\\d+\\.html$").containsMatchIn(path)
             "ru" -> u.host == "ntdtv.ru" && Regex("/\\d{4,}-[^/]+$").containsMatchIn(path)
             "ja" -> u.host.endsWith("ntdtv.jp") &&
                 (Regex("/\\d{4}/\\d{2}/\\d+/?$").containsMatchIn(path) || u.query.orEmpty().contains("p="))
             "sv" -> u.host.endsWith("ntdtv.se") && path.startsWith("/news/") && path.length > 7
-            "en", "es", "he" -> u.host == "rumble.com" && Regex("/v[a-z0-9]+-[^/]+\\.html$").containsMatchIn(path)
+            "es", "he" -> u.host == "rumble.com" && Regex("/v[a-z0-9]+-[^/]+\\.html$").containsMatchIn(path)
             "vi" -> u.host.endsWith("ntdvn.com") &&
                 (Regex("/\\d{4}/\\d{2}/").containsMatchIn(path) || path.count { it == '-' } >= 2)
             else -> false
@@ -493,14 +494,13 @@ object NtdFeedRepository {
 
     private fun allowedHost(value: String, language: String): Boolean {
         val host = runCatching { URL(value).host.lowercase(Locale.ROOT) }.getOrDefault("")
-        if (host == "t.me" || host == "telegram.me") return true
+        if (host == "t.me" || host == "telegram.me" || host == "rumble.com" || host == "www.rumble.com") return true
         return when (language) {
             "en" -> host == "www.ntd.com" || host == "ntd.com"
             "zh-TW", "zh-CN" -> host == "www.ntdtv.com" || host == "ntdtv.com"
             "ru" -> host == "ntdtv.ru" || host == "www.ntdtv.ru"
             "ja" -> host == "www.ntdtv.jp" || host == "ntdtv.jp"
             "sv" -> host == "www.ntdtv.se" || host == "ntdtv.se"
-            "en", "es", "he" -> host == "rumble.com" || host == "www.rumble.com"
             "vi" -> host == "www.ntdvn.com" || host == "ntdvn.com"
             else -> false
         }
