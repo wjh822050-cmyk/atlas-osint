@@ -150,7 +150,7 @@ func (s *State) crawlPages(ctx context.Context) {
 			title, summary, text := extractPage(string(body))
 			if title != "" && len(text) >= 160 {
 				u, _ := url.Parse(task.URL)
-				mediaURL, thumbnailURL, language := extractMediaMetadata(body)
+				mediaURL, thumbnailURL, language := extractMediaMetadata(body, task.URL)
 				resourceType := "article"
 				if mediaURL != "" || thumbnailURL != "" { resourceType = "media" }
 				article := Article{ID: task.URL, Title: title, Summary: summary, Body: text, URL: task.URL, Source: u.Scheme + "://" + u.Host, ResourceType: resourceType, MediaURL: mediaURL, ThumbnailURL: thumbnailURL, Language: language, CollectedAt: time.Now().UTC()}
