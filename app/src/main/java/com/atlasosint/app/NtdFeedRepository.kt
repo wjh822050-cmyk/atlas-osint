@@ -43,7 +43,7 @@ object NtdFeedRepository {
     private const val RSS_CURSOR = "rss_cursor"
     private const val ROOT_CURSOR = "html_root_cursor"
     private const val MAX_HTML_PAGES = 120
-    private const val MAX_SITEMAP_ENTRIES = 200
+    private const val MAX_SITEMAP_ENTRIES = 50
     private const val MAX_ITEMS = 30000
     private const val PAGE_SIZE = 100
 
@@ -51,6 +51,7 @@ object NtdFeedRepository {
     private data class HtmlSource(val language: String, val host: String, val roots: List<Page>)
     private data class ApiSource(val language: String, val label: String, val endpoint: String)
     private data class VideoSource(val language: String, val label: String, val channelId: String)
+    private data class SiteSource(val language: String, val label: String, val host: String)
     private data class ParsedPage(val items: List<NtdItem>, val next: List<Page>)
     private data class PageFetchResult(val page: Page, val parsed: ParsedPage?, val failed: Boolean)
     private val pageExecutor = Executors.newFixedThreadPool(8)
@@ -75,7 +76,8 @@ object NtdFeedRepository {
         SiteSource("id", "NTD Indonesia", "ntdindonesia.com"),
         SiteSource("uk", "NTD Україна", "ntdtv.com.ua"),
         SiteSource("he", "NTD עברית", "ntdtv.co.il"),
-        SiteSource("sv", "NTD Sverige", "ntdtv.se")
+        SiteSource("sv", "NTD Sverige", "ntdtv.se"),
+        SiteSource("en", "NTD Canada", "ntdtv.ca")
     )
 
     // Verified official NTD YouTube channels. Their public Atom feeds expose new uploads.
@@ -247,7 +249,6 @@ object NtdFeedRepository {
             Page("fr", "Nouvel Angle", "https://ntdtv.fr/nouvel-angle/"),
             Page("fr", "Héritages", "https://ntdtv.fr/heritages/")
         )),
-        HtmlSource("ko", "www.ntdtv.kr", listOf(Page("ko", "NTD 한국어", "https://www.ntdtv.kr/"))),
         HtmlSource("he", "ntdtv.co.il", listOf(
             Page("he", "NTD עברית", "https://ntdtv.co.il/"),
             Page("he", "Israel", "https://ntdtv.co.il/category/israel"),
@@ -282,14 +283,9 @@ object NtdFeedRepository {
         HtmlSource("zh-TW", "facebook.com", listOf(Page("zh-TW", "Facebook · NTD Chinese", "https://www.facebook.com/ntdchinese"))),
         HtmlSource("zh-TW", "youtube.com", listOf(Page("zh-TW", "YouTube · NTD Chinese", "https://www.youtube.com/ntdchinese"))),
         HtmlSource("he", "facebook.com", listOf(Page("he", "Facebook · NTD Hebrew", "https://www.facebook.com/ntdhebrew"))),
-        HtmlSource("sv", "facebook.com", listOf(Page("sv", "Facebook · NTD Sverige", "https://www.facebook.com/NTDNyheterSverige/")))
-        HtmlSource("en", "facebook.com", listOf(Page("en", "Facebook · NTD", "https://www.facebook.com/NTDTelevision"))),
-        HtmlSource("en", "x.com", listOf(Page("en", "X · NTD News", "https://x.com/NTDNews"))),
-        HtmlSource("en", "instagram.com", listOf(Page("en", "Instagram · NTD News", "https://www.instagram.com/ntdnews/"))),
-        HtmlSource("zh-TW", "facebook.com", listOf(Page("zh-TW", "Facebook · NTDChinese", "https://www.facebook.com/NTDChinese/"))),
+        HtmlSource("sv", "facebook.com", listOf(Page("sv", "Facebook · NTD Sverige", "https://www.facebook.com/NTDNyheterSverige/"))),
         HtmlSource("zh-TW", "x.com", listOf(Page("zh-TW", "X · NTDChinese", "https://x.com/NTDChinese"))),
         HtmlSource("he", "x.com", listOf(Page("he", "X · NTD Hebrew", "https://x.com/NTDHEBREW"))),
-        HtmlSource("he", "facebook.com", listOf(Page("he", "Facebook · NTD Hebrew", "https://www.facebook.com/ntdhebrew/"))),
         HtmlSource("he", "youtube.com", listOf(Page("he", "YouTube · NTD Hebrew", "https://www.youtube.com/@ntdhebrew"))),
         HtmlSource("es", "x.com", listOf(Page("es", "X · NTD Español", "https://x.com/NTD_Esp"))),
         HtmlSource("es", "facebook.com", listOf(Page("es", "Facebook · NTD Español", "https://www.facebook.com/NTDespanol/"))),
@@ -383,7 +379,6 @@ object NtdFeedRepository {
         }
         val seeded = prefs.getBoolean("html_seeded", false)
         if (!seeded) {
-            htmlSources.forEach { source -> source.roots.forEach { frontier.addLast(it) } }
             siteSources.forEach { source ->
                 val base = "https://" + source.host
                 listOf("/robots.txt", "/sitemap.xml", "/sitemap_index.xml", "/wp-sitemap.xml").forEach { suffix ->
@@ -391,6 +386,7 @@ object NtdFeedRepository {
                         if (suffix == "/robots.txt") "robots" else "sitemap"))
                 }
             }
+            htmlSources.forEach { source -> source.roots.forEach { frontier.addLast(it) } }
             prefs.edit().putBoolean("html_seeded", true).apply()
         } else {
             // Rotate through official roots while preserving the sitemap/article history frontier.

@@ -23,15 +23,15 @@ The GitHub Actions workflow builds and verifies the debug APK on pushes to `main
 - Refreshes recent entries and progressively scans older archive pages while preserving locally saved history.
 
 
-## NTD Television multilingual public sources
+## NTD Television — multilingual public-source coverage
 
-- Integrates Traditional and Simplified Chinese, English, French, Russian, Japanese, Korean, Hebrew, Swedish and Spanish public editions; Vietnamese remains a retryable official entry but returned HTTP 520 during verification.
-- Uses official RSS, first-party WordPress REST APIs, public category/archive pages, and verified public YouTube Atom feeds (English, Chinese, Japanese, French, Hebrew and Swedish).
-- Adds public Telegram previews for English, Chinese, French and Hebrew, plus public Rumble channels for English, Spanish and Hebrew.
-- Collects publicly exposed articles, program/video listings and platform post metadata; stores original-language title, language, section, publication time when supplied, excerpt and canonical source URL; deduplicates and preserves local history.
-- HTML archive discovery advances through a persisted frontier in batches to avoid a large first-run request burst.
-- YouTube's public Atom feed provides recent uploads, not a complete historical video archive. Social pages requiring sign-in, paid access or other access controls are not bypassed. Persian was referenced in older NTD descriptions but no current official public Persian endpoint was verified in this pass.
-
+- Official NTD editions and regional sites: English, Traditional/Simplified Chinese, Asia-Pacific Chinese, French, Russian, Japanese, Korean, Vietnamese, Indonesian, Ukrainian, Hebrew and Swedish; the Canadian English site is included separately.
+- Discover public sitemap declarations from robots.txt and common sitemap indexes; follow nested sitemaps and persist historical URL cursors instead of relying only on manually selected category pages.
+- Parse public article metadata and body excerpts plus video/image/news sitemap metadata; crawl public section links, program pages, livestream/TV schedules and archive pagination.
+- Add official public video sources: NTD YouTube channels, NTD Asia-Pacific channel and NTD Spanish public playlist; add public Rumble, Telegram, Facebook, X, Instagram and Gan Jing World profile/page entry points.
+- Use first-party public WordPress APIs where available, with sitemap/HTML discovery as the cross-site fallback. Preserve original language, section, title, publication time, excerpt and canonical URL; deduplicate and retain local history.
+- HTML/sitemap crawling uses 8 concurrent workers, up to 120 pages per manual refresh, and persisted sitemap cursors. This is the complete source-discovery implementation; archive backfill continues through the saved queue.
+- Collect only publicly accessible material. Sign-in-only, paid/subscriber-only, blocked or access-controlled content is not bypassed. A platform's public feed may expose recent posts rather than its complete historical archive.
 
 ## Reuters multilingual public-source discovery
 
