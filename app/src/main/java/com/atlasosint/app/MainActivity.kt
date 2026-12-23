@@ -12,6 +12,8 @@ import android.widget.TextView
 import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 class MainActivity : Activity() {
     private val ioExecutor = Executors.newSingleThreadExecutor()
@@ -21,23 +23,20 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Remove the obsolete investigation-task database left by earlier app versions.
-        deleteDatabase("atlas_research.db")
+        FeedRepository.clearLegacyXData(this)
         showHome()
     }
 
     private fun showHome() {
         setContentView(createContentView())
-        scheduleTimelineRefresh()
         renderSavedTimeline()
-        refreshTimeline()
     }
 
     private fun renderSavedTimeline() {
         if (!::feedContainer.isInitialized) return
         val items = FeedRepository.readSaved(this)
         feedContainer.removeAllViews()
-        feedStatusView.text = if (items.isEmpty()) "暂无已保存帖子" else "已保存 ${items.size} 条 · 按发布时间排序"
+        feedStatusView.text = if (items.isEmpty()) "暂无已保存内容 · 点击手动刷新" else "本地已有 ${items.size} 条内容 · 按发布时间排序"
         items.forEach { item ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -62,7 +61,7 @@ class MainActivity : Activity() {
                 DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.publishedAt))
             } else "时间未知"
             card.addView(TextView(this).apply {
-                text = "@${item.account} · $date"
+                text = "${item.account} · $date"
                 textSize = 12f
                 alpha = 0.7f
                 setPadding(0, dp(6), 0, dp(6))
@@ -78,33 +77,27 @@ class MainActivity : Activity() {
     }
 
     private fun refreshTimeline() {
-        if (!::feedRefreshButton.isInitialized) return
+        if (!::feedRefreshButton.isInitialized || !feedRefreshButton.isEnabled) return
         feedRefreshButton.isEnabled = false
-        feedStatusView.text = "正在更新两个 X 账号…"
+        feedStatusView.text = "正在手动刷新 NTD 相关公开内容…"
         ioExecutor.execute {
-            val result = runCatching { FeedRepository.refresh(this) }
-                .getOrElse { RefreshResult(false, message = it.message ?: "未知错误") }
+            val result = runCatching { FeedRepository.refresh(applicationContext) }
+                .getOrElse {
+                    val message = if (it is TimeoutException) "采集超时，请检查网络后重试" else (it.message ?: "未知错误")
+                    RefreshResult(false, message = message)
+                }
             runOnUiThread {
                 if (isFinishing || isDestroyed || !::feedContainer.isInitialized) return@runOnUiThread
                 renderSavedTimeline()
+                val total = FeedRepository.readSaved(this).size
                 feedStatusView.text = if (result.success) {
-                    "${result.message} · 新增 ${result.added} 条 · 共 ${FeedRepository.readSaved(this).size} 条"
-                } else result.message
+                    "刷新完成 · 新增 ${result.added} 条 · 共 $total 条"
+                } else {
+                    "刷新未完成 · ${result.message}"
+                }
                 feedRefreshButton.isEnabled = true
             }
         }
-    }
-
-    private fun scheduleTimelineRefresh() {
-        val scheduler = getSystemService(android.content.Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
-        val job = android.app.job.JobInfo.Builder(
-            FeedRefreshJobService.JOB_ID,
-            android.content.ComponentName(this, FeedRefreshJobService::class.java)
-        ).setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)
-            .setPersisted(true)
-            .setPeriodic(15 * 60 * 1000L)
-            .build()
-        scheduler.schedule(job)
     }
 
     private fun createContentView(): ScrollView {
@@ -118,25 +111,25 @@ class MainActivity : Activity() {
             setTypeface(null, Typeface.BOLD)
         })
         content.addView(TextView(this).apply {
-            text = "X 公开时间线"
+            text = "公开信息时间线"
             textSize = 20f
             setTypeface(null, Typeface.BOLD)
             setPadding(0, dp(24), 0, dp(6))
         })
         content.addView(TextView(this).apply {
-            text = "@sentdefender · @Osinttechnical"
+            text = "NTD 情报需求相关内容"
             textSize = 13f
             alpha = 0.7f
             setPadding(0, 0, 0, dp(6))
         })
         feedStatusView = TextView(this).apply {
-            text = "正在读取已保存的订阅内容…"
+            text = "正在读取本地内容…"
             textSize = 13f
             setPadding(0, 0, 0, dp(8))
         }
         content.addView(feedStatusView)
         feedRefreshButton = Button(this).apply {
-            text = "立即更新时间线"
+            text = "手动刷新"
             setOnClickListener { refreshTimeline() }
         }
         content.addView(feedRefreshButton)
