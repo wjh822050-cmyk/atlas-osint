@@ -36,7 +36,7 @@ func (s *State) fetch(ctx context.Context, raw string) ([]byte,string,error) {
 }
 
 func (s *State) waitHost(ctx context.Context,u *url.URL,delay time.Duration) error {
-	if s.queue != nil { return s.queue.ReserveHost(ctx, strings.ToLower(u.Scheme+"://"+u.Host), delay) }
+	if s.queue != nil { return s.queue.ReserveHost(ctx, strings.ToLower(u.Host), delay) }
 	host:=strings.ToLower(u.Host)
 	s.pageMu.Lock(); next:=s.hostNext[host]; now:=time.Now(); wait:=time.Duration(0)
 	if next.After(now) {wait=next.Sub(now)}
