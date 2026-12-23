@@ -28,7 +28,6 @@ class MainActivity : Activity() {
 
     private fun showHome() {
         setContentView(createContentView())
-        scheduleTimelineRefresh()
         renderSavedTimeline()
         refreshTimeline()
     }
@@ -77,7 +76,7 @@ class MainActivity : Activity() {
                 DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.publishedAt))
             } else "时间未知"
             card.addView(TextView(this).apply {
-                text = "@${item.account} · $date"
+                text = date
                 textSize = 12f
                 alpha = 0.7f
                 setPadding(0, dp(6), 0, dp(6))
@@ -95,7 +94,7 @@ class MainActivity : Activity() {
     private fun refreshTimeline() {
         if (!::feedRefreshButton.isInitialized) return
         feedRefreshButton.isEnabled = false
-        feedStatusView.text = "正在更新两个 X 账号…"
+        feedStatusView.text = "正在检查公开信息来源…"
         ioExecutor.execute {
             val result = runCatching { FeedRepository.refresh(this) }
                 .getOrElse { RefreshResult(false, message = it.message ?: "未知错误") }
@@ -110,18 +109,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun scheduleTimelineRefresh() {
-        val scheduler = getSystemService(android.content.Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
-        val job = android.app.job.JobInfo.Builder(
-            FeedRefreshJobService.JOB_ID,
-            android.content.ComponentName(this, FeedRefreshJobService::class.java)
-        ).setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)
-            .setPersisted(true)
-            .setPeriodic(15 * 60 * 1000L)
-            .build()
-        scheduler.schedule(job)
-    }
-
     private fun createContentView(): ScrollView {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -133,13 +120,13 @@ class MainActivity : Activity() {
             setTypeface(null, Typeface.BOLD)
         })
         content.addView(TextView(this).apply {
-            text = "X 公开时间线 · 按时间排序"
+            text = "公开信息时间线"
             textSize = 20f
             setTypeface(null, Typeface.BOLD)
             setPadding(0, dp(24), 0, dp(6))
         })
         content.addView(TextView(this).apply {
-            text = "@sentdefender · @Osinttechnical"
+            text = ""
             textSize = 13f
             alpha = 0.7f
             setPadding(0, 0, 0, dp(6))
