@@ -75,8 +75,9 @@ object NtdPublicSourceRepository {
                 val page = startPage + offset
                 val result = fetchWordPressPage(source, page)
                 if (result != null) {
-                    result.items.forEach { merged.putIfAbsent(it.id, it) }
-                    found += result.items.size
+                    val relevant = result.items.filter { NtdIntelligenceScope.isRelevant(it.title, it.description) }
+                    relevant.forEach { merged.putIfAbsent(it.id, it) }
+                    found += relevant.size
                     sourceSucceeded = true
                     val next = if (page >= result.totalPages) 1 else page + 1
                     cursors.put(source.key, next)
@@ -84,13 +85,12 @@ object NtdPublicSourceRepository {
                 } else {
                     if (offset == 0) {
                         val rssItems = fetchRss(source)
-                        rssItems.forEach { merged.putIfAbsent(it.id, it) }
-                        found += rssItems.size
-                        if (rssItems.isNotEmpty()) sourceSucceeded = true
-                        val sitemapItems = if (rssItems.isEmpty()) fetchSitemapIndex(source) else emptyList()
-                        sitemapItems.forEach { merged.putIfAbsent(it.id, it) }
-                        found += sitemapItems.size
-                        if (sitemapItems.isNotEmpty()) sourceSucceeded = true
+                        val relevantRss = rssItems.filter { NtdIntelligenceScope.isRelevant(it.title, it.description) }
+                        relevantRss.forEach { merged.putIfAbsent(it.id, it) }
+                        found += relevantRss.size
+                        if (relevantRss.isNotEmpty()) sourceSucceeded = true
+                        // Sitemap URLs alone do not provide enough evidence to qualify an item.
+                        // Do not store slug-only archive entries as intelligence content.
                     }
                     break
                 }
