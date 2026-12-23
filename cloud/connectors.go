@@ -115,7 +115,7 @@ func firstJSONText(row map[string]any,keys ...string) string {
 }
 
 type jsonLDConnector struct{}
-var jsonLDScriptRE=regexp.MustCompile("(?is)<script[^>]*type=[\\\"']application/ld\\\\+json[\\\"'][^>]*>(.*?)</script>")
+var jsonLDScriptRE=regexp.MustCompile(`(?is)<script[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>`)
 func (jsonLDConnector) Name() string { return "json-ld" }
 func (jsonLDConnector) Match(contentType,source string,body []byte) bool { return jsonLDScriptRE.Match(body) }
 func (jsonLDConnector) Parse(body []byte,source string) []Article {
