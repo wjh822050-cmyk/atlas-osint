@@ -54,6 +54,9 @@ class MainActivity : Activity() {
         ObserverFeedRepository.readSaved(this).forEach { item ->
             entries += TimelineEntry(item.id, item.title, "观察者网 · ${item.section}", item.description, item.link, item.publishedAt)
         }
+        IswFeedRepository.readSaved(this).forEach { item ->
+            entries += TimelineEntry(item.id, item.title, "ISW · ${item.section}", item.description, item.link, item.publishedAt)
+        }
         return entries
             .distinctBy { it.link.ifBlank { "${it.source}:${it.id}" } }
             .sortedWith(compareByDescending<TimelineEntry> { it.publishedAt > 0L }.thenByDescending { it.publishedAt })
@@ -96,6 +99,9 @@ class MainActivity : Activity() {
             runCatching { ObserverFeedRepository.refresh(this) }
                 .onSuccess { results += "观察者网：${it.message}（新增 ${it.added}）" }
                 .onFailure { results += "观察者网：${it.message ?: "更新失败"}" }
+            runCatching { IswFeedRepository.refresh(this) }
+                .onSuccess { results += "ISW：${it.message}（新增 ${it.added}）" }
+                .onFailure { results += "ISW：${it.message ?: "更新失败"}" }
             runOnUiThread {
                 if (isFinishing || isDestroyed || !::timelineContainer.isInitialized) return@runOnUiThread
                 renderTimeline()
