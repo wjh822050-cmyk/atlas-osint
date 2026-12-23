@@ -10,6 +10,9 @@ import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import java.net.HttpURLConnection
 import java.net.URL
+import java.io.StringReader
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import java.text.SimpleDateFormat
 import java.util.ArrayDeque
 import java.util.Locale
@@ -39,20 +42,40 @@ object NtdFeedRepository {
     private const val API_CURSORS = "api_cursors"
     private const val RSS_CURSOR = "rss_cursor"
     private const val ROOT_CURSOR = "html_root_cursor"
-    private const val MAX_HTML_PAGES = 24
+    private const val MAX_HTML_PAGES = 120
+    private const val MAX_SITEMAP_ENTRIES = 200
     private const val MAX_ITEMS = 30000
     private const val PAGE_SIZE = 100
 
-    private data class Page(val language: String, val section: String, val url: String)
+    private data class Page(val language: String, val section: String, val url: String, val kind: String = "html", val cursor: Int = 0)
     private data class HtmlSource(val language: String, val host: String, val roots: List<Page>)
     private data class ApiSource(val language: String, val label: String, val endpoint: String)
     private data class VideoSource(val language: String, val label: String, val channelId: String)
     private data class ParsedPage(val items: List<NtdItem>, val next: List<Page>)
+    private data class PageFetchResult(val page: Page, val parsed: ParsedPage?, val failed: Boolean)
+    private val pageExecutor = Executors.newFixedThreadPool(8)
 
     private val apiSources = listOf(
         ApiSource("fr", "NTD Français", "https://ntdtv.fr/wp-json/wp/v2/posts"),
-        ApiSource("ko", "NTD 한국어", "https://www.ntdtv.kr/wp-json/wp/v2/posts"),
+        ApiSource("ko", "NTD 한국어", "https://www.ntdtv.co.kr/wp-json/wp/v2/posts"),
         ApiSource("he", "NTD עברית", "https://ntdtv.co.il/wp-json/wp/v2/posts")
+    )
+
+    // Official regional editions listed by NTD's own language directory.
+    // robots.txt and sitemap discovery cover all public site sections and archive URLs.
+    private val siteSources = listOf(
+        SiteSource("en", "NTD English", "ntd.com"),
+        SiteSource("zh-TW", "新唐人正體/簡體中文", "ntdtv.com"),
+        SiteSource("zh-TW", "新唐人亞太台", "ntdtv.com.tw"),
+        SiteSource("fr", "NTD Français", "ntdtv.fr"),
+        SiteSource("ru", "NTD Русский", "ntdtv.ru"),
+        SiteSource("ja", "NTD 日本語", "ntdtv.jp"),
+        SiteSource("ko", "NTD 한국어", "ntdtv.co.kr"),
+        SiteSource("vi", "NTD Tiếng Việt", "ntdvn.net"),
+        SiteSource("id", "NTD Indonesia", "ntdindonesia.com"),
+        SiteSource("uk", "NTD Україна", "ntdtv.com.ua"),
+        SiteSource("he", "NTD עברית", "ntdtv.co.il"),
+        SiteSource("sv", "NTD Sverige", "ntdtv.se")
     )
 
     // Verified official NTD YouTube channels. Their public Atom feeds expose new uploads.
@@ -62,7 +85,9 @@ object NtdFeedRepository {
         VideoSource("ja", "YouTube · NTDTVJP", "UChqot50AxJ3BtvAXFXc-JYw"),
         VideoSource("fr", "YouTube · NTD France", "UCIWw8PPP5OPNkDCLBrG9zVA"),
         VideoSource("he", "YouTube · NTD Hebrew", "UCm5SSxaO740GEwbxNpZXLJQ"),
-        VideoSource("sv", "YouTube · NTD Sverige", "UCt44Rfi9o_ZrLZirVhY-ZjQ")
+        VideoSource("sv", "YouTube · NTD Sverige", "UCt44Rfi9o_ZrLZirVhY-ZjQ"),
+        VideoSource("zh-TW", "YouTube · 新唐人亞太台", "UCi4AGjvmSMB9Nn6oyFPYPeQ"),
+        VideoSource("es", "YouTube · NTD en español", "PLGSj1dfd-y7ExolbabFRP20sNpdqnDNA")
     )
 
     // Official public editions and public category/archive entry points discovered from NTD site navigation.
@@ -204,8 +229,15 @@ object NtdFeedRepository {
             Page("es", "NTD en español", "https://rumble.com/c/NTDEspanol"),
             Page("es", "NTD en español · Videos", "https://rumble.com/c/NTDEspanol/videos")
         )),
-        HtmlSource("vi", "www.ntdvn.com", listOf(
-            Page("vi", "NTD Tiếng Việt", "https://www.ntdvn.com/")
+        HtmlSource("vi", "www.ntdvn.net", listOf(
+            Page("vi", "NTD Tiếng Việt", "https://www.ntdvn.net/")
+        )),
+        HtmlSource("ko", "www.ntdtv.co.kr", listOf(Page("ko", "NTD 한국어", "https://www.ntdtv.co.kr/"))),
+        HtmlSource("id", "ntdindonesia.com", listOf(Page("id", "NTD Indonesia", "https://ntdindonesia.com/"))),
+        HtmlSource("uk", "ntdtv.com.ua", listOf(Page("uk", "NTD Україна", "https://ntdtv.com.ua/"))),
+        HtmlSource("zh-TW", "www.ntdtv.com.tw", listOf(
+            Page("zh-TW", "新唐人亞太台", "https://www.ntdtv.com.tw/"),
+            Page("zh-TW", "亞太直播", "https://www.ntdtv.com.tw/live")
         )),
         HtmlSource("fr", "ntdtv.fr", listOf(
             Page("fr", "Actualités", "https://ntdtv.fr/actualites/"),
@@ -229,7 +261,10 @@ object NtdFeedRepository {
             Page("en", "Rumble · NTD videos", "https://rumble.com/c/NTDNews/videos")
         )),
         HtmlSource("he", "rumble.com", listOf(
-            Page("he", "Rumble · NTD Hebrew", "https://rumble.com/nTDHEBREW")
+            Page("he", "Rumble · NTD Hebrew", "https://rumble.com/c/NTDHEBREW")
+        )),
+        HtmlSource("zh-TW", "rumble.com", listOf(
+            Page("zh-TW", "Rumble · NTDChinese", "https://rumble.com/c/c-381025")
         )),
         // Public Telegram previews are readable without joining private groups or signing in.
         HtmlSource("en", "t.me", listOf(Page("en", "Telegram · NTD", "https://t.me/s/NTDNews"))),
@@ -248,6 +283,20 @@ object NtdFeedRepository {
         HtmlSource("zh-TW", "youtube.com", listOf(Page("zh-TW", "YouTube · NTD Chinese", "https://www.youtube.com/ntdchinese"))),
         HtmlSource("he", "facebook.com", listOf(Page("he", "Facebook · NTD Hebrew", "https://www.facebook.com/ntdhebrew"))),
         HtmlSource("sv", "facebook.com", listOf(Page("sv", "Facebook · NTD Sverige", "https://www.facebook.com/NTDNyheterSverige/")))
+        HtmlSource("en", "facebook.com", listOf(Page("en", "Facebook · NTD", "https://www.facebook.com/NTDTelevision"))),
+        HtmlSource("en", "x.com", listOf(Page("en", "X · NTD News", "https://x.com/NTDNews"))),
+        HtmlSource("en", "instagram.com", listOf(Page("en", "Instagram · NTD News", "https://www.instagram.com/ntdnews/"))),
+        HtmlSource("zh-TW", "facebook.com", listOf(Page("zh-TW", "Facebook · NTDChinese", "https://www.facebook.com/NTDChinese/"))),
+        HtmlSource("zh-TW", "x.com", listOf(Page("zh-TW", "X · NTDChinese", "https://x.com/NTDChinese"))),
+        HtmlSource("he", "x.com", listOf(Page("he", "X · NTD Hebrew", "https://x.com/NTDHEBREW"))),
+        HtmlSource("he", "facebook.com", listOf(Page("he", "Facebook · NTD Hebrew", "https://www.facebook.com/ntdhebrew/"))),
+        HtmlSource("he", "youtube.com", listOf(Page("he", "YouTube · NTD Hebrew", "https://www.youtube.com/@ntdhebrew"))),
+        HtmlSource("es", "x.com", listOf(Page("es", "X · NTD Español", "https://x.com/NTD_Esp"))),
+        HtmlSource("es", "facebook.com", listOf(Page("es", "Facebook · NTD Español", "https://www.facebook.com/NTDespanol/"))),
+        HtmlSource("es", "instagram.com", listOf(Page("es", "Instagram · NTD Español", "https://www.instagram.com/ntdesp/"))),
+        HtmlSource("es", "t.me", listOf(Page("es", "Telegram · NTD Español", "https://t.me/s/NTDes"))),
+        HtmlSource("zh-TW", "ganjingworld.com", listOf(Page("zh-TW", "Gan Jing World · NTDAPTV",
+            "https://www.ganjingworld.com/channel/1eiqjdnq7go33fWvnIDESx7tx1960c")))
     )
 
     private val lock = Any()
@@ -329,16 +378,28 @@ object NtdFeedRepository {
         val savedFrontier = runCatching { JSONArray(prefs.getString(FRONTIER, "[]") ?: "[]") }.getOrDefault(JSONArray())
         for (i in 0 until savedFrontier.length()) {
             val o = savedFrontier.optJSONObject(i) ?: continue
-            frontier.addLast(Page(o.optString("language"), o.optString("section"), o.optString("url")))
+            frontier.addLast(Page(o.optString("language"), o.optString("section"), o.optString("url"),
+                o.optString("kind", "html"), o.optInt("cursor", 0)))
         }
         val seeded = prefs.getBoolean("html_seeded", false)
         if (!seeded) {
             htmlSources.forEach { source -> source.roots.forEach { frontier.addLast(it) } }
+            siteSources.forEach { source ->
+                val base = "https://" + source.host
+                listOf("/robots.txt", "/sitemap.xml", "/sitemap_index.xml", "/wp-sitemap.xml").forEach { suffix ->
+                    frontier.addLast(Page(source.language, source.label, base + suffix,
+                        if (suffix == "/robots.txt") "robots" else "sitemap"))
+                }
+            }
             prefs.edit().putBoolean("html_seeded", true).apply()
         } else {
-            // Rotate through every official language/section root without starving
-            // the unfinished historical frontier.
-            val allRoots = htmlSources.flatMap { it.roots }
+            // Rotate through official roots while preserving the sitemap/article history frontier.
+            val allRoots = htmlSources.flatMap { it.roots } + siteSources.flatMap { source ->
+                listOf("/robots.txt", "/sitemap.xml", "/sitemap_index.xml", "/wp-sitemap.xml").map { suffix ->
+                    Page(source.language, source.label, "https://" + source.host + suffix,
+                        if (suffix == "/robots.txt") "robots" else "sitemap")
+                }
+            }
             if (allRoots.isNotEmpty()) {
                 val rootStart = Math.floorMod(prefs.getInt(ROOT_CURSOR, 0), allRoots.size)
                 val rootCount = minOf(10, allRoots.size)
@@ -355,31 +416,42 @@ object NtdFeedRepository {
         val deferred = ArrayDeque<Page>()
         var pagesProcessed = 0
         while (frontier.isNotEmpty() && pagesProcessed < MAX_HTML_PAGES) {
-            val page = frontier.removeFirst()
-            val normalized = normalize(page.url) ?: continue
-            if (!visited.add(normalized)) continue
-            try {
-                val html = fetchText(normalized)
-                val parsed = parseHtmlPage(html, page)
-                parsed.items.forEach { merged.putIfAbsent(it.id, it) }
-                parsed.next.forEach { next ->
-                    val n = normalize(next.url) ?: return@forEach
-                    if (n !in visited && frontier.none { normalize(it.url) == n } && deferred.none { normalize(it.url) == n }) {
-                        deferred.addLast(next.copy(url = n))
-                    }
-                }
-                succeeded++
-            } catch (_: Exception) {
-                failed++
-                deferred.addLast(page)
+            val batch = mutableListOf<Page>()
+            while (frontier.isNotEmpty() && batch.size < 8 && pagesProcessed + batch.size < MAX_HTML_PAGES) {
+                val candidate = frontier.removeFirst()
+                val normalized = normalize(candidate.url) ?: continue
+                if (visited.add(normalized)) batch.add(candidate.copy(url = normalized))
             }
-            pagesProcessed++
+            if (batch.isEmpty()) break
+            val futures = pageExecutor.invokeAll(batch.map { page ->
+                Callable {
+                    try { PageFetchResult(page, parsePage(fetchText(page.url), page), false) }
+                    catch (_: Exception) { PageFetchResult(page, null, true) }
+                }
+            })
+            futures.forEach { future ->
+                val result = future.get()
+                if (result.failed || result.parsed == null) {
+                    failed++; deferred.addLast(result.page)
+                } else {
+                    val parsed = result.parsed
+                    parsed.items.forEach { merged.putIfAbsent(it.id, it) }
+                    parsed.next.forEach { next ->
+                        val n = normalize(next.url) ?: return@forEach
+                        if (n !in visited && frontier.none { normalize(it.url) == n } &&
+                            deferred.none { normalize(it.url) == n }) deferred.addLast(next.copy(url = n))
+                    }
+                    succeeded++
+                }
+            }
+            pagesProcessed += batch.size
         }
         while (frontier.isNotEmpty() && deferred.size < 3000) deferred.addLast(frontier.removeFirst())
         val saved = JSONArray()
         deferred.take(3000).forEach { p ->
             saved.put(JSONObject().apply {
                 put("language", p.language); put("section", p.section); put("url", p.url)
+                put("kind", p.kind); put("cursor", p.cursor)
             })
         }
         prefs.edit().putString(FRONTIER, saved.toString()).apply()
@@ -404,7 +476,8 @@ object NtdFeedRepository {
     }
 
     private fun fetchYoutubeRss(source: VideoSource): List<NtdItem> {
-        val connection = open("https://www.youtube.com/feeds/videos.xml?channel_id=" + source.channelId)
+        val feedParam = if (source.channelId.startsWith("PL")) "playlist_id=" else "channel_id="
+        val connection = open("https://www.youtube.com/feeds/videos.xml?" + feedParam + source.channelId)
         try {
             val parser = Xml.newPullParser()
             parser.setInput(connection.inputStream, "UTF-8")
@@ -513,6 +586,112 @@ object NtdFeedRepository {
         } finally { connection.disconnect() }
     }
 
+    private fun parsePage(content: String, page: Page): ParsedPage {
+        return when (page.kind) {
+            "robots" -> {
+                val next = Regex("(?im)^\\s*Sitemap:\\s*(https?://\\S+)")
+                    .findAll(content).mapNotNull { match ->
+                        val url = normalize(match.groupValues[1]) ?: return@mapNotNull null
+                        if (isAllowedNtdHost(URL(url).host)) Page(page.language, page.section, url, "sitemap") else null
+                    }.toList()
+                ParsedPage(emptyList(), next)
+            }
+            "sitemap" -> parseSitemapPage(content, page)
+            "article" -> ParsedPage(listOfNotNull(parseArticlePage(content, page)), emptyList())
+            else -> if (content.contains("<urlset", true) || content.contains("<sitemapindex", true)) parseSitemapPage(content, page)
+                else parseHtmlPage(content, page)
+        }
+    }
+
+    private fun parseSitemapPage(xml: String, page: Page): ParsedPage {
+        if (!xml.contains("<urlset", true) && !xml.contains("<sitemapindex", true)) return ParsedPage(emptyList(), emptyList())
+        val parser = Xml.newPullParser()
+        parser.setInput(StringReader(xml))
+        val next = mutableListOf<Page>()
+        val items = mutableListOf<NtdItem>()
+        var block = ""; var tag = ""; var loc = ""; var lastmod = ""
+        var mediaTitle = ""; var mediaDescription = ""; var mediaKind = ""
+        var entryIndex = 0; var hasMore = false
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> {
+                    tag = parser.name.substringAfter(':').lowercase(Locale.ROOT)
+                    if (tag == "url" || tag == "sitemap") {
+                        block = tag; loc = ""; lastmod = ""; mediaTitle = ""; mediaDescription = ""; mediaKind = ""
+                    }
+                    if (parser.name.startsWith("video:", true)) mediaKind = "视频"
+                    if (parser.name.startsWith("image:", true)) mediaKind = "图片"
+                }
+                XmlPullParser.TEXT, XmlPullParser.CDSECT -> when (tag) {
+                    "loc" -> loc += parser.text.orEmpty()
+                    "lastmod", "publication_date" -> lastmod += parser.text.orEmpty()
+                    "title" -> mediaTitle += parser.text.orEmpty()
+                    "description" -> mediaDescription += parser.text.orEmpty()
+                }
+                XmlPullParser.END_TAG -> {
+                    val end = parser.name.substringAfter(':').lowercase(Locale.ROOT)
+                    if ((end == "url" || end == "sitemap") && block == end) {
+                        val index = entryIndex++
+                        if (index >= page.cursor && index < page.cursor + MAX_SITEMAP_ENTRIES) {
+                            val url = normalize(loc)
+                            if (url != null && isAllowedNtdHost(URL(url).host)) {
+                                if (block == "sitemap" || url.substringBefore('?').endsWith(".xml", true)) {
+                                    next.add(Page(page.language, page.section, url, "sitemap"))
+                                } else if (mediaTitle.isNotBlank()) {
+                                    items.add(NtdItem(url, page.language,
+                                        if (mediaKind.isBlank()) page.section else page.section + " · " + mediaKind,
+                                        clean(mediaTitle), url, clean(mediaDescription), parseDate(lastmod)))
+                                } else next.add(Page(page.language, page.section, url, "article"))
+                            }
+                        } else if (index >= page.cursor + MAX_SITEMAP_ENTRIES) hasMore = true
+                        block = ""
+                    }
+                }
+            }
+            event = parser.next()
+        }
+        if (hasMore) next.add(Page(page.language, page.section, page.url, "sitemap", page.cursor + MAX_SITEMAP_ENTRIES))
+        return ParsedPage(items.distinctBy { it.id }, next.distinctBy { it.url + "#" + it.cursor })
+    }
+
+    private fun parseArticlePage(html: String, page: Page): NtdItem? {
+        fun meta(key: String): String {
+            val tag = Regex("""(?is)<meta\b[^>]*>""").findAll(html).firstOrNull { match ->
+                Regex("""(?i)(?:name|property)=['"]""" + Regex.escape(key) + """['"]""").containsMatchIn(match.value)
+            }?.value ?: return ""
+            return Regex("""(?is)content=['"](.*?)['"]""").find(tag)?.groupValues?.getOrNull(1).orEmpty()
+        }
+        val title = meta("og:title").ifBlank { meta("twitter:title") }.ifBlank {
+            Regex("""(?is)<title[^>]*>(.*?)</title>""").find(html)?.groupValues?.getOrNull(1).orEmpty()
+        }.let(::clean)
+        if (title.isBlank()) return null
+        val description = meta("og:description").ifBlank { meta("description") }
+        val articleHtml = Regex("""(?is)<article\b[^>]*>(.*?)</article>""").find(html)?.groupValues?.getOrNull(1).orEmpty()
+        val body = if (articleHtml.isBlank()) "" else clean(
+            articleHtml.replace(Regex("""(?is)<script\b.*?</script>|<style\b.*?</style>"""), " ")
+        )
+        val date = meta("article:published_time").ifBlank {
+            Regex("""(?is)<time[^>]+datetime=['"](.*?)['"]""").find(html)?.groupValues?.getOrNull(1).orEmpty()
+        }
+        return NtdItem(page.url, page.language, page.section, title, page.url,
+            body.ifBlank { clean(description) }.take(1200), parseDate(date))
+    }
+
+    private fun isAllowedNtdHost(hostValue: String): Boolean {
+        val host = hostValue.lowercase(Locale.ROOT).removePrefix("www.")
+        return siteSources.any { host == it.host || host.endsWith("." + it.host) }
+    }
+
+    private fun isCrawlableSection(value: String): Boolean {
+        val u = runCatching { URL(value) }.getOrNull() ?: return false
+        if (!isAllowedNtdHost(u.host)) return false
+        val path = u.path
+        if (path == "/" || path.endsWith(".xml", true) || path.contains("/wp-json/", true)) return false
+        if (Regex("\\.(jpg|jpeg|png|gif|webp|svg|pdf|mp4|mp3|zip)$", RegexOption.IGNORE_CASE).containsMatchIn(path)) return false
+        return !isArticle(value, "")
+    }
+
     private fun parseHtmlPage(html: String, page: Page): ParsedPage {
         val sp = Html.fromHtml(html, Html.FROM_HTML_MODE_COMPACT)
         val spans = (sp as? Spanned)?.getSpans(0, sp.length, URLSpan::class.java)
@@ -527,13 +706,15 @@ object NtdFeedRepository {
             if (!allowedHost(href, page.language)) return@forEachIndexed
             val title = sp.subSequence(start, end).toString().replace(Regex("\\s+"), " ").trim()
             if (title.isBlank()) return@forEachIndexed
-            if (isArticle(href, page.language)) {
+            if (isPagination(href, title)) {
+                next.add(Page(page.language, page.section, href))
+            } else if (isArticle(href, page.language)) {
                 val nextStart = spans.getOrNull(index + 1)?.let { sp.getSpanStart(it) } ?: sp.length
                 val excerpt = sp.subSequence(end, minOf(nextStart.coerceAtLeast(end), end + 1000)).toString()
                 val section = if (page.section.isBlank()) page.language else page.section
                 items.add(NtdItem(href, page.language, section, title.take(300), href, clean(excerpt), parseDate(href + " " + excerpt)))
-            } else if (isPagination(href, title)) {
-                next.add(Page(page.language, page.section, href))
+            } else if (isCrawlableSection(href)) {
+                next.add(Page(page.language, title, href))
             }
         }
         return ParsedPage(items.distinctBy { it.id }, next.distinctBy { it.url })
@@ -541,36 +722,20 @@ object NtdFeedRepository {
 
     private fun isArticle(value: String, language: String): Boolean {
         val u = runCatching { URL(value) }.getOrNull() ?: return false
+        val host = u.host.lowercase(Locale.ROOT).removePrefix("www.")
         val path = u.path
-        val host = u.host.lowercase(Locale.ROOT)
         if ((host == "t.me" || host == "telegram.me") && Regex("/s/[^/]+/\\d+").containsMatchIn(path)) return true
-        if (host == "ntdtv.ca" && path.length > 1 && !path.startsWith("/category/")) return true
-        if (host == "ntdtv.fr" && path.length > 1 && !path.contains("/page/") && !path.startsWith("/category/")) return true
-        if (host == "ntdtv.co.il" && path.length > 1 && !path.startsWith("/category/")) return true
-        if (host == "www.ntd.com" && path.startsWith("/ntdplus/")) return true
+        if (host == "rumble.com" && Regex("/v[a-z0-9]+-[^/]+\\.html$").containsMatchIn(path)) return true
         if ((host == "x.com" || host == "twitter.com") && Regex("/[^/]+/status/\\d+").containsMatchIn(path)) return true
-        if ((host == "facebook.com" || host == "www.facebook.com") &&
-            (path.contains("/posts/") || path.contains("/videos/") || path.contains("/reel/"))) return true
-        if ((host == "instagram.com" || host == "www.instagram.com") &&
-            (path.startsWith("/p/") || path.startsWith("/reel/") || path.startsWith("/tv/"))) return true
-        if ((host == "youtube.com" || host == "www.youtube.com") &&
-            (path == "/watch" || path.startsWith("/shorts/") || path.startsWith("/live/"))) return true
-        if (path.endsWith(".pdf", true) || path.endsWith(".mp4", true) || path.endsWith(".mp3", true) ||
-            path.endsWith(".m3u8", true)) return true
-        return when (language) {
-            "en" -> ((u.host.endsWith("ntd.com") || u.host == "ntdtv.ca") && Regex("_\\d+\\.html$").containsMatchIn(path)) ||
-                (u.host == "rumble.com" && Regex("/v[a-z0-9]+-[^/]+\\.html$").containsMatchIn(path))
-            "zh-TW", "zh-CN" -> u.host.endsWith("ntdtv.com") &&
-                Regex("/(b5|gb)/\\d{4}/\\d{2}/\\d{2}/a\\d+\\.html$").containsMatchIn(path)
-            "ru" -> u.host == "ntdtv.ru" && Regex("/\\d{4,}-[^/]+$").containsMatchIn(path)
-            "ja" -> u.host.endsWith("ntdtv.jp") &&
-                (Regex("/\\d{4}/\\d{2}/\\d+/?$").containsMatchIn(path) || u.query.orEmpty().contains("p="))
-            "sv" -> u.host.endsWith("ntdtv.se") && path.startsWith("/news/") && path.length > 7
-            "es", "he" -> u.host == "rumble.com" && Regex("/v[a-z0-9]+-[^/]+\\.html$").containsMatchIn(path)
-            "vi" -> u.host.endsWith("ntdvn.com") &&
-                (Regex("/\\d{4}/\\d{2}/").containsMatchIn(path) || path.count { it == '-' } >= 2)
-            else -> false
-        }
+        if (host == "facebook.com" && (path.contains("/posts/") || path.contains("/videos/") || path.contains("/reel/"))) return true
+        if (host == "instagram.com" && (path.startsWith("/p/") || path.startsWith("/reel/") || path.startsWith("/tv/"))) return true
+        if (host == "youtube.com" && (path == "/watch" || path.startsWith("/shorts/") || path.startsWith("/live/"))) return true
+        if (host == "ganjingworld.com" && path.startsWith("/video/")) return true
+        if (path.endsWith(".pdf", true) || path.endsWith(".mp4", true) || path.endsWith(".mp3", true) || path.endsWith(".m3u8", true)) return true
+        if (!isAllowedNtdHost(host) || path == "/" || path.endsWith(".xml", true)) return false
+        if (Regex("/(category|categories|tag|author|page|feed|wp-json|search|about|contact|privacy|terms)/", RegexOption.IGNORE_CASE)
+            .containsMatchIn(path)) return false
+        return Regex("/\\d{4}/\\d{1,2}/|_\\d+\\.html$|/[^/]{8,}/?$").containsMatchIn(path)
     }
 
     private fun isPagination(value: String, label: String): Boolean {
@@ -585,20 +750,11 @@ object NtdFeedRepository {
     private fun allowedHost(value: String, language: String): Boolean {
         val host = runCatching { URL(value).host.lowercase(Locale.ROOT) }.getOrDefault("")
         if (host == "t.me" || host == "telegram.me" || host == "rumble.com" || host == "www.rumble.com" ||
-            host == "facebook.com" || host == "www.facebook.com" || host == "x.com" || host == "twitter.com" ||
-            host == "instagram.com" || host == "www.instagram.com" || host == "youtube.com" || host == "www.youtube.com") return true
-        return when (language) {
-            "en" -> host == "www.ntd.com" || host == "ntd.com" || host == "ntdtv.ca" || host == "www.ntdtv.ca"
-            "zh-TW", "zh-CN" -> host == "www.ntdtv.com" || host == "ntdtv.com"
-            "ru" -> host == "ntdtv.ru" || host == "www.ntdtv.ru"
-            "ja" -> host == "www.ntdtv.jp" || host == "ntdtv.jp"
-            "sv" -> host == "www.ntdtv.se" || host == "ntdtv.se"
-            "vi" -> host == "www.ntdvn.com" || host == "ntdvn.com" || host == "www.ntdvn.net" || host == "ntdvn.net"
-            "fr" -> host == "ntdtv.fr" || host == "www.ntdtv.fr"
-            "ko" -> host == "www.ntdtv.kr" || host == "ntdtv.kr"
-            "he" -> host == "ntdtv.co.il" || host == "www.ntdtv.co.il"
-             else -> false
-        }
+            host == "facebook.com" || host == "www.facebook.com" || host == "x.com" || host == "www.x.com" ||
+            host == "twitter.com" || host == "www.twitter.com" || host == "instagram.com" ||
+            host == "www.instagram.com" || host == "youtube.com" || host == "www.youtube.com" ||
+            host == "ganjingworld.com" || host == "www.ganjingworld.com") return true
+        return isAllowedNtdHost(host)
     }
 
     private fun resolveAgainst(base: String, value: String): String? = runCatching {
