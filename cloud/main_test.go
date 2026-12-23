@@ -19,3 +19,11 @@ func TestRejectNonHTTPURL(t *testing.T) {
 		t.Fatal("expected non-http URL to be rejected")
 	}
 }
+
+func TestDoNotTreatSitemapPagesAsFeedSources(t *testing.T) {
+	base, _ := url.Parse("https://example.org/sitemap.xml")
+	got := discoverLinks([]byte(`<urlset><url><loc>https://example.org/article/1</loc></url></urlset>`), base)
+	if len(got) != 0 {
+		t.Fatalf("ordinary sitemap pages must not become feed sources: %#v", got)
+	}
+}

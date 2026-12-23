@@ -132,10 +132,7 @@ func discoverLinks(body []byte, base *url.URL) []string {
 			i:=strings.Index(lower,"href="); if i>=0 { v:=strings.Trim(strings.TrimSpace(tag[i+5:]),"'\" "); if j:=strings.IndexAny(v," '\""); j>=0 {v=v[:j]}; if u,e:=base.Parse(v); e==nil {found[u.String()]=true} }
 		}
 	}
-	if strings.Contains(text,"<urlset") || strings.Contains(text,"<sitemapindex") {
-		var x struct { URLs []struct{ Loc string `xml:"loc"` } `xml:"url"`; Maps []struct{Loc string `xml:"loc"`} `xml:"sitemap"` }
-		if xml.Unmarshal(body,&x)==nil { for _,v:=range x.URLs { if u,e:=url.Parse(v.Loc);e==nil && u.Host==base.Host {found[u.String()]=true} }; for _,v:=range x.Maps {found[v.Loc]=true} }
-	}
+
 	out:=make([]string,0,len(found)); for v:=range found {out=append(out,v)}; return out
 }
 func (s *State) collect(ctx context.Context) {

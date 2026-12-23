@@ -24,7 +24,7 @@ The service binds to 127.0.0.1:8080 on the host by default. Put a TLS reverse pr
 - Cloud-hosted process independent of the Android app lifecycle.
 - Persistent source and article JSONL storage in a named volume.
 - Scheduled discovery and collection loops.
-- Seeded bootstrap domains, HTML RSS/Atom autodiscovery and same-host sitemap discovery.
+- Seeded bootstrap domains, HTML RSS/Atom autodiscovery.
 - RSS and Atom item ingestion.
 - Bounded response size, request timeout, redirect limit and private/local IP rejection.
 - Health endpoint, container restart policy and CI tests.
