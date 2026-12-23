@@ -6,6 +6,7 @@ import (
  "encoding/json"
  "fmt"
  "html"
+ "log"
  "net/url"
  "regexp"
  "strings"
