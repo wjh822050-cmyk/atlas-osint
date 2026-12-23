@@ -29,6 +29,17 @@ type Source struct {
 	ResourceType string `json:"resource_type,omitempty"`
 	DiscoveredAt time.Time `json:"discovered_at"`
 	LastChecked time.Time `json:"last_checked,omitempty"`
+	LastAttempt time.Time `json:"last_attempt,omitempty"`
+	LastSuccess time.Time `json:"last_success,omitempty"`
+	LastError string `json:"last_error,omitempty"`
+	FailureCount int `json:"failure_count,omitempty"`
+	HTTPStatus int `json:"http_status,omitempty"`
+	ETag string `json:"etag,omitempty"`
+	LastModified string `json:"last_modified,omitempty"`
+	NextFetchAt time.Time `json:"next_fetch_at,omitempty"`
+	PagesFetched int `json:"pages_fetched,omitempty"`
+	ItemsFetched int `json:"items_fetched,omitempty"`
+	Enabled bool `json:"enabled"`
 }
 type Article struct {
 	ID string `json:"id"`
@@ -106,6 +117,7 @@ func main() {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, map[string]string{"status":"ok"}) })
 	mux.HandleFunc("GET /api/v1/status", s.status)
 	mux.HandleFunc("GET /api/v1/articles", s.listArticles)
+	mux.HandleFunc("GET /api/v1/sources", s.listSources)
 	server := &http.Server{Addr: env("ATLAS_LISTEN_ADDR", ":8080"), Handler: mux, ReadHeaderTimeout: 5*time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -207,12 +219,35 @@ func validatePublicURL(u *url.URL) error {
 	return nil
 }
 func (s *State) fetchRaw(ctx context.Context, raw string) ([]byte,string,error) {
-	u,e:=url.Parse(raw); if e!=nil{return nil,"",e}; if s.validateURL != nil { e=s.validateURL(u) } else { e=validatePublicURL(u) }; if e!=nil{return nil,"",e}
-	req,e:=http.NewRequestWithContext(ctx,http.MethodGet,raw,nil); if e!=nil{return nil,"",e}
+	body, contentType, _, _, err := s.fetchRawWithHeaders(ctx, raw, nil)
+	return body, contentType, err
+}
+
+func (s *State) fetchRawWithHeaders(ctx context.Context, raw string, headers http.Header) ([]byte,string,http.Header,int,error) {
+	u,e:=url.Parse(raw); if e!=nil{return nil,"",nil,0,e}
+	if s.validateURL != nil { e=s.validateURL(u) } else { e=validatePublicURL(u) }
+	if e!=nil{return nil,"",nil,0,e}
+	req,e:=http.NewRequestWithContext(ctx,http.MethodGet,raw,nil); if e!=nil{return nil,"",nil,0,e}
 	req.Header.Set("User-Agent","ATLAS-OSINT/0.1 (+public-information research; respect robots.txt)")
-	resp,e:=s.client.Do(req); if e!=nil{return nil,"",e}; defer resp.Body.Close()
-	if resp.StatusCode<200 || resp.StatusCode>=300{return nil,resp.Header.Get("Content-Type"),fmt.Errorf("HTTP %d",resp.StatusCode)}
-	b,e:=io.ReadAll(io.LimitReader(resp.Body,4<<20)); return b,resp.Header.Get("Content-Type"),e
+	for key, values := range headers { for _, value := range values { req.Header.Add(key,value) } }
+	resp,e:=s.client.Do(req); if e!=nil{return nil,"",nil,0,e}; defer resp.Body.Close()
+	responseHeaders:=resp.Header.Clone()
+	if resp.StatusCode==http.StatusNotModified { return nil,resp.Header.Get("Content-Type"),responseHeaders,resp.StatusCode,nil }
+	if resp.StatusCode<200 || resp.StatusCode>=300{return nil,resp.Header.Get("Content-Type"),responseHeaders,resp.StatusCode,fmt.Errorf("HTTP %d",resp.StatusCode)}
+	b,e:=io.ReadAll(io.LimitReader(resp.Body,4<<20))
+	return b,resp.Header.Get("Content-Type"),responseHeaders,resp.StatusCode,e
+}
+
+func (s *State) fetchSource(ctx context.Context, src Source) ([]byte,string,http.Header,int,error) {
+	u,err:=url.Parse(src.URL); if err!=nil{return nil,"",nil,0,err}
+	policy,err:=s.robotsFor(ctx,u); if err!=nil{return nil,"",nil,0,err}
+	if err=s.waitHost(ctx,u,policy.delay); err!=nil{return nil,"",nil,0,err}
+	path:=u.EscapedPath(); if path=="" {path="/"}; if u.RawQuery!="" {path+="?"+u.RawQuery}
+	if !policyAllowed(policy,path) {return nil,"",nil,0,fmt.Errorf("blocked by robots.txt: %s",u.Host)}
+	headers:=make(http.Header)
+	if src.ETag!="" { headers.Set("If-None-Match",src.ETag) }
+	if src.LastModified!="" { headers.Set("If-Modified-Since",src.LastModified) }
+	return s.fetchRawWithHeaders(ctx,src.URL,headers)
 }
 func (s *State) run(ctx context.Context) {
 	s.discover(ctx); s.crawlPages(ctx); s.collect(ctx)
