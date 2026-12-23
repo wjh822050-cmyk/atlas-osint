@@ -21,6 +21,9 @@ class MainActivity : Activity() {
     private lateinit var presidentialContainer: LinearLayout
     private lateinit var presidentialStatusView: TextView
     private lateinit var presidentialRefreshButton: Button
+    private lateinit var randContainer: LinearLayout
+    private lateinit var randStatusView: TextView
+    private lateinit var randRefreshButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,8 +36,10 @@ class MainActivity : Activity() {
         scheduleTimelineRefresh()
         renderSavedTimeline()
         renderPresidentialItems()
+        renderRandItems()
         refreshTimeline()
         refreshPresidentialFeeds()
+        refreshRandFeeds()
     }
 
     private fun renderSavedTimeline() {
@@ -108,6 +113,40 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun renderRandItems() {
+        if (!::randContainer.isInitialized) return
+        val items = RandFeedRepository.readSaved(this)
+        randContainer.removeAllViews()
+        randStatusView.text = if (items.isEmpty()) "暂无已保存的 RAND 公开资料" else
+            "已保存 ${items.size} 条 · 英文、简体中文、阿拉伯语 · 按发布时间排序"
+        items.forEach { item ->
+            val card = makeCard()
+            card.setOnClickListener { openLink(item.link) }
+            card.addView(makeText(item.title.ifBlank { "(无标题)" }, 15f, true))
+            val date = if (item.publishedAt > 0L) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.publishedAt)) else "时间未提供"
+            card.addView(makeText("${item.language} · ${item.section} · $date", 12f))
+            val summary = android.text.Html.fromHtml(item.description, android.text.Html.FROM_HTML_MODE_COMPACT).toString().trim()
+            if (summary.isNotBlank()) card.addView(makeText(summary, 14f))
+            randContainer.addView(card, itemLayoutParams())
+        }
+    }
+
+    private fun refreshRandFeeds() {
+        if (!::randRefreshButton.isInitialized) return
+        randRefreshButton.isEnabled = false
+        randStatusView.text = "正在采集 RAND 英文公开出版物、评论、新闻、播客，以及中文和阿拉伯语译文目录…"
+        ioExecutor.execute {
+            val result = runCatching { RandFeedRepository.refresh(this) }
+                .getOrElse { RandRefreshResult(false, 0, 0, 27, it.message ?: "未知错误") }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || !::randContainer.isInitialized) return@runOnUiThread
+                renderRandItems()
+                randStatusView.text = "${result.message} · 成功 ${result.sourcesSucceeded}/27 · 失败 ${result.sourcesFailed} · 新增 ${result.added} 条 · 当前 ${RandFeedRepository.readSaved(this).size} 条"
+                randRefreshButton.isEnabled = true
+            }
+        }
+    }
+
     private fun scheduleTimelineRefresh() {
         val scheduler = getSystemService(android.content.Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
         val job = android.app.job.JobInfo.Builder(
@@ -149,6 +188,18 @@ class MainActivity : Activity() {
         content.addView(presidentialRefreshButton)
         presidentialContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
         content.addView(presidentialContainer)
+
+        content.addView(makeText("RAND 兰德公司 · 全球公开研究", 20f, true).apply { setPadding(0, dp(28), 0, dp(6)) })
+        content.addView(makeText("英文：最新出版物、研究报告、文章、评论、新闻稿、播客、活动与多媒体。中文和阿拉伯语：官方翻译出版物、专题目录、新闻及多媒体页面。", 13f))
+        randStatusView = makeText("正在读取已保存的 RAND 资料…", 13f)
+        content.addView(randStatusView)
+        randRefreshButton = Button(this).apply {
+            text = "立即更新 RAND 全部公开来源"
+            setOnClickListener { refreshRandFeeds() }
+        }
+        content.addView(randRefreshButton)
+        randContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
+        content.addView(randContainer)
 
         return ScrollView(this).apply { isFillViewport = true; addView(content) }
     }
