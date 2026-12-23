@@ -83,7 +83,7 @@ object NtdVideoSourceRepository {
             var event = parser.eventType
             while (event != XmlPullParser.END_DOCUMENT) {
                 if (event == XmlPullParser.START_TAG && parser.name.substringAfter(':') == "entry") {
-                    parseEntry(parser, channel)?.let(result::add)
+                    parseEntry(parser, channel)?.takeIf { NtdIntelligenceScope.isRelevant(it.title, it.description) }?.let(result::add)
                 }
                 event = parser.next()
             }
