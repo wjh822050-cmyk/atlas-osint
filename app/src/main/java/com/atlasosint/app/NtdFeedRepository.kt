@@ -224,9 +224,7 @@ object NtdFeedRepository {
             Page("he", "Geopolitics", "https://ntdtv.co.il/category/geopolitics"),
             Page("he", "Society", "https://ntdtv.co.il/category/society")
         )),
-        HtmlSource("id", "ntdindonesia.com", listOf(Page("id", "NTD Indonesia", "https://ntdindonesia.com/"))),
-        HtmlSource("uk", "ntdtv.com.ua", listOf(Page("uk", "NTD Україна", "https://ntdtv.com.ua/"))),
-        HtmlSource("en", "rumble.com", listOf(
+         HtmlSource("en", "rumble.com", listOf(
             Page("en", "Rumble · NTD", "https://rumble.com/c/NTDNews"),
             Page("en", "Rumble · NTD videos", "https://rumble.com/c/NTDNews/videos")
         )),
@@ -285,6 +283,12 @@ object NtdFeedRepository {
                 if (page == rssCursor && items.isNotEmpty()) prefs.edit().putInt(RSS_CURSOR, rssCursor + 1).apply()
             } catch (_: Exception) { failed++ }
         }
+        // NTD Canada's public RSS is published by its own first-party site.
+        try {
+            val canadaItems = fetchRss("https://ntdtv.ca/feed/", "en", "NTD Canada")
+            succeeded++
+            canadaItems.forEach { merged.putIfAbsent(it.id, it) }
+        } catch (_: Exception) { failed++ }
 
         // Public video uploads from verified official NTD YouTube channels.
         videoSources.forEach { source ->
@@ -593,9 +597,7 @@ object NtdFeedRepository {
             "fr" -> host == "ntdtv.fr" || host == "www.ntdtv.fr"
             "ko" -> host == "www.ntdtv.kr" || host == "ntdtv.kr"
             "he" -> host == "ntdtv.co.il" || host == "www.ntdtv.co.il"
-            "id" -> host == "ntdindonesia.com" || host == "www.ntdindonesia.com"
-            "uk" -> host == "ntdtv.com.ua" || host == "www.ntdtv.com.ua"
-            else -> false
+             else -> false
         }
     }
 
