@@ -60,7 +60,7 @@ class MainActivity : Activity() {
             val date = if (item.publishedAt > 0L) {
                 DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.publishedAt))
             } else "时间未知"
-            val sourceLabel = if (item.account == "DW English") "DW English" else "@${item.account}"
+            val sourceLabel = if (item.account.startsWith("DW ")) item.account else "@${item.account}"
             card.addView(TextView(this).apply {
                 text = "$sourceLabel · $date"
                 textSize = 12f
@@ -80,7 +80,7 @@ class MainActivity : Activity() {
     private fun refreshTimeline() {
         if (!::feedRefreshButton.isInitialized) return
         feedRefreshButton.isEnabled = false
-        feedStatusView.text = "正在更新 X 时间线与 DW 英文新闻…"
+        feedStatusView.text = "正在更新 X 时间线与 DW 多语言新闻…"
         ioExecutor.execute {
             val result = runCatching { FeedRepository.refresh(this) }
                 .getOrElse { RefreshResult(false, message = it.message ?: "未知错误") }
@@ -124,7 +124,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(24), 0, dp(6))
         })
         content.addView(TextView(this).apply {
-            text = "X：@sentdefender · @Osinttechnical    DW：English · All stories"
+            text = "X：@sentdefender · @Osinttechnical    DW：全部可用语言 RSS"
             textSize = 13f
             alpha = 0.7f
             setPadding(0, 0, 0, dp(6))
