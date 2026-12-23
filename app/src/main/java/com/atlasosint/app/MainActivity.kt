@@ -35,10 +35,25 @@ class MainActivity : Activity() {
 
     private fun renderSavedTimeline() {
         if (!::feedContainer.isInitialized) return
-        val items = FeedRepository.readSaved(this)
+        val items = FeedRepository.readSaved(this).sortedWith(
+            compareByDescending<FeedItem> { it.publishedAt > 0L }
+                .thenByDescending { it.publishedAt }
+        )
         feedContainer.removeAllViews()
-        feedStatusView.text = if (items.isEmpty()) "暂无已保存帖子" else "已保存 ${items.size} 条 · 按发布时间排序"
+        feedStatusView.text = if (items.isEmpty()) "暂无已保存帖子" else "已保存 ${items.size} 条 · 最新发布在顶部 · 按日期分组"
+        var previousDay: String? = null
+        val dayFormatter = DateFormat.getDateInstance(DateFormat.MEDIUM)
         items.forEach { item ->
+            val day = if (item.publishedAt > 0L) dayFormatter.format(Date(item.publishedAt)) else "时间未知"
+            if (day != previousDay) {
+                feedContainer.addView(TextView(this).apply {
+                    text = day
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                    setPadding(dp(2), dp(12), 0, dp(8))
+                })
+                previousDay = day
+            }
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -118,7 +133,7 @@ class MainActivity : Activity() {
             setTypeface(null, Typeface.BOLD)
         })
         content.addView(TextView(this).apply {
-            text = "X 公开时间线"
+            text = "X 公开时间线 · 按时间排序"
             textSize = 20f
             setTypeface(null, Typeface.BOLD)
             setPadding(0, dp(24), 0, dp(6))
@@ -130,7 +145,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(6))
         })
         feedStatusView = TextView(this).apply {
-            text = "正在读取已保存的订阅内容…"
+            text = "最新发布在顶部，同一天的内容连续排列"
             textSize = 13f
             setPadding(0, 0, 0, dp(8))
         }
