@@ -28,10 +28,14 @@ class RssAtomParser {
         var language: String? = null
         val media = mutableListOf<String>()
         val rawFields = linkedMapOf<String, String>()
+        var documentDepth = 0
+        var sawRootElement = false
 
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             when (parser.eventType) {
                 XmlPullParser.START_TAG -> {
+                    sawRootElement = true
+                    documentDepth++
                     val tag = parser.name.substringAfter(':').lowercase()
                     if (entryDepth == -1 && (tag == "item" || tag == "entry")) {
                         entryDepth = parser.depth
@@ -85,6 +89,10 @@ class RssAtomParser {
                     }
                 }
                 XmlPullParser.END_TAG -> {
+                    documentDepth--
+                    if (documentDepth < 0) {
+                        throw IllegalArgumentException("Malformed XML: unexpected closing element")
+                    }
                     val tag = parser.name.substringAfter(':').lowercase()
                     if (entryDepth != -1 && parser.depth == entryDepth && (tag == "item" || tag == "entry")) {
                         if (!link.isNullOrBlank() && (title != null || body != null || media.isNotEmpty())) {
@@ -115,6 +123,9 @@ class RssAtomParser {
                     }
                 }
             }
+        }
+        if (!sawRootElement || documentDepth != 0) {
+            throw IllegalArgumentException("Malformed XML: document ended before all elements were closed")
         }
         return records
     }
