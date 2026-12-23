@@ -8,6 +8,7 @@ import (
 
 func TestSpecializedPublicPlatformConnectors(t *testing.T) {
 	tests:=[]struct{name,source,body,wantTitle,wantPlatform,wantType string}{
+		{"CKAN","https://catalog.data.gov/api/3/action/package_search?rows=1",`{"result":{"results":[{"title":"Public dataset","name":"public-dataset","notes":"Open government data","organization":{"title":"US agency"},"resources":[{"url":"https://data.example.gov/dataset.csv"}]}]}}`,"Public dataset","data.gov","dataset"},
 		{"Crossref","https://api.crossref.org/works?rows=1",`{"message":{"items":[{"title":["Research paper"],"URL":"https://doi.org/10.1000/example","author":[{"given":"Ada","family":"Lovelace"}],"published":{"date-parts":[[2026,12,23]]}}]}}`,"Research paper","crossref","research"},
 		{"OpenAlex","https://api.openalex.org/works?per-page=1",`{"results":[{"display_name":"OpenAlex study","id":"https://openalex.org/W123","publication_date":"2026-12-23","authorships":[{"author":{"display_name":"Grace Hopper"}}]}]}`,"OpenAlex study","openalex","research"},
 		{"USGS","https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson",`{"features":[{"properties":{"title":"M 4.2 - Public earthquake","url":"https://earthquake.usgs.gov/event/abc","place":"Near coast","time":1798020000000},"geometry":{"type":"Point","coordinates":[12.3,45.6,10]}}]}`,"M 4.2 - Public earthquake","usgs","geospatial-event"},
@@ -42,6 +43,7 @@ func TestStructuredLinkDiscovery(t *testing.T) {
 
 func TestSourceAdapterClassification(t *testing.T) {
 	tests:=[]struct{url,adapter,platform,kind string}{
+		{"https://catalog.data.gov/api/3/action/package_search?rows=1","ckan-open-data-catalog","data.gov","dataset"},
 		{"https://api.crossref.org/works?rows=1","crossref-works","crossref","research"},
 		{"https://api.openalex.org/works","openalex-works","openalex","research"},
 		{"https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts","bluesky-public-api","bluesky","social-post"},
