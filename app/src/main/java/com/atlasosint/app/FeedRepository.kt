@@ -54,10 +54,13 @@ object FeedRepository {
                     obj.optLong("publishedAt")
                 )
             }.sortedByDescending { it.publishedAt }
-        }.getOrDefault(emptyList())
+        }.getOrDefault(emptyList()) + NtdPublicSourceRepository.readSaved(context)
     }
 
     fun refresh(context: Context): RefreshResult = synchronized(lock) {
+        val previousCount = readSaved(context).size
+        val ntdResult = runCatching { NtdPublicSourceRepository.refresh(context) }
+            .getOrElse { RefreshResult(false, message = "NTD 采集异常：" + (it.message ?: "未知错误")) }
         val old = readSaved(context)
         val merged = LinkedHashMap<String, FeedItem>()
         old.forEach { merged.putIfAbsent(it.id, it) }
@@ -122,13 +125,14 @@ object FeedRepository {
             .remove(LEGACY_ITEMS)
             .apply()
 
-        val added = (sorted.size - old.size).coerceAtLeast(0)
+        val added = (sorted.size - previousCount).coerceAtLeast(0)
         val message = when {
-            succeeded == accounts.size -> "两个账号均已更新"
-            succeeded > 0 -> "部分更新成功；失败：${failures.joinToString("；")}"
-            else -> "本次更新失败：${failures.joinToString("；")}。已保留本地内容"
+            succeeded == accounts.size -> "两个 X 账号均已更新"
+            succeeded > 0 -> "X 部分更新成功；失败：${failures.joinToString("；")}"
+            else -> "X 更新失败：${failures.joinToString("；")}。已保留本地内容"
         }
-        RefreshResult(succeeded > 0, added, message)
+        RefreshResult(succeeded > 0 || ntdResult.success, added + ntdResult.added,
+            "${ntdResult.message}；${message}")
     }
 
     private fun parseFeed(parser: XmlPullParser, account: String): List<FeedItem> {
