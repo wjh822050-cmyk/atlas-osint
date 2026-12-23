@@ -38,7 +38,7 @@ class MainActivity : Activity() {
                 .thenByDescending { it.publishedAt }
         )
         feedContainer.removeAllViews()
-        feedStatusView.text = if (items.isEmpty()) "暂无已保存帖子" else "已保存 ${items.size} 条 · 最新发布在顶部 · 按日期分组"
+        feedStatusView.text = if (items.isEmpty()) "暂无符合情报需求的内容" else "已保存 ${items.size} 条 · 最新发布在顶部 · 按日期分组"
         var previousDay: String? = null
         val dayFormatter = DateFormat.getDateInstance(DateFormat.MEDIUM)
         items.forEach { item ->
@@ -73,7 +73,7 @@ class MainActivity : Activity() {
                 setPadding(0, 0, 0, dp(4))
             })
             card.addView(TextView(this).apply {
-                text = item.title.ifBlank { "(无标题)"
+                text = item.title.ifBlank { "(无标题)" }
                 textSize = 15f
                 setTypeface(null, Typeface.BOLD)
             })
