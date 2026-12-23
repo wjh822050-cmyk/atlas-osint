@@ -1,16 +1,18 @@
 # ATLAS OSINT
 
-ATLAS OSINT is an Android app for following public information feeds.
+ATLAS OSINT is currently an intentionally minimal Android application shell.
 
-## Current functionality
+## Current state
 
-- Combined X public timeline for `@sentdefender` and `@Osinttechnical`
-- Posts are merged, deduplicated, sorted by publication time, and labeled with their source account
-- Manual refresh and periodic background refresh
-- Previously saved timeline items remain available locally
+- Displays only the app identity and a minimal placeholder screen.
+- No source subscriptions or collection.
+- No RSS, X, NTD, background refresh, or manual refresh.
+- No investigation tasks, rating, analysis, or feed timeline.
+- Retired feed preferences and the obsolete investigation database are cleared on launch.
+- Android build and APK artifact workflow are retained.
 
-The investigation-task workflow has been removed, including task creation and details, research-question decomposition, source-collection planning, and their local database. The obsolete task database is deleted when the updated app starts.
+This shell is the clean starting point for designing and implementing the personal, broad-coverage public-information platform in separate, testable stages.
 
 ## Build
 
-The GitHub Actions workflow builds and verifies the debug APK on pushes to `main`, pull requests, and manual dispatch.
+GitHub Actions builds and verifies the debug APK on pushes to main and refactor/empty-shell, pull requests, and manual dispatch.

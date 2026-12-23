@@ -1,8 +1,8 @@
-name: Android foundation
+name: Android empty shell
 
 on:
   push:
-    branches: [main, refactor/empty-foundation]
+    branches: [main, refactor/empty-shell]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -49,13 +49,13 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           mkdir -p dist
-          cp "$APK" dist/atlas-osint-debug.apk
-          sha256sum dist/atlas-osint-debug.apk | tee dist/SHA256SUMS.txt
+          cp "$APK" dist/atlas-osint-empty-shell-debug.apk
+          sha256sum dist/atlas-osint-empty-shell-debug.apk | tee dist/SHA256SUMS.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          name: atlas-osint-foundation-debug
+          name: atlas-osint-empty-shell-debug
           path: dist/*
           if-no-files-found: error
           retention-days: 30
