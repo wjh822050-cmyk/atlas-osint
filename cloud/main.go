@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"syscall"
@@ -228,22 +229,30 @@ func (s *State) discover(ctx context.Context) {
 	log.Printf("discovery complete: %d sources",len(s.snapshot()))
 }
 func discoverLinks(body []byte, base *url.URL) []string {
-	text := string(body)
+	tagRE := regexp.MustCompile(`(?is)<link\\b[^>]*>`)
+	attrRE := regexp.MustCompile(`(?is)([a-zA-Z_:][-a-zA-Z0-9_:]*)\\s*=\\s*["']([^"']*)["']`)
 	found := map[string]bool{}
-	for _, tag := range strings.Split(text, ">") {
-		lower := strings.ToLower(tag)
-		if !strings.Contains(lower, "application/rss+xml") && !strings.Contains(lower, "application/atom+xml") { continue }
-		i := strings.Index(lower, "href=")
-		if i < 0 { continue }
-		v := strings.Trim(strings.TrimSpace(tag[i+5:]), "'\" ")
-		if j := strings.IndexAny(v, " '\""); j >= 0 { v = v[:j] }
-		if u, err := base.Parse(v); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" { found[u.String()] = true }
+	for _, tag := range tagRE.FindAll(body, 500) {
+		attrs := map[string]string{}
+		for _, match := range attrRE.FindAllSubmatch(tag, 20) {
+			attrs[strings.ToLower(string(match[1]))] = strings.TrimSpace(string(match[2]))
+		}
+		rel, typ, href := strings.ToLower(attrs["rel"]), strings.ToLower(attrs["type"]), attrs["href"]
+		accepted := strings.Contains(typ, "rss+xml") || strings.Contains(typ, "atom+xml") ||
+			strings.Contains(typ, "feed+json") || strings.Contains(typ, "activity+json") ||
+			strings.Contains(typ, "geo+json") || strings.Contains(typ, "text/csv") ||
+			strings.Contains(typ, "text/calendar") || (rel == "api" && strings.Contains(typ, "json"))
+		if !accepted || href == "" { continue }
+		if u, err := base.Parse(href); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" {
+			u.Fragment = ""; found[u.String()] = true
+		}
 	}
 	out := make([]string, 0, len(found))
 	for v := range found { out = append(out, v) }
 	sort.Strings(out)
 	return out
 }
+
 func parseFeedTime(raw string) time.Time {
 	raw = strings.TrimSpace(raw)
 	if raw == "" { return time.Time{} }
