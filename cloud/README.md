@@ -28,7 +28,7 @@ The service binds to 127.0.0.1:8080 on the host by default. Put a TLS reverse pr
 - Scheduled discovery and collection loops.
 - Seeded bootstrap domains, HTML RSS/Atom autodiscovery.
 - Extensible source connector registry for RSS, Atom, JSON Feed, generic JSON API documents, embedded JSON-LD, CSV datasets, iCalendar events, HTML pages and Sitemap crawling.
-- Specialized public API adapters for Crossref, OpenAlex, USGS GeoJSON, NASA EONET, Mastodon public timelines and Bluesky public search results.
+- Specialized public API adapters for the US government CKAN catalog, Crossref, OpenAlex, USGS GeoJSON, NASA EONET, Mastodon public timelines and Bluesky public search results.
 - Structured-link autodiscovery for RSS/Atom, JSON Feed, ActivityPub JSON, GeoJSON, CSV, iCalendar and explicitly declared JSON API links.
 - Normalized resource metadata for platform, resource type, public media URL, thumbnail URL and page language; Open Graph metadata is extracted during collection and page crawling.
 - Bounded response size, request timeout, redirect limit and private/local IP rejection.
