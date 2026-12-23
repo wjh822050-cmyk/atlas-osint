@@ -159,7 +159,10 @@ object NtdPublicSourceRepository {
             }
             if (connection.responseCode !in 200..299) return null
             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            HttpResult(body, connection.headerFields.filterKeys { it != null }.mapKeys { it.key!! })
+            val headers = connection.headerFields.mapNotNull { (name, values) ->
+                name?.let { it to values.joinToString(",") }
+            }.toMap()
+            HttpResult(body, headers)
         } catch (_: Exception) { null } finally { connection?.disconnect() }
     }
 
