@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -149,13 +150,42 @@ func duration(k string, fallback time.Duration) time.Duration { if v:=os.Getenv(
 func writeJSON(w http.ResponseWriter, v any) { w.Header().Set("Content-Type","application/json"); _=json.NewEncoder(w).Encode(v) }
 func (s *State) load() error {
 	for name, target := range map[string]any{"sources.jsonl": &s.sources, "articles.jsonl": &s.articles} {
-		f,e:=os.Open(filepath.Join(s.dataDir,name)); if errors.Is(e,os.ErrNotExist) { continue }; if e!=nil{return e}
-		scan:=make([]byte,0,64*1024); _=scan
-		dec:=json.NewDecoder(f)
-		for { var raw json.RawMessage; if e=dec.Decode(&raw); e!=nil { break }
-			switch m:=target.(type) { case *map[string]Source: var x Source; if json.Unmarshal(raw,&x)==nil { if !x.Enabled { x.Enabled=true }; (*m)[x.URL]=x }; case *map[string]Article: var x Article; if json.Unmarshal(raw,&x)==nil { (*m)[x.ID]=x } }
+		f, err := os.Open(filepath.Join(s.dataDir, name))
+		if errors.Is(err, os.ErrNotExist) { continue }
+		if err != nil { return err }
+		scanner := bufio.NewScanner(f)
+		scanner.Buffer(make([]byte, 64*1024), 16<<20)
+		line := 0
+		for scanner.Scan() {
+			line++
+			raw := scanner.Bytes()
+			switch m := target.(type) {
+			case *map[string]Source:
+				var x Source
+				if err := json.Unmarshal(raw, &x); err != nil {
+					log.Printf("skip malformed %s record at line %d: %v", name, line, err)
+					continue
+				}
+				// Older records did not contain enabled; default those to enabled,
+				// while preserving an explicit false value from newer records.
+				var fields map[string]json.RawMessage
+				if err := json.Unmarshal(raw, &fields); err == nil {
+					if _, exists := fields["enabled"]; !exists { x.Enabled = true }
+				}
+				(*m)[x.URL] = x
+			case *map[string]Article:
+				var x Article
+				if err := json.Unmarshal(raw, &x); err != nil {
+					log.Printf("skip malformed %s record at line %d: %v", name, line, err)
+					continue
+				}
+				(*m)[x.ID] = x
+			}
 		}
-		_ = f.Close()
+		scanErr := scanner.Err()
+		closeErr := f.Close()
+		if scanErr != nil { return fmt.Errorf("read %s: %w", name, scanErr) }
+		if closeErr != nil { return closeErr }
 	}
 	return nil
 }
