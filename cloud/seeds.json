@@ -82,5 +82,9 @@
   {
     "url": "https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=news&limit=100",
     "category": "social"
+  },
+  {
+    "url": "https://catalog.data.gov/api/3/action/package_search?rows=100",
+    "category": "government-open-data"
   }
 ]
