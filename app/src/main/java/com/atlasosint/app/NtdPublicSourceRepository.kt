@@ -7,9 +7,7 @@ import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /**
@@ -135,7 +133,8 @@ object NtdPublicSourceRepository {
                     FeedItem("ntd:${source.key}:${o.optString("id", link)}", source.label, title, link,
                         listOf(excerpt, body.take(12000)).filter { it.isNotBlank() }.joinToString("\n\n"), date)
                 }
-                val total = response.headers["X-WP-TotalPages"]?.toIntOrNull() ?: page
+                val totalHeader = response.headers.entries.firstOrNull { it.key.equals("X-WP-TotalPages", ignoreCase = true) }?.value
+                val total = totalHeader?.toIntOrNull() ?: page
                 return PageResult(items, total.coerceAtLeast(page))
             } catch (_: Exception) { }
         }
