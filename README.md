@@ -32,3 +32,12 @@ The GitHub Actions workflow builds and verifies the debug APK on pushes to `main
 - Stores original-language title, language, section, publication time when supplied, excerpt and canonical source URL; deduplicates and preserves local history.
 - HTML archive discovery advances through a persisted frontier in batches to avoid a large first-run request burst.
 - No login, paywall or access-control bypass; no claim that inaccessible or blocked pages were collected.
+
+
+## Reuters multilingual public-source discovery
+
+- Adds Reuters public web-index discovery for the 12 language families Reuters Agency says it distributes: English, Arabic, Portuguese, French, German, Italian, Japanese, Spanish, Russian, Turkish, Korean and Chinese (simplified/traditional regional search editions).
+- Uses Google News RSS search scoped to Reuters.com because Reuters' former open public RSS feeds were discontinued; preserves the original result title, edition locale, section label, publication time when supplied, summary and source link.
+- Searches general Reuters reporting plus publicly indexed investigations, fact checks, graphics, pictures, video, podcasts and interactive content.
+- Merges results into the existing chronological timeline, deduplicates links and stores local history; refreshes automatically and manually.
+- Scope limitation: this is public search-index discovery, not Reuters' complete licensed newswire or authenticated Reuters Connect/RSS delivery. Paywalled full text and subscriber-only media are not copied or bypassed. Search indexing and language edition availability can vary.
