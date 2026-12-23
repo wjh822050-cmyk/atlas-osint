@@ -145,7 +145,7 @@ func (s *State) loadSeeds(path string) {
 	for _,x:=range seeds { s.addSource(x.URL,x.Category) }
 }
 func (s *State) addSource(raw, category string) {
-	u,e:=url.Parse(raw); if e!=nil || validatePublicURL(u)!=nil || (u.Scheme!="https" && u.Scheme!="http") {return}
+	u,e:=url.Parse(raw); if e!=nil || (u.Scheme!="https" && u.Scheme!="http") {return}; if s.validateURL!=nil { if s.validateURL(u)!=nil {return} } else if validatePublicURL(u)!=nil {return }
 	u.Fragment=""; key:=u.String()
 	s.mu.Lock(); defer s.mu.Unlock()
 	if _,ok:=s.sources[key]; ok{return}
