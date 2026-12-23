@@ -1,8 +1,8 @@
-name: Android empty shell
+name: Android cloud timeline
 
 on:
   push:
-    branches: [main, refactor/empty-shell]
+    branches: [main, refactor/empty-shell, feature/autonomous-cloud-core]
   pull_request:
     branches: [main]
   workflow_dispatch:
