@@ -224,17 +224,55 @@ func (htmlConnector) Match(contentType,source string,body []byte) bool {
 }
 func (htmlConnector) Parse(body []byte,source string) []Article {
 	title,summary,bodyText:=extractPage(string(body));if title=="" || len(bodyText)<160 {return nil}
-	return []Article{{ID:source,Title:title,Summary:summary,Body:bodyText,URL:source,Source:source,CollectedAt:time.Now().UTC()}}
+	media, thumb, language := extractMediaMetadata(body)
+	kind := "article"
+	if media != "" || thumb != "" { kind = "media" }
+	return []Article{{ID:source,Title:title,Summary:summary,Body:bodyText,URL:source,Source:source,ResourceType:kind,MediaURL:media,ThumbnailURL:thumb,Language:language,CollectedAt:time.Now().UTC()}}
 }
 
 var defaultSourceConnectors=[]SourceConnector{
-	feedConnector{},jsonFeedConnector{},jsonDocumentConnector{},jsonLDConnector{},csvConnector{},calendarConnector{},htmlConnector{},
+	crossrefConnector(),openAlexConnector(),usgsConnector(),nasaEONETConnector(),mastodonConnector(),blueskyConnector(),
+	feedConnector{},jsonFeedConnector{},jsonLDConnector{},jsonDocumentConnector{},csvConnector{},calendarConnector{},htmlConnector{},
 }
 
 func parseWithConnectors(body []byte,contentType,source string) []Article {
-	out:=[]Article{}
 	for _,connector:=range defaultSourceConnectors {
-		if connector.Match(contentType,source,body) {out=append(out,connector.Parse(body,source)...)}
+		if connector.Match(contentType,source,body) {
+			if parsed:=connector.Parse(body,source); len(parsed)>0 { return parsed }
+		}
 	}
-	return out
+	return nil
+}
+
+var (
+	ogImageRE = regexp.MustCompile(`(?is)<meta[^>]+(?:property|name)=["']og:image["'][^>]+content=["']([^"']+)["']`)
+	ogVideoRE = regexp.MustCompile(`(?is)<meta[^>]+(?:property|name)=["']og:video(?::url)?["'][^>]+content=["']([^"']+)["']`)
+	ogLanguageRE = regexp.MustCompile(`(?is)<html[^>]+lang=["']([^"']+)["']`)
+)
+func extractMediaMetadata(body []byte) (string,string,string) {
+	raw:=string(body); image:=""; video:=""; language:=""
+	if m:=ogImageRE.FindSubmatch(body); len(m)>1 { image=resolveFeedURL("https://atlas.invalid/",htmlUnescape(string(m[1]))) }
+	if m:=ogVideoRE.FindSubmatch(body); len(m)>1 { video=htmlUnescape(string(m[1])) }
+	if m:=ogLanguageRE.FindSubmatch(body); len(m)>1 { language=strings.TrimSpace(string(m[1])) }
+	_ = raw
+	return videoOrImage(video,image), image, language
+}
+func videoOrImage(video,image string) string { if video!="" { return video }; return image }
+func htmlUnescape(s string) string { return strings.ReplaceAll(strings.ReplaceAll(s,"&amp;","&"),"&#x2F;","/") }
+
+func sourceAdapterForURL(raw string) (string,string,string) {
+	u,err:=url.Parse(raw); if err!=nil { return "generic-http","","document" }
+	host:=strings.ToLower(u.Hostname()); path:=strings.ToLower(u.Path)
+	switch {
+	case host=="api.crossref.org": return "crossref-works","crossref","research"
+	case host=="api.openalex.org": return "openalex-works","openalex","research"
+	case host=="earthquake.usgs.gov": return "usgs-earthquake-geojson","usgs","geospatial-event"
+	case host=="eonet.gsfc.nasa.gov": return "nasa-eonet-events","nasa-eonet","geospatial-event"
+	case host=="public.api.bsky.app": return "bluesky-public-api","bluesky","social-post"
+	case strings.Contains(path,"/api/v1/timelines/public") || (strings.Contains(path,"/api/v1/accounts/") && strings.Contains(path,"/statuses")): return "mastodon-public-api","mastodon","social-post"
+	case strings.HasSuffix(path,".csv"): return "csv-dataset","","dataset"
+	case strings.HasSuffix(path,".ics"): return "icalendar","","event"
+	case strings.HasSuffix(path,".geojson"): return "geojson","","geospatial-data"
+	default: return "auto-detect","","document"
+	}
 }
