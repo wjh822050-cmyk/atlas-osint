@@ -8,6 +8,8 @@ import org.xmlpull.v1.XmlPullParserFactory
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 import java.util.Locale
 
 /**
@@ -238,7 +240,9 @@ object NtdPublicSourceRepository {
     private fun parseDate(value: String): Long {
         if (value.isBlank()) return 0L
         return runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrElse {
-            runCatching { java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrElse { 0L }
+            runCatching { java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrElse {
+                runCatching { LocalDateTime.parse(value).toInstant(ZoneOffset.UTC).toEpochMilli() }.getOrElse { 0L }
+            }
         }
     }
 
