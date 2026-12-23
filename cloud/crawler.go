@@ -3,6 +3,7 @@ package main
 import (
  "context"
  "encoding/xml"
+ "encoding/json"
  "fmt"
  "html"
  "net/url"
@@ -13,6 +14,7 @@ import (
 
 type robotsRule struct { allow bool; path string }
 type robotsPolicy struct { rules []robotsRule; delay time.Duration; sitemaps []string; denied bool }
+type jsonFeed struct { Items []struct { ID string `json:"id"`; URL string `json:"url"`; ExternalURL string `json:"external_url"`; Title string `json:"title"`; Summary string `json:"summary"`; ContentText string `json:"content_text"`; ContentHTML string `json:"content_html"`; DatePublished string `json:"date_published"`; DateModified string `json:"date_modified"`; Authors []struct { Name string `json:"name"` } `json:"authors"` } `json:"items"` }
 type sitemapIndex struct { Locations []string `xml:"sitemap>loc"`; URLs []string `xml:"url>loc"` }
 type pageTask struct { url string; depth int }
 
@@ -173,3 +175,20 @@ func extractPageLinks(raw string,base *url.URL) []string {
  return out
 }
 
+
+func parseJSONFeed(body []byte, source string) []Article {
+ var feed jsonFeed
+ if err:=json.Unmarshal(body,&feed); err!=nil {return nil}
+ out:=make([]Article,0,len(feed.Items))
+ for _,item:=range feed.Items {
+  link:=item.URL; if link=="" {link=item.ExternalURL}; if link=="" {link=item.ID}
+  link=resolveFeedURL(source,link); if link=="" || strings.TrimSpace(item.Title)=="" {continue}
+  published:=parseFeedTime(item.DatePublished); if published.IsZero(){published=parseFeedTime(item.DateModified)}
+  author:="";if len(item.Authors)>0 {author=item.Authors[0].Name}
+  bodyText:=strings.TrimSpace(item.ContentText)
+  if bodyText=="" && item.ContentHTML!="" {_,_,bodyText=extractPage(item.ContentHTML)}
+  summary:=strings.TrimSpace(item.Summary);if summary=="" && bodyText!="" {summary=bodyText;if len(summary)>500 {summary=summary[:500]}}
+  out=append(out,Article{ID:link,Title:strings.TrimSpace(item.Title),Summary:summary,Body:bodyText,Author:author,URL:link,Source:source,Published:published,CollectedAt:time.Now().UTC()})
+ }
+ return out
+}
