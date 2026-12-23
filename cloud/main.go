@@ -287,6 +287,7 @@ func (s *State) collect(ctx context.Context) {
 				})
 			}
 		}
+		items = append(items, parseJSONFeed(body, src.URL)...)
 		for _, article := range items {
 			if article.Title == "" || article.URL == "" { continue }
 			article.ID = article.URL
