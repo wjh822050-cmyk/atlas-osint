@@ -13,174 +13,94 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.Executors
 
+private data class TimelineEntry(
+    val id: String,
+    val title: String,
+    val source: String,
+    val description: String,
+    val link: String,
+    val publishedAt: Long
+)
+
 class MainActivity : Activity() {
     private val ioExecutor = Executors.newSingleThreadExecutor()
-    private lateinit var feedContainer: LinearLayout
-    private lateinit var feedStatusView: TextView
-    private lateinit var feedRefreshButton: Button
-    private lateinit var presidentialContainer: LinearLayout
-    private lateinit var presidentialStatusView: TextView
-    private lateinit var presidentialRefreshButton: Button
-    private lateinit var randContainer: LinearLayout
-    private lateinit var randStatusView: TextView
-    private lateinit var randRefreshButton: Button
-    private lateinit var observerContainer: LinearLayout
-    private lateinit var observerStatusView: TextView
-    private lateinit var observerRefreshButton: Button
+    private lateinit var timelineContainer: LinearLayout
+    private lateinit var statusView: TextView
+    private lateinit var refreshButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        deleteDatabase("atlas_research.db")
         showHome()
     }
 
     private fun showHome() {
         setContentView(createContentView())
         scheduleTimelineRefresh()
-        renderSavedTimeline()
-        renderPresidentialItems()
-        renderRandItems()
-        renderObserverItems()
-        refreshTimeline()
-        refreshPresidentialFeeds()
-        refreshRandFeeds()
-        refreshObserverFeeds()
+        renderTimeline()
+        refreshAllSources()
     }
 
-    private fun renderSavedTimeline() {
-        if (!::feedContainer.isInitialized) return
-        val items = FeedRepository.readSaved(this)
-        feedContainer.removeAllViews()
-        feedStatusView.text = if (items.isEmpty()) "暂无已保存帖子" else "已保存 ${items.size} 条 · 按发布时间排序"
-        items.forEach { item ->
+    private fun readUnifiedTimeline(): List<TimelineEntry> {
+        val entries = mutableListOf<TimelineEntry>()
+        FeedRepository.readSaved(this).forEach { item ->
+            entries += TimelineEntry(item.id, item.title, "@${item.account}", item.description, item.link, item.publishedAt)
+        }
+        PresidentialFeedRepository.readSaved(this).forEach { item ->
+            entries += TimelineEntry(item.id, item.title, "乌克兰总统府 · ${item.language} · ${item.section}", item.description, item.link, item.publishedAt)
+        }
+        RandFeedRepository.readSaved(this).forEach { item ->
+            entries += TimelineEntry(item.id, item.title, "RAND · ${item.language} · ${item.section}", item.description, item.link, item.publishedAt)
+        }
+        ObserverFeedRepository.readSaved(this).forEach { item ->
+            entries += TimelineEntry(item.id, item.title, "观察者网 · ${item.section}", item.description, item.link, item.publishedAt)
+        }
+        return entries
+            .distinctBy { it.link.ifBlank { "${it.source}:${it.id}" } }
+            .sortedWith(compareByDescending<TimelineEntry> { it.publishedAt > 0L }.thenByDescending { it.publishedAt })
+    }
+
+    private fun renderTimeline() {
+        if (!::timelineContainer.isInitialized) return
+        val entries = readUnifiedTimeline()
+        timelineContainer.removeAllViews()
+        entries.forEach { item ->
             val card = makeCard()
             card.setOnClickListener { openLink(item.link) }
-            card.addView(makeText(item.title.ifBlank { "(无标题)" }, 15f, true))
-            val date = if (item.publishedAt > 0L) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.publishedAt)) else "时间未知"
-            card.addView(makeText("@${item.account} · $date", 12f))
+            card.addView(makeText(item.title.ifBlank { "(无标题)" }, 16f, true))
+            val date = if (item.publishedAt > 0L) {
+                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.publishedAt))
+            } else "时间未提供"
+            card.addView(makeText("${item.source} · $date", 12f))
             val summary = android.text.Html.fromHtml(item.description, android.text.Html.FROM_HTML_MODE_COMPACT).toString().trim()
             if (summary.isNotBlank()) card.addView(makeText(summary, 14f))
-            feedContainer.addView(card, itemLayoutParams())
+            timelineContainer.addView(card, itemLayoutParams())
         }
+        statusView.text = if (entries.isEmpty()) "正在加载公开信息…" else "共 ${entries.size} 条 · 所有来源合并 · 按时间倒序"
     }
 
-    private fun refreshTimeline() {
-        if (!::feedRefreshButton.isInitialized) return
-        feedRefreshButton.isEnabled = false
-        feedStatusView.text = "正在更新两个 X 账号…"
+    private fun refreshAllSources() {
+        if (!::refreshButton.isInitialized || !refreshButton.isEnabled) return
+        refreshButton.isEnabled = false
+        statusView.text = "正在更新全部公开信息源…"
         ioExecutor.execute {
-            val result = runCatching { FeedRepository.refresh(this) }
-                .getOrElse { RefreshResult(false, message = it.message ?: "未知错误") }
+            val results = mutableListOf<String>()
+            runCatching { FeedRepository.refresh(this) }
+                .onSuccess { results += "X：${it.message}（新增 ${it.added}）" }
+                .onFailure { results += "X：${it.message ?: "更新失败"}" }
+            runCatching { PresidentialFeedRepository.refresh(this) }
+                .onSuccess { results += "乌克兰总统府：${it.message}（新增 ${it.added}）" }
+                .onFailure { results += "乌克兰总统府：${it.message ?: "更新失败"}" }
+            runCatching { RandFeedRepository.refresh(this) }
+                .onSuccess { results += "RAND：${it.message}（新增 ${it.added}）" }
+                .onFailure { results += "RAND：${it.message ?: "更新失败"}" }
+            runCatching { ObserverFeedRepository.refresh(this) }
+                .onSuccess { results += "观察者网：${it.message}（新增 ${it.added}）" }
+                .onFailure { results += "观察者网：${it.message ?: "更新失败"}" }
             runOnUiThread {
-                if (isFinishing || isDestroyed || !::feedContainer.isInitialized) return@runOnUiThread
-                renderSavedTimeline()
-                feedStatusView.text = if (result.success) {
-                    "${result.message} · 新增 ${result.added} 条 · 共 ${FeedRepository.readSaved(this).size} 条"
-                } else result.message
-                feedRefreshButton.isEnabled = true
-            }
-        }
-    }
-
-    private fun renderPresidentialItems() {
-        if (!::presidentialContainer.isInitialized) return
-        val items = PresidentialFeedRepository.readSaved(this)
-        presidentialContainer.removeAllViews()
-        presidentialStatusView.text = if (items.isEmpty()) "暂无已保存的总统府资料" else
-            "已保存 ${items.size} 条 · 乌克兰语与英语 · 按发布时间排序"
-        items.forEach { item ->
-            val card = makeCard()
-            card.setOnClickListener { openLink(item.link) }
-            card.addView(makeText(item.title.ifBlank { "(无标题)" }, 15f, true))
-            val date = if (item.publishedAt > 0L) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.publishedAt)) else "时间未知"
-            card.addView(makeText("${item.language} · ${item.section} · $date", 12f))
-            val summary = android.text.Html.fromHtml(item.description, android.text.Html.FROM_HTML_MODE_COMPACT).toString().trim()
-            if (summary.isNotBlank()) card.addView(makeText(summary, 14f))
-            presidentialContainer.addView(card, itemLayoutParams())
-        }
-    }
-
-    private fun refreshPresidentialFeeds() {
-        if (!::presidentialRefreshButton.isInitialized) return
-        presidentialRefreshButton.isEnabled = false
-        presidentialStatusView.text = "正在采集乌克兰总统府官方订阅源（乌克兰语、英语）…"
-        ioExecutor.execute {
-            val result = runCatching { PresidentialFeedRepository.refresh(this) }
-                .getOrElse {
-                    PresidentialRefreshResult(false, 0, 0, 18, it.message ?: "未知错误")
-                }
-            runOnUiThread {
-                if (isFinishing || isDestroyed || !::presidentialContainer.isInitialized) return@runOnUiThread
-                renderPresidentialItems()
-                presidentialStatusView.text = "${result.message} · 成功 ${result.feedsSucceeded}/18 · 新增 ${result.added} 条 · 当前 ${PresidentialFeedRepository.readSaved(this).size} 条"
-                presidentialRefreshButton.isEnabled = true
-            }
-        }
-    }
-
-    private fun renderRandItems() {
-        if (!::randContainer.isInitialized) return
-        val items = RandFeedRepository.readSaved(this)
-        randContainer.removeAllViews()
-        randStatusView.text = if (items.isEmpty()) "暂无已保存的 RAND 公开资料" else
-            "已保存 ${items.size} 条 · 英文、简体中文、阿拉伯语 · 按发布时间排序"
-        items.forEach { item ->
-            val card = makeCard()
-            card.setOnClickListener { openLink(item.link) }
-            card.addView(makeText(item.title.ifBlank { "(无标题)" }, 15f, true))
-            val date = if (item.publishedAt > 0L) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.publishedAt)) else "时间未提供"
-            card.addView(makeText("${item.language} · ${item.section} · $date", 12f))
-            val summary = android.text.Html.fromHtml(item.description, android.text.Html.FROM_HTML_MODE_COMPACT).toString().trim()
-            if (summary.isNotBlank()) card.addView(makeText(summary, 14f))
-            randContainer.addView(card, itemLayoutParams())
-        }
-    }
-
-    private fun refreshRandFeeds() {
-        if (!::randRefreshButton.isInitialized) return
-        randRefreshButton.isEnabled = false
-        randStatusView.text = "正在采集 RAND 英文公开出版物、评论、新闻、播客，以及中文和阿拉伯语译文目录…"
-        ioExecutor.execute {
-            val result = runCatching { RandFeedRepository.refresh(this) }
-                .getOrElse { RandRefreshResult(false, 0, 0, 27, it.message ?: "未知错误") }
-            runOnUiThread {
-                if (isFinishing || isDestroyed || !::randContainer.isInitialized) return@runOnUiThread
-                renderRandItems()
-                randStatusView.text = "${result.message} · 成功 ${result.sourcesSucceeded}/27 · 失败 ${result.sourcesFailed} · 新增 ${result.added} 条 · 当前 ${RandFeedRepository.readSaved(this).size} 条"
-                randRefreshButton.isEnabled = true
-            }
-        }
-    }
-
-    private fun renderObserverItems() {
-        if (!::observerContainer.isInitialized) return
-        val items = ObserverFeedRepository.readSaved(this)
-        observerContainer.removeAllViews()
-        observerStatusView.text = if (items.isEmpty()) "暂无已保存的观察者网资料" else
-            "已保存 ${items.size} 条 · 中文官网栏目与风闻 · 按发布时间排序"
-        items.forEach { item ->
-            val card = makeCard()
-            card.setOnClickListener { openLink(item.link) }
-            card.addView(makeText(item.title.ifBlank { "(无标题)" }, 15f, true))
-            val date = if (item.publishedAt > 0L) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.publishedAt)) else "时间未提供"
-            card.addView(makeText("${item.section} · $date", 12f))
-            if (item.description.isNotBlank()) card.addView(makeText(item.description, 14f))
-            observerContainer.addView(card, itemLayoutParams())
-        }
-    }
-
-    private fun refreshObserverFeeds() {
-        if (!::observerRefreshButton.isInitialized) return
-        observerRefreshButton.isEnabled = false
-        observerStatusView.text = "正在采集观察者网中文公开栏目及风闻社区…"
-        ioExecutor.execute {
-            val result = runCatching { ObserverFeedRepository.refresh(this) }
-                .getOrElse { ObserverRefreshResult(false, 0, 0, 1, it.message ?: "未知错误") }
-            runOnUiThread {
-                if (isFinishing || isDestroyed || !::observerContainer.isInitialized) return@runOnUiThread
-                renderObserverItems()
-                observerStatusView.text = "${result.message} · 成功页面 ${result.pagesSucceeded} · 失败 ${result.pagesFailed} · 新增 ${result.added} 条 · 当前 ${ObserverFeedRepository.readSaved(this).size} 条"
-                observerRefreshButton.isEnabled = true
+                if (isFinishing || isDestroyed || !::timelineContainer.isInitialized) return@runOnUiThread
+                renderTimeline()
+                statusView.text = results.joinToString("\n") + "\n当前共 ${readUnifiedTimeline().size} 条，按发布时间倒序排列"
+                refreshButton.isEnabled = true
             }
         }
     }
@@ -200,58 +120,22 @@ class MainActivity : Activity() {
     private fun createContentView(): ScrollView {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(28), dp(20), dp(28))
+            setPadding(dp(16), dp(18), dp(16), dp(20))
         }
-        content.addView(makeText("ATLAS OSINT", 26f, true))
-        content.addView(makeText("乌克兰总统府 · 官方信息", 20f, true).apply { setPadding(0, dp(28), 0, dp(6)) })
-        content.addView(makeText("覆盖官网当前提供的全部两种语言：乌克兰语、英语。采集新闻、总统府动态、讲话、文件、视频及图片库。", 13f))
-        presidentialStatusView = makeText("正在读取已保存的总统府资料…", 13f)
-        content.addView(presidentialStatusView)
-        presidentialRefreshButton = Button(this).apply {
-            text = "立即更新总统府全部订阅源"
-            setOnClickListener { refreshPresidentialFeeds() }
+        content.addView(makeText("ATLAS OSINT", 23f, true))
+        content.addView(makeText("全球公开信息时间线", 14f).apply { alpha = 0.75f })
+        statusView = makeText("正在读取本地资料…", 12f)
+        content.addView(statusView)
+        refreshButton = Button(this).apply {
+            text = "刷新全部来源"
+            setOnClickListener { refreshAllSources() }
         }
-        content.addView(presidentialRefreshButton)
-        presidentialContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
-        content.addView(presidentialContainer)
-
-        content.addView(makeText("RAND 兰德公司 · 全球公开研究", 20f, true).apply { setPadding(0, dp(28), 0, dp(6)) })
-        content.addView(makeText("英文：最新出版物、研究报告、文章、评论、新闻稿、播客、活动与多媒体。中文和阿拉伯语：官方翻译出版物、专题目录、新闻及多媒体页面。", 13f))
-        randStatusView = makeText("正在读取已保存的 RAND 资料…", 13f)
-        content.addView(randStatusView)
-        randRefreshButton = Button(this).apply {
-            text = "立即更新 RAND 全部公开来源"
-            setOnClickListener { refreshRandFeeds() }
+        content.addView(refreshButton)
+        timelineContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, 0)
         }
-        content.addView(randRefreshButton)
-        randContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
-        content.addView(randContainer)
-
-        content.addView(makeText("观察者网 · 中文全部公开栏目", 20f, true).apply { setPadding(0, dp(28), 0, dp(6)) })
-        content.addView(makeText("覆盖官网导航栏目：财经、国际、军事、出行、金融、产经、科技、城事、健康、视频，以及首页、专题、观察者头条、新知和风闻社区。保存公开标题、页面摘要及原文链接。", 13f))
-        observerStatusView = makeText("正在读取已保存的观察者网资料…", 13f)
-        content.addView(observerStatusView)
-        observerRefreshButton = Button(this).apply {
-            text = "立即更新观察者网全部公开栏目"
-            setOnClickListener { refreshObserverFeeds() }
-        }
-        content.addView(observerRefreshButton)
-        observerContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
-        content.addView(observerContainer)
-
-        content.addView(makeText("X 公开时间线", 20f, true).apply { setPadding(0, dp(24), 0, dp(6)) })
-        content.addView(makeText("@sentdefender · @Osinttechnical", 13f).apply { alpha = 0.7f })
-        feedStatusView = makeText("正在读取已保存的订阅内容…", 13f)
-        content.addView(feedStatusView)
-        feedRefreshButton = Button(this).apply {
-            text = "立即更新 X 时间线"
-            setOnClickListener { refreshTimeline() }
-        }
-        content.addView(feedRefreshButton)
-        feedContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
-        content.addView(feedContainer)
-
-
+        content.addView(timelineContainer)
         return ScrollView(this).apply { isFillViewport = true; addView(content) }
     }
 
