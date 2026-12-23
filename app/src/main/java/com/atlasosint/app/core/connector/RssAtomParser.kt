@@ -124,7 +124,7 @@ class RssAtomParser {
                 }
             }
         }
-        if (!sawRootElement || documentDepth != 0) {
+        if (parser.eventType == XmlPullParser.END_DOCUMENT && (!sawRootElement || documentDepth != 0)) {
             throw IllegalArgumentException("Malformed XML: document ended before all elements were closed")
         }
         return records
