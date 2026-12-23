@@ -141,6 +141,7 @@ class MainActivity : Activity() {
         scheduler.schedule(job)
     }
 
+
     private fun openFeeds() {
         showingFeeds = true
         val content = LinearLayout(this).apply {
@@ -162,14 +163,12 @@ class MainActivity : Activity() {
             textSize = 13f
             setPadding(0, 0, 0, dp(12))
         })
-        val feedStatus = TextView(this).apply {
-            textSize = 13f
-            text = "正在读取本地内容…"
-        }
+        val feedStatus = TextView(this).apply { textSize = 13f }
         content.addView(feedStatus)
         val feedItems = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(feedItems)
-        val refreshButton = Button(this).apply {
+        lateinit var refreshButton: Button
+        refreshButton = Button(this).apply {
             text = "立即更新两个账号"
             setOnClickListener {
                 refreshButton.isEnabled = false
@@ -190,13 +189,6 @@ class MainActivity : Activity() {
             }
         }
         content.addView(refreshButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(12); bottomMargin = dp(12) })
-
-                    }
-                }
-            }
-        }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12); bottomMargin = dp(12) })
         renderFeedItems(feedItems, feedStatus)
