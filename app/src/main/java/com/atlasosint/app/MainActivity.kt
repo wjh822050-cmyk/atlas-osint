@@ -113,7 +113,7 @@ class MainActivity : Activity() {
         val scheduler = getSystemService(android.content.Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
 
         // Remove the previous seven per-source jobs before installing the single
-        // coordinator job. Source repositories and their saved content are untouched.
+        // coordinator job. Source definitions and collection code are untouched.
         for (legacyId in FeedRefreshJobService.JOB_ID until
             FeedRefreshJobService.JOB_ID + FeedRefreshJobService.LEGACY_JOB_COUNT) {
             scheduler.cancel(legacyId)
