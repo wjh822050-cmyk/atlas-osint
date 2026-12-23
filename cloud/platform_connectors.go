@@ -92,7 +92,8 @@ func worldBankConnector() SourceConnector {
 		}; return out
 	}}
 }
-\nfunc ckanConnector() SourceConnector {
+
+func ckanConnector() SourceConnector {
 	return platformConnector{name:"ckan-open-data-catalog", match:func(u *url.URL) bool { return strings.EqualFold(u.Hostname(),"catalog.data.gov") && strings.Contains(u.Path,"/api/3/action/package_search") }, parse:func(body []byte, source string) []Article {
 		root,ok:=platformObject(body); if !ok { return nil }
 		result:=mapValue(root["result"]); out:=[]Article{}
