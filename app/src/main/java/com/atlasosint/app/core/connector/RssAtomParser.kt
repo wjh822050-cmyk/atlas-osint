@@ -105,7 +105,7 @@ class RssAtomParser {
                                     contentHash = contentHash,
                                     metadata = mapOf("feed_url" to source.canonicalUrl, "feed_format" to "rss-atom"),
                                     rawPayload = rawFields.entries.joinToString(prefix = "{", postfix = "}") {
-                                        "\"$${it.key}\":\"$${escapeJson(it.value)}\""
+                                        "\"${escapeJson(it.key)}\":\"${escapeJson(it.value)}\""
                                     }
                                 )
                             }

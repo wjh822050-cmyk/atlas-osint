@@ -123,7 +123,7 @@ class RssAtomParserTest {
         val xml = """<rss><channel><item><title>A &quot;quoted&quot; title</title><link>/quoted</link></item></channel></rss>"""
         val payload = parser.parse(xml.toByteArray(), source, CollectionRequest()).single().rawPayload!!
         assertTrue(payload.startsWith("{") && payload.endsWith("}"))
-        assertTrue(payload.contains("\\\"title\\\":\\\"A \\\\\\\"quoted\\\\\\\" title\\\""))
-        assertFalse(payload.contains("$title"))
+        assertTrue(payload.contains("\"title\":\"A \\\"quoted\\\" title\""))
+        assertFalse(payload.contains("$" + "title"))
     }
 }
