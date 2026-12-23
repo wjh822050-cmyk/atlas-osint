@@ -229,8 +229,8 @@ func (s *State) discover(ctx context.Context) {
 	log.Printf("discovery complete: %d sources",len(s.snapshot()))
 }
 func discoverLinks(body []byte, base *url.URL) []string {
-	tagRE := regexp.MustCompile(`(?is)<link\\b[^>]*>`)
-	attrRE := regexp.MustCompile(`(?is)([a-zA-Z_:][-a-zA-Z0-9_:]*)\\s*=\\s*["']([^"']*)["']`)
+	tagRE := regexp.MustCompile(`(?is)<link\b[^>]*>`)
+	attrRE := regexp.MustCompile(`(?is)([a-zA-Z_:][-a-zA-Z0-9_:]*)\s*=\s*["']([^"']*)["']`)
 	found := map[string]bool{}
 	for _, tag := range tagRE.FindAll(body, 500) {
 		attrs := map[string]string{}
