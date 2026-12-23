@@ -6,7 +6,7 @@ ATLAS OSINT is an Android app for following public information feeds.
 
 - Combined X public timeline for `@sentdefender` and `@Osinttechnical`
 - Posts are merged, deduplicated, sorted by publication time, and labeled with their source account
-- Manual refresh and periodic background refresh
+- Manual refresh only; opening the app reads the local timeline without starting network collection
 - Previously saved timeline items remain available locally
 
 The investigation-task workflow has been removed, including task creation and details, research-question decomposition, source-collection planning, and their local database. The obsolete task database is deleted when the updated app starts.
@@ -25,13 +25,12 @@ The GitHub Actions workflow builds and verifies the debug APK on pushes to `main
 
 ## NTD Television multilingual public sources
 
-- Integrates NTD English RSS and public sections; Traditional and Simplified Chinese editions; French, Russian, Japanese, Korean, Hebrew and Swedish public editions.
-- Adds NTD en español public Rumble channel.
-- Adds the official Vietnamese edition URL as a retryable source; its origin returned HTTP 520 during the current verification, so ingestion remains unverified until the site responds.
-- Uses public first-party WordPress REST APIs for French, Korean and Hebrew, RSS for English, and public category/archive pages for other editions.
-- Stores original-language title, language, section, publication time when supplied, excerpt and canonical source URL; deduplicates and preserves local history.
+- Integrates Traditional and Simplified Chinese, English, French, Russian, Japanese, Korean, Hebrew, Swedish and Spanish public editions; Vietnamese remains a retryable official entry but returned HTTP 520 during verification.
+- Uses official RSS, first-party WordPress REST APIs, public category/archive pages, and verified public YouTube Atom feeds (English, Chinese, Japanese, French, Hebrew and Swedish).
+- Adds public Telegram previews for English, Chinese, French and Hebrew, plus public Rumble channels for English, Spanish and Hebrew.
+- Collects publicly exposed articles, program/video listings and platform post metadata; stores original-language title, language, section, publication time when supplied, excerpt and canonical source URL; deduplicates and preserves local history.
 - HTML archive discovery advances through a persisted frontier in batches to avoid a large first-run request burst.
-- No login, paywall or access-control bypass; no claim that inaccessible or blocked pages were collected.
+- YouTube's public Atom feed provides recent uploads, not a complete historical video archive. Social pages requiring sign-in, paid access or other access controls are not bypassed. Persian was referenced in older NTD descriptions but no current official public Persian endpoint was verified in this pass.
 
 
 ## Reuters multilingual public-source discovery
