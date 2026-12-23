@@ -135,7 +135,7 @@ func blueskyConnector() SourceConnector {
 
 func blueskyWebURL(uri, handle string) string {
 	parts:=strings.Split(uri,"/")
-	if len(parts)<5 || parts[0]!="at:" || parts[2]!="app.bsky.feed.post" { return "" }
-	if handle=="" { handle=parts[2] }
+	if len(parts)<5 || parts[0]!="at:" || parts[3]!="app.bsky.feed.post" { return "" }
+	if handle=="" { return "" }
 	return "https://bsky.app/profile/"+url.PathEscape(handle)+"/post/"+url.PathEscape(parts[len(parts)-1])
 }
