@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: atlas-osint-cloud
+    runtime: docker
+    rootDir: cloud
+    branch: feature/autonomous-cloud-core
+    region: frankfurt
+    plan: 0.5c-512mb
+    numInstances: 1
+    healthCheckPath: /healthz
+    envVars:
+      - key: ATLAS_LISTEN_ADDR
+        value: ":10000"
+      - key: ATLAS_DATA_DIR
+        value: /data
+      - key: ATLAS_DISCOVERY_INTERVAL
+        value: 12h
+      - key: ATLAS_COLLECTION_INTERVAL
+        value: 15m
+      - key: ATLAS_HTTP_TIMEOUT
+        value: 20s
+    disk:
+      name: atlas-osint-data
+      mountPath: /data
+      sizeGB: 5
