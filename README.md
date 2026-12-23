@@ -14,3 +14,10 @@ The investigation-task workflow has been removed, including task creation and de
 ## Build
 
 The GitHub Actions workflow builds and verifies the debug APK on pushes to `main`, pull requests, and manual dispatch.
+
+
+## ISW public content
+
+- English public research and analysis, conflict maps and geospatial products, newsroom items, public project pages, and public staff profiles.
+- Uses ISW's first-party public WordPress REST API; stores titles, dates, excerpts, and canonical source links in the unified timeline.
+- Refreshes recent entries and progressively scans older archive pages while preserving locally saved history.
