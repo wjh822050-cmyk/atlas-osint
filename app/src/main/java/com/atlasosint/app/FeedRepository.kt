@@ -27,8 +27,21 @@ object FeedRepository {
     private const val PREFS = "public_feed"
     private const val ITEMS = "x_timeline_items"
     private const val LEGACY_ITEMS = "sentdefender_items"
-    private const val DW_SOURCE = "DW English"
-    private const val DW_FEED_URL = "https://rss.dw.com/rdf/rss-en-all"
+    private data class DwFeedSource(val label: String, val url: String)
+    private val dwFeeds = listOf(
+        DwFeedSource("DW English", "https://rss.dw.com/rdf/rss-en-all"),
+        DwFeedSource("DW Deutsch", "https://rss.dw.com/rdf/rss-de-all"),
+        DwFeedSource("DW Español", "https://rss.dw.com/rdf/rss-sp-all"),
+        DwFeedSource("DW العربية", "https://rss.dw.com/rdf/rss-ar-all"),
+        DwFeedSource("DW Русский", "https://rss.dw.com/rdf/rss-ru-all"),
+        DwFeedSource("DW فارسی", "https://rss.dw.com/rdf/rss-per-all"),
+        DwFeedSource("DW Українська", "https://rss.dw.com/rdf/rss-ukr-all"),
+        DwFeedSource("DW 中文", "https://rss.dw.com/rdf/rss-chi-all"),
+        DwFeedSource("DW Português (Brasil)", "https://rss.dw.com/rdf/rss-br-all"),
+        DwFeedSource("DW Bahasa Indonesia", "https://rss.dw.com/rdf/rss-ind-all"),
+        DwFeedSource("DW دری", "https://rss.dw.com/rdf/rss-dar-all"),
+        DwFeedSource("DW Português (África)", "https://rss.dw.com/rdf/rss-br-africa")
+    )
     private val accounts = listOf("sentdefender", "Osinttechnical")
     private val mirrors = listOf(
         "https://rsshub.ktachibana.party/twitter/user/",
@@ -107,40 +120,40 @@ object FeedRepository {
             }
         }
 
-        var dwSucceeded = false
-        var dwFailure = "没有可用条目"
-        var dwConnection: HttpURLConnection? = null
-        try {
-            dwConnection = (URL(DW_FEED_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 12000
-                readTimeout = 20000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "ATLAS-OSINT-Android/1.0")
-                setRequestProperty("Accept", "application/rss+xml, application/rdf+xml, application/xml, text/xml")
-            }
-            val code = dwConnection.responseCode
-            if (code !in 200..299) {
-                dwFailure = "HTTP $code"
-            } else {
-                val parser = XmlPullParserFactory.newInstance().newPullParser()
-                val dwItems = dwConnection.inputStream.use {
-                    parser.setInput(it, null)
-                    parseFeed(parser, DW_SOURCE)
+        var dwSucceeded = 0
+        dwFeeds.forEach { feed ->
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(feed.url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 12000
+                    readTimeout = 20000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "ATLAS-OSINT-Android/1.0")
+                    setRequestProperty("Accept", "application/rss+xml, application/rdf+xml, application/xml, text/xml")
                 }
-                if (dwItems.isNotEmpty()) {
-                    dwSucceeded = true
-                    dwItems.forEach { merged.putIfAbsent(it.id, it) }
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    failures.add("${feed.label}：HTTP $code")
                 } else {
-                    dwFailure = "RSS 返回成功，但没有解析到文章"
+                    val parser = XmlPullParserFactory.newInstance().newPullParser()
+                    val items = connection.inputStream.use {
+                        parser.setInput(it, null)
+                        parseFeed(parser, feed.label)
+                    }
+                    if (items.isEmpty()) {
+                        failures.add("${feed.label}：RSS 没有解析到文章")
+                    } else {
+                        dwSucceeded++
+                        items.forEach { merged.putIfAbsent(it.id, it) }
+                    }
                 }
+            } catch (error: Exception) {
+                failures.add("${feed.label}：${error.message ?: error.javaClass.simpleName}")
+            } finally {
+                connection?.disconnect()
             }
-        } catch (error: Exception) {
-            dwFailure = error.message ?: error.javaClass.simpleName
-        } finally {
-            dwConnection?.disconnect()
         }
-        if (!dwSucceeded) failures.add("DW English：$dwFailure")
 
         val sorted = merged.values.sortedByDescending { it.publishedAt }
         val json = JSONArray()
@@ -162,9 +175,9 @@ object FeedRepository {
         val added = (sorted.size - old.size).coerceAtLeast(0)
         val successfulSources = mutableListOf<String>()
         if (xSucceeded > 0) successfulSources.add("X $xSucceeded/2")
-        if (dwSucceeded) successfulSources.add("DW English")
+        if (dwSucceeded > 0) successfulSources.add("DW $dwSucceeded/${dwFeeds.size} 种语言")
         val message = when {
-            xSucceeded == 2 && dwSucceeded -> "X 两个账号与 DW English 均已更新"
+            xSucceeded == 2 && dwSucceeded == dwFeeds.size -> "X 两个账号与 DW 全部 ${dwFeeds.size} 种语言均已更新"
             successfulSources.isNotEmpty() -> "部分来源更新成功：${successfulSources.joinToString("、")}；失败：${failures.joinToString("；")}"
             else -> "本次更新失败：${failures.joinToString("；")}。已保留本地内容"
         }
