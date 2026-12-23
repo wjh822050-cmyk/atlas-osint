@@ -235,7 +235,7 @@ func (htmlConnector) Parse(body []byte,source string) []Article {
 }
 
 var defaultSourceConnectors=[]SourceConnector{
-	ckanConnector(),crossrefConnector(),openAlexConnector(),usgsConnector(),nasaEONETConnector(),mastodonConnector(),blueskyConnector(),
+	ckanConnector(),crossrefConnector(),openAlexConnector(),usgsConnector(),nasaEONETConnector(),mastodonConnector(),blueskyConnector(),redditConnector(),peerTubeConnector(),worldBankConnector(),
 	feedConnector{},jsonFeedConnector{},jsonLDConnector{},jsonDocumentConnector{},csvConnector{},calendarConnector{},htmlConnector{},
 }
 
@@ -268,7 +268,10 @@ func sourceAdapterForURL(raw string) (string,string,string) {
 	host:=strings.ToLower(u.Hostname()); path:=strings.ToLower(u.Path)
 	switch {
 	case (host=="youtube.com" || host=="www.youtube.com") && strings.Contains(path,"/feeds/videos.xml"): return "youtube-atom-feed","youtube","video"
+	case host=="api.worldbank.org": return "world-bank-indicators","world-bank","dataset"
 	case host=="catalog.data.gov": return "ckan-open-data-catalog","data.gov","dataset"
+	case (host=="www.reddit.com" || host=="reddit.com") && strings.HasSuffix(path,".json"): return "reddit-public-json","reddit","social-post"
+	case strings.Contains(path,"/api/v1/videos"): return "peertube-public-api","peertube","video"
 	case host=="api.crossref.org": return "crossref-works","crossref","research"
 	case host=="api.openalex.org": return "openalex-works","openalex","research"
 	case host=="earthquake.usgs.gov": return "usgs-earthquake-geojson","usgs","geospatial-event"
