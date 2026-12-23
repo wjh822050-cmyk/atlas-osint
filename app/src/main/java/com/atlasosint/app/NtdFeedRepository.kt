@@ -193,9 +193,10 @@ object NtdFeedRepository {
         val cursors = runCatching { JSONObject(prefs.getString(API_CURSORS, "{}") ?: "{}") }.getOrDefault(JSONObject())
         val nextCursors = JSONObject()
         apiSources.forEach { source ->
-            val cursor = cursors.optInt(source.language, 3).coerceAtLeast(3)
+            val cursor = cursors.optInt(source.language, 3)
             var nextCursor = cursor
-            for (page in (listOf(1, 2) + (cursor until cursor + 3).toList()).distinct()) {
+            val pages = listOf(1, 2) + (if (cursor >= 3) (cursor until cursor + 3).toList() else emptyList())
+            for (page in pages.distinct()) {
                 try {
                     val items = fetchWpPage(source, page)
                     succeeded++
@@ -280,7 +281,12 @@ object NtdFeedRepository {
     private fun fetchWpPage(source: ApiSource, page: Int): List<NtdItem> {
         val url = source.endpoint + "?per_page=" + PAGE_SIZE + "&page=" + page +
             "&_fields=id,date_gmt,link,title,excerpt,categories"
-        val body = fetchText(url)
+        val body = try {
+            fetchText(url)
+        } catch (e: Exception) {
+            if (e.message.orEmpty().contains("HTTP 400")) return emptyList()
+            throw e
+        }
         val a = JSONArray(body)
         return (0 until a.length()).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
