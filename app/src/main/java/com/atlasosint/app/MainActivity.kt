@@ -92,32 +92,17 @@ class MainActivity : Activity() {
         refreshButton.isEnabled = false
         statusView.text = "正在更新全部公开信息源…"
         ioExecutor.execute {
-            val results = mutableListOf<String>()
-            runCatching { FeedRepository.refresh(this) }
-                .onSuccess { results += "X：${it.message}（新增 ${it.added}）" }
-                .onFailure { results += "X：${it.message ?: "更新失败"}" }
-            runCatching { PresidentialFeedRepository.refresh(this) }
-                .onSuccess { results += "乌克兰总统府：${it.message}（新增 ${it.added}）" }
-                .onFailure { results += "乌克兰总统府：${it.message ?: "更新失败"}" }
-            runCatching { RandFeedRepository.refresh(this) }
-                .onSuccess { results += "RAND：${it.message}（新增 ${it.added}）" }
-                .onFailure { results += "RAND：${it.message ?: "更新失败"}" }
-            runCatching { ObserverFeedRepository.refresh(this) }
-                .onSuccess { results += "观察者网：${it.message}（新增 ${it.added}）" }
-                .onFailure { results += "观察者网：${it.message ?: "更新失败"}" }
-            runCatching { IswFeedRepository.refresh(this) }
-                .onSuccess { results += "ISW：${it.message}（新增 ${it.added}）" }
-                .onFailure { results += "ISW：${it.message ?: "更新失败"}" }
-            runCatching { NtdFeedRepository.refresh(this) }
-                .onSuccess { results += "新唐人电视台：${it.message}（新增 ${it.added}）" }
-                .onFailure { results += "新唐人电视台：${it.message ?: "更新失败"}" }
-            runCatching { ReutersFeedRepository.refresh(this) }
-                .onSuccess { results += "路透社：${it.message}（新增 ${it.added}）" }
-                .onFailure { results += "路透社：${it.message ?: "更新失败"}" }
+            val batch = FeedRefreshCoordinator.refreshAll(applicationContext)
             runOnUiThread {
                 if (isFinishing || isDestroyed || !::timelineContainer.isInitialized) return@runOnUiThread
                 renderTimeline()
-                statusView.text = results.joinToString("\n") + "\n当前共 ${readUnifiedTimeline().size} 条，按发布时间倒序排列"
+                if (batch.alreadyRunning) {
+                    statusView.text = "已有刷新任务正在运行，本次未重复启动"
+                } else {
+                    statusView.text = batch.outcomes.joinToString("\n") {
+                        "${it.source}：${it.message}（新增 ${it.added}）"
+                    } + "\n当前共 ${readUnifiedTimeline().size} 条，按发布时间倒序排列"
+                }
                 refreshButton.isEnabled = true
             }
         }
@@ -125,21 +110,23 @@ class MainActivity : Activity() {
 
     private fun scheduleTimelineRefresh() {
         val scheduler = getSystemService(android.content.Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
-        FeedRefreshJobService.SOURCE_IDS.forEach { sourceId ->
-            val extras = android.os.PersistableBundle().apply {
-                putInt(FeedRefreshJobService.EXTRA_SOURCE_ID, sourceId)
-            }
-            val job = android.app.job.JobInfo.Builder(
-                FeedRefreshJobService.JOB_ID_BASE + sourceId,
-                android.content.ComponentName(this, FeedRefreshJobService::class.java)
-            ).setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)
-                .setPersisted(true)
-                .setExtras(extras)
-                .setBackoffCriteria(30_000L, android.app.job.JobInfo.BACKOFF_POLICY_EXPONENTIAL)
-                .setPeriodic(15 * 60 * 1000L)
-                .build()
-            scheduler.schedule(job)
+
+        // Remove the previous seven per-source jobs before installing the single
+        // coordinator job. Source repositories and their saved content are untouched.
+        for (legacyId in FeedRefreshJobService.JOB_ID until
+            FeedRefreshJobService.JOB_ID + FeedRefreshJobService.LEGACY_JOB_COUNT) {
+            scheduler.cancel(legacyId)
         }
+
+        val job = android.app.job.JobInfo.Builder(
+            FeedRefreshJobService.JOB_ID,
+            android.content.ComponentName(this, FeedRefreshJobService::class.java)
+        ).setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)
+            .setPersisted(true)
+            .setBackoffCriteria(60_000L, android.app.job.JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+            .setPeriodic(60 * 60 * 1000L)
+            .build()
+        scheduler.schedule(job)
     }
 
     private fun createContentView(): ScrollView {
