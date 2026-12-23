@@ -212,22 +212,42 @@ object NtdPublicSourceRepository {
     }.getOrDefault(emptyList())
 
     private fun fetchSitemapIndex(source: Source): List<FeedItem> {
-        val candidates = listOf("${source.baseUrl}/wp-sitemap.xml", "${source.baseUrl}/sitemap_index.xml",
-            "${source.baseUrl}/sitemap.xml", "${source.baseUrl}/sitemap-index.xml")
+        val candidates = listOf(
+            source.baseUrl + "/wp-sitemap.xml",
+            source.baseUrl + "/sitemap_index.xml",
+            source.baseUrl + "/sitemap.xml",
+            source.baseUrl + "/sitemap-index.xml"
+        )
         for (endpoint in candidates) {
-            val response = request(endpoint) ?: continue
-            val urls = Regex("<loc>(.*?)</loc>", RegexOption.IGNORE_CASE).findAll(response.body)
-                .map { it.groupValues[1].replace("&amp;", "&").trim() }
-                .filter { it.startsWith(source.baseUrl) && !it.endsWith(".xml") }
-                .toList()
+            val root = request(endpoint) ?: continue
+            val locations = sitemapLocations(root.body)
+            val pageLocations = linkedSetOf<String>()
+            locations.forEach { location ->
+                if (location.endsWith(".xml", ignoreCase = true)) {
+                    request(location)?.body?.let { nested -> pageLocations.addAll(sitemapLocations(nested)) }
+                } else {
+                    pageLocations.add(location)
+                }
+            }
+            val urls = pageLocations.filter {
+                it.startsWith(source.baseUrl, ignoreCase = true) &&
+                    !it.endsWith(".xml", ignoreCase = true) &&
+                    !it.contains("/wp-content/") && !it.contains("/category/")
+            }
             if (urls.isNotEmpty()) return urls.map { link ->
                 val slug = link.trimEnd('/').substringAfterLast('/').replace('-', ' ').replace('_', ' ')
-                FeedItem("ntd:${source.key}:sitemap:$link", source.label, slug.replaceFirstChar { it.uppercase() },
+                FeedItem("ntd:" + source.key + ":sitemap:" + link, source.label, slug.replaceFirstChar { it.uppercase() },
                     link, "来自公开站点地图的历史档案索引；打开原始页面查看完整内容。", dateFromUrl(link))
             }
         }
         return emptyList()
     }
+
+    private fun sitemapLocations(xml: String): List<String> =
+        Regex("<loc>(.*?)</loc>", RegexOption.IGNORE_CASE).findAll(xml)
+            .map { it.groupValues[1].replace("&amp;", "&").trim() }
+            .filter { it.startsWith("http://") || it.startsWith("https://") }
+            .toList()
 
     private fun htmlText(value: String): String = value
         .replace(Regex("<script[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), " ")
