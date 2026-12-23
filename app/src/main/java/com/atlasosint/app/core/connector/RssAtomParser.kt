@@ -35,7 +35,7 @@ class RssAtomParser {
             when (parser.eventType) {
                 XmlPullParser.START_TAG -> {
                     sawRootElement = true
-                    documentDepth++
+                    documentDepth = parser.depth
                     val tag = parser.name.substringAfter(':').lowercase()
                     if (entryDepth == -1 && (tag == "item" || tag == "entry")) {
                         entryDepth = parser.depth
@@ -89,10 +89,7 @@ class RssAtomParser {
                     }
                 }
                 XmlPullParser.END_TAG -> {
-                    documentDepth--
-                    if (documentDepth < 0) {
-                        throw IllegalArgumentException("Malformed XML: unexpected closing element")
-                    }
+                    documentDepth = parser.depth - 1
                     val tag = parser.name.substringAfter(':').lowercase()
                     if (entryDepth != -1 && parser.depth == entryDepth && (tag == "item" || tag == "entry")) {
                         if (!link.isNullOrBlank() && (title != null || body != null || media.isNotEmpty())) {
