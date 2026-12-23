@@ -49,6 +49,7 @@ type State struct {
 	robots map[string]robotsPolicy
 	hostNext map[string]time.Time
 	queue *PersistentQueue
+	validateURL func(*url.URL) error // injectable URL policy for deterministic integration tests
 }
 
 type rss struct {
@@ -197,7 +198,7 @@ func validatePublicURL(u *url.URL) error {
 	return nil
 }
 func (s *State) fetchRaw(ctx context.Context, raw string) ([]byte,string,error) {
-	u,e:=url.Parse(raw); if e!=nil{return nil,"",e}; if e=validatePublicURL(u); e!=nil{return nil,"",e}
+	u,e:=url.Parse(raw); if e!=nil{return nil,"",e}; if s.validateURL != nil { e=s.validateURL(u) } else { e=validatePublicURL(u) }; if e!=nil{return nil,"",e}
 	req,e:=http.NewRequestWithContext(ctx,http.MethodGet,raw,nil); if e!=nil{return nil,"",e}
 	req.Header.Set("User-Agent","ATLAS-OSINT/0.1 (+public-information research; respect robots.txt)")
 	resp,e:=s.client.Do(req); if e!=nil{return nil,"",e}; defer resp.Body.Close()
