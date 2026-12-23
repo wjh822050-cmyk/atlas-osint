@@ -24,6 +24,7 @@ object ObserverFeedRepository {
     private const val MAX_FRONTIER = 5000
     private const val MAX_ITEMS = 20000
     private const val FRONTIER = "observer_frontier"
+    private const val ROOT_CURSOR = "observer_root_cursor"
 
     private data class Page(val url: String, val section: String)
     private data class Parsed(val items: List<ObserverItem>, val next: List<Page>)
@@ -75,11 +76,16 @@ object ObserverFeedRepository {
             val url = item.optString("url")
             if (url.isNotBlank()) queue.addLast(Page(url, item.optString("section")))
         }
-        // Revisit official section roots on every run, while retaining unfinished archive work.
-        sources.asReversed().forEach { root ->
+        // Rotate through section roots so archive pagination keeps advancing.
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val rootStart = prefs.getInt(ROOT_CURSOR, 0).coerceIn(0, sources.lastIndex)
+        val rootCount = minOf(5, sources.size)
+        val roots = (0 until rootCount).map { sources[(rootStart + it) % sources.size] }
+        roots.asReversed().forEach { root ->
             val rootUrl = normalize(root.url) ?: return@forEach
             if (queue.none { normalize(it.url) == rootUrl }) queue.addFirst(root)
         }
+        prefs.edit().putInt(ROOT_CURSOR, (rootStart + rootCount) % sources.size).apply()
         val visited = HashSet<String>()
         var succeeded = 0
         val failures = mutableListOf<String>()
