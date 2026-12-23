@@ -146,6 +146,7 @@ func blueskyConnector() SourceConnector {
 			published:=parseFeedTime(nestedText(post,"indexedAt")); if published.IsZero(){published=parseFeedTime(nestedText(record,"createdAt"))}
 			a:=newPlatformArticle(source,"bluesky","social-post",title,webLink,"",author,published)
 			embed:=mapValue(post["embed"]); images:=arrayValue(embed["images"]); if len(images)>0 {im:=mapValue(images[0]); a.MediaURL=nestedText(im,"fullsize"); a.ThumbnailURL=nestedText(im,"thumb"); a.ResourceType="social-media"}
+			if video:=mapValue(embed["video"]); len(video)>0 { a.MediaURL=nestedText(video,"playlist"); a.ThumbnailURL=nestedText(video,"thumbnail"); a.ResourceType="social-media" }
 			if external:=mapValue(embed["external"]); len(external)>0 {a.MediaURL=nestedText(external,"uri"); a.ThumbnailURL=nestedText(external,"thumb"); a.ResourceType="social-media"}
 			out=append(out,a)
 		}; return out
