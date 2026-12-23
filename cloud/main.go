@@ -38,6 +38,8 @@ type Source struct {
 	ETag string `json:"etag,omitempty"`
 	LastModified string `json:"last_modified,omitempty"`
 	NextFetchAt time.Time `json:"next_fetch_at,omitempty"`
+	BackfillURL string `json:"backfill_url,omitempty"`
+	BackfillComplete bool `json:"backfill_complete,omitempty"`
 	PagesFetched int `json:"pages_fetched,omitempty"`
 	ItemsFetched int `json:"items_fetched,omitempty"`
 	Enabled bool `json:"enabled"`
@@ -361,32 +363,41 @@ func (s *State) collect(ctx context.Context) {
 	for _, src := range s.snapshot() {
 		if !src.Enabled || src.NextFetchAt.After(time.Now()) { continue }
 		src.LastAttempt=time.Now().UTC()
-		pageURL:=src.URL
 		seenPages:=map[string]bool{}
 		pages,itemsAdded:=0,0
 		var firstETag,firstModified string
 		firstStatus:=0
 		var failure error
+		pageURL:=src.URL
 		for pages<10 && pageURL!="" && !seenPages[pageURL] {
 			seenPages[pageURL]=true
 			var body []byte; var contentType string; var headers http.Header; var status int; var err error
 			if pages==0 { body,contentType,headers,status,err=s.fetchSource(ctx,src) } else { body,contentType,headers,status,err=s.fetchWithPolicy(ctx,pageURL,nil) }
 			if err!=nil { failure=err; break }
-			pages++
-			if pages==1 {
+			if pages==0 {
 				firstETag=headers.Get("ETag"); firstModified=headers.Get("Last-Modified"); firstStatus=status
-				if status==http.StatusNotModified { break }
 			}
-			for _,article:=range parseWithConnectors(body,contentType,pageURL) {
-				if article.Title=="" || article.URL=="" { continue }
-				if article.ID=="" { article.ID=article.URL }
-				s.mu.Lock()
-				if _,exists:=s.articles[article.ID]; !exists {
-					s.articles[article.ID]=article; s.persist("articles.jsonl",article); itemsAdded++
+			pages++
+			nextURL:=""
+			if status!=http.StatusNotModified {
+				for _,article:=range parseWithConnectors(body,contentType,pageURL) {
+					if article.Title=="" || article.URL=="" { continue }
+					if article.ID=="" { article.ID=article.URL }
+					s.mu.Lock()
+					if _,exists:=s.articles[article.ID]; !exists {
+						s.articles[article.ID]=article; s.persist("articles.jsonl",article); itemsAdded++
+					}
+					s.mu.Unlock()
 				}
-				s.mu.Unlock()
+				nextURL=nextPageURL(headers,body,pageURL)
 			}
-			pageURL=nextPageURL(headers,body,pageURL)
+			if pages==1 {
+				if src.BackfillComplete { pageURL="" } else if src.BackfillURL!="" { pageURL=src.BackfillURL } else { pageURL=nextURL }
+			} else {
+				src.BackfillURL=nextURL
+				if nextURL=="" { src.BackfillComplete=true; pageURL="" } else { pageURL=nextURL }
+			}
+			if status==http.StatusNotModified && pages==1 && src.BackfillURL=="" { src.BackfillComplete=true }
 		}
 		src.LastChecked=time.Now().UTC(); src.PagesFetched=pages; src.ItemsFetched+=itemsAdded; src.HTTPStatus=firstStatus
 		if failure!=nil {
@@ -397,7 +408,6 @@ func (s *State) collect(ctx context.Context) {
 		} else {
 			src.LastSuccess=time.Now().UTC(); src.LastError=""; src.FailureCount=0; src.NextFetchAt=time.Now().Add(duration("ATLAS_COLLECTION_INTERVAL",15*time.Minute)).UTC()
 			if firstETag!="" {src.ETag=firstETag}; if firstModified!="" {src.LastModified=firstModified}
-			
 		}
 		s.updateSource(src)
 	}
