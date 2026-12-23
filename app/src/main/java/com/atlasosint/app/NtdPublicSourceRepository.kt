@@ -11,6 +11,7 @@ import java.text.SimpleDateFormat
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.util.Locale
+import java.util.concurrent.Executors
 
 /**
  * Public NTD source catalogue and resumable collector.
@@ -41,9 +42,9 @@ object NtdPublicSourceRepository {
     private const val PREFS = "ntd_public_archive"
     private const val ITEMS = "items"
     private const val CURSORS = "page_cursors"
-    private const val PAGES_PER_SOURCE_PER_RUN = 3
-    private const val CONNECT_TIMEOUT = 10000
-    private const val READ_TIMEOUT = 15000
+    private const val PAGES_PER_SOURCE_PER_RUN = 1
+    private const val CONNECT_TIMEOUT = 6000
+    private const val READ_TIMEOUT = 8000
     private val lock = Any()
 
     fun readSaved(context: Context): List<FeedItem> {
@@ -68,35 +69,34 @@ object NtdPublicSourceRepository {
         val failures = mutableListOf<String>()
         var successfulSources = 0
 
-        sources.forEach { source ->
-            var found = 0
-            var sourceSucceeded = false
-            val startPage = cursors.optInt(source.key, 1).coerceAtLeast(1)
-            for (offset in 0 until PAGES_PER_SOURCE_PER_RUN) {
-                val page = startPage + offset
-                val result = fetchWordPressPage(source, page)
-                if (result != null) {
-                    val relevant = result.items.filter { NtdIntelligenceScope.isRelevant(it.title, it.description) }
-                    relevant.forEach { merged.putIfAbsent(it.id, it) }
-                    found += relevant.size
-                    sourceSucceeded = true
-                    val next = if (page >= result.totalPages) 1 else page + 1
-                    cursors.put(source.key, next)
-                    if (result.items.isEmpty() || page >= result.totalPages) break
-                } else {
-                    if (offset == 0) {
-                        val rssItems = fetchRss(source)
-                        val relevantRss = rssItems.filter { NtdIntelligenceScope.isRelevant(it.title, it.description) }
-                        relevantRss.forEach { merged.putIfAbsent(it.id, it) }
-                        found += relevantRss.size
-                        if (relevantRss.isNotEmpty()) sourceSucceeded = true
-                        // Sitemap URLs alone do not provide enough evidence to qualify an item.
-                        // Do not store slug-only archive entries as intelligence content.
-                    }
-                    break
+        data class SourceFetch(val source: Source, val pageResult: PageResult?, val items: List<FeedItem>)
+        val pool = Executors.newFixedThreadPool(sources.size)
+        val fetched = try {
+            val tasks = sources.map { source ->
+                pool.submit<SourceFetch> {
+                    val page = cursors.optInt(source.key, 1).coerceAtLeast(1)
+                    val pageResult = fetchWordPressPage(source, page)
+                    val items = pageResult?.items ?: fetchRss(source)
+                    SourceFetch(source, pageResult, items)
                 }
             }
-            if (sourceSucceeded) successfulSources++ else failures += "${source.label}: REST/RSS/sitemap 均未取得条目"
+            tasks.map { it.get() }
+        } finally {
+            pool.shutdownNow()
+        }
+
+        fetched.forEach { result ->
+            val relevant = result.items.filter { NtdIntelligenceScope.isRelevant(it.title, it.description) }
+            relevant.forEach { merged.putIfAbsent(it.id, it) }
+            if (result.pageResult != null || result.items.isNotEmpty()) {
+                successfulSources++
+                result.pageResult?.let { page ->
+                    val current = cursors.optInt(result.source.key, 1).coerceAtLeast(1)
+                    cursors.put(result.source.key, if (current >= page.totalPages) 1 else current + 1)
+                }
+            } else {
+                failures += result.source.label
+            }
         }
 
         val sorted = merged.values.sortedByDescending { it.publishedAt }
@@ -111,8 +111,8 @@ object NtdPublicSourceRepository {
         val added = (sorted.size - old.size).coerceAtLeast(0)
         val message = when {
             successfulSources == sources.size -> "NTD 已更新：${successfulSources}/${sources.size} 个语言站点"
-            successfulSources > 0 -> "NTD 部分更新：${successfulSources}/${sources.size} 个语言站点；${failures.joinToString("；")}"
-            else -> "NTD 本次采集失败；保留本地档案。"
+            successfulSources > 0 -> "NTD 部分更新：${successfulSources}/${sources.size} 个语言站点；未响应：${failures.joinToString("、")}"
+            else -> "NTD 本次采集失败；保留本地档案。未响应：${failures.joinToString("、")}"
         }
         RefreshResult(successfulSources > 0, added, message)
     }
