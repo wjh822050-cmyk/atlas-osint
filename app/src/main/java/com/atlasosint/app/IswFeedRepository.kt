@@ -50,21 +50,26 @@ object IswFeedRepository {
   val results=try {
    executor.invokeAll(sources.map { source ->
     Callable {
-     val cursor=cursors.optInt(source.key,3).coerceAtLeast(3)
+     val cursor=cursors.optInt(source.key,3)
      val found=mutableListOf<IswItem>()
      var okPages=0
      var nextCursor=cursor
      var hadFailure=false
-     // Refresh newest pages and advance through the older archive incrementally.
-     for(page in listOf(1,2,cursor).distinct()) {
+     // Refresh newest pages and scan up to five older archive pages per run.
+     val pages=listOf(1,2)+(if(cursor>=3) (cursor until cursor+5).toList() else emptyList())
+     for(page in pages.distinct()) {
       try {
        val pageItems=fetchPage(source,page)
        okPages++
        found.addAll(pageItems)
-       if(page==cursor) nextCursor=if(pageItems.size==PAGE_SIZE) cursor+1 else 3
+       if(page>=3) {
+        nextCursor=if(pageItems.size==PAGE_SIZE) page+1 else -1
+        if(pageItems.size<PAGE_SIZE) break
+       }
       } catch(_:Exception) {
        hadFailure=true
-       if(page==cursor) nextCursor=cursor
+       if(page>=3) nextCursor=page
+       break
       }
      }
      SourceResult(source,found.distinctBy{it.id},okPages,hadFailure,nextCursor)
