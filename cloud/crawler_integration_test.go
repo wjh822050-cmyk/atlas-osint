@@ -78,6 +78,7 @@ func TestCrawlerRetriesAfterHTTPFailureAndRecoversAfterRestart(t *testing.T) {
 	if task:=s.queue.tasks["https://atlas.test/story"];task.Status!="pending" || task.Attempts!=1 {t.Fatalf("expected retry-pending task after 503, got %#v",task)}
 	if err:=s.queue.Close();err!=nil {t.Fatal(err)}
 	q,err:=openPersistentQueue(queuePath);if err!=nil {t.Fatal(err)}
+	t.Cleanup(func(){_ = q.Close()})
 	s.queue=q
 	// Make the persisted retry eligible immediately to keep the test deterministic.
 	q.mu.Lock();task:=q.tasks["https://atlas.test/story"];task.NextAttemptAt=time.Now().Add(-time.Second);task.UpdatedAt=time.Now().Add(-time.Second);if err:=q.appendLocked(queueEvent{Type:"task",Task:&task});err!=nil {q.mu.Unlock();t.Fatal(err)};q.tasks[task.URL]=task;q.mu.Unlock()
