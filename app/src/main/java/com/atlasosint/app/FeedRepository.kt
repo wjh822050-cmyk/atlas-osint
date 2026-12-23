@@ -27,6 +27,8 @@ object FeedRepository {
     private const val PREFS = "public_feed"
     private const val ITEMS = "x_timeline_items"
     private const val LEGACY_ITEMS = "sentdefender_items"
+    private const val DW_SOURCE = "DW English"
+    private const val DW_FEED_URL = "https://rss.dw.com/rdf/rss-en-all"
     private val accounts = listOf("sentdefender", "Osinttechnical")
     private val mirrors = listOf(
         "https://rsshub.ktachibana.party/twitter/user/",
@@ -46,7 +48,7 @@ object FeedRepository {
                 val account = obj.optString("account").ifBlank { "sentdefender" }
                 val savedId = obj.optString("id")
                 FeedItem(
-                    if (savedId.startsWith("$"+"account:")) savedId else "$"+"account:$"+"savedId",
+                    if (savedId.startsWith("$" + "account:")) savedId else "$" + "account:$" + "savedId",
                     account,
                     obj.optString("title"),
                     obj.optString("link"),
@@ -62,7 +64,7 @@ object FeedRepository {
         val merged = LinkedHashMap<String, FeedItem>()
         old.forEach { merged.putIfAbsent(it.id, it) }
         val failures = mutableListOf<String>()
-        var succeeded = 0
+        var xSucceeded = 0
 
         accounts.forEach { account ->
             var accountItems: List<FeedItem> = emptyList()
@@ -100,10 +102,45 @@ object FeedRepository {
             if (accountItems.isEmpty()) {
                 failures.add("@$account：$lastFailure")
             } else {
-                succeeded++
+                xSucceeded++
                 accountItems.forEach { merged.putIfAbsent(it.id, it) }
             }
         }
+
+        var dwSucceeded = false
+        var dwFailure = "没有可用条目"
+        var dwConnection: HttpURLConnection? = null
+        try {
+            dwConnection = (URL(DW_FEED_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 12000
+                readTimeout = 20000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "ATLAS-OSINT-Android/1.0")
+                setRequestProperty("Accept", "application/rss+xml, application/rdf+xml, application/xml, text/xml")
+            }
+            val code = dwConnection.responseCode
+            if (code !in 200..299) {
+                dwFailure = "HTTP $code"
+            } else {
+                val parser = XmlPullParserFactory.newInstance().newPullParser()
+                val dwItems = dwConnection.inputStream.use {
+                    parser.setInput(it, null)
+                    parseFeed(parser, DW_SOURCE)
+                }
+                if (dwItems.isNotEmpty()) {
+                    dwSucceeded = true
+                    dwItems.forEach { merged.putIfAbsent(it.id, it) }
+                } else {
+                    dwFailure = "RSS 返回成功，但没有解析到文章"
+                }
+            }
+        } catch (error: Exception) {
+            dwFailure = error.message ?: error.javaClass.simpleName
+        } finally {
+            dwConnection?.disconnect()
+        }
+        if (!dwSucceeded) failures.add("DW English：$dwFailure")
 
         val sorted = merged.values.sortedByDescending { it.publishedAt }
         val json = JSONArray()
@@ -123,38 +160,42 @@ object FeedRepository {
             .apply()
 
         val added = (sorted.size - old.size).coerceAtLeast(0)
+        val successfulSources = mutableListOf<String>()
+        if (xSucceeded > 0) successfulSources.add("X $xSucceeded/2")
+        if (dwSucceeded) successfulSources.add("DW English")
         val message = when {
-            succeeded == accounts.size -> "两个账号均已更新"
-            succeeded > 0 -> "部分更新成功；失败：${failures.joinToString("；")}"
+            xSucceeded == 2 && dwSucceeded -> "X 两个账号与 DW English 均已更新"
+            successfulSources.isNotEmpty() -> "部分来源更新成功：${successfulSources.joinToString("、")}；失败：${failures.joinToString("；")}"
             else -> "本次更新失败：${failures.joinToString("；")}。已保留本地内容"
         }
-        RefreshResult(succeeded > 0, added, message)
+        RefreshResult(successfulSources.isNotEmpty(), added, message)
     }
 
-    private fun parseFeed(parser: XmlPullParser, account: String): List<FeedItem> {
+    private fun parseFeed(parser: XmlPullParser, source: String): List<FeedItem> {
         val items = mutableListOf<FeedItem>()
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
-            if (event == XmlPullParser.START_TAG && (parser.name == "item" || parser.name == "entry")) {
-                parseItem(parser, account)?.let(items::add)
+            val tag = parser.name?.substringAfter(':')
+            if (event == XmlPullParser.START_TAG && (tag == "item" || tag == "entry")) {
+                parseItem(parser, source)?.let(items::add)
             }
             event = parser.next()
         }
         return items
     }
 
-    private fun parseItem(parser: XmlPullParser, account: String): FeedItem? {
+    private fun parseItem(parser: XmlPullParser, source: String): FeedItem? {
         var title = ""
         var link = ""
         var description = ""
-        var guid = ""
+        var guid = parser.getAttributeValue("http://www.w3.org/1999/02/22-rdf-syntax-ns#", "about").orEmpty()
         var date = ""
         val itemTag = parser.name
         var depth = 1
         while (depth > 0) {
             when (parser.next()) {
                 XmlPullParser.START_TAG -> if (depth == 1) {
-                    when (parser.name.lowercase(Locale.ROOT)) {
+                    when (parser.name.substringAfter(':').lowercase(Locale.ROOT)) {
                         "title" -> title = readElementText(parser)
                         "link" -> {
                             val href = parser.getAttributeValue(null, "href")
@@ -181,7 +222,7 @@ object FeedRepository {
         val timestamp = parseDate(date)
         val stable = guid.ifBlank { link }.ifBlank { "$title|$timestamp" }
         if (title.isBlank() && link.isBlank()) return null
-        return FeedItem("$account:$stable", account, title, link, description, timestamp)
+        return FeedItem("$source:$stable", source, title, link, description, timestamp)
     }
 
     private fun readElementText(parser: XmlPullParser): String {
