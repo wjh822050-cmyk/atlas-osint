@@ -70,3 +70,30 @@ func TestCrawlerAllowsOnlyRecognizedExternalMediaHosts(t *testing.T) {
 		if isPublicMediaHost(host) {t.Errorf("unexpected media host allow: %s",host)}
 	}
 }
+
+func TestAdditionalPublicPlatformAndInstitutionAdapters(t *testing.T) {
+	tests:=[]struct{name,source,body,title,platform,kind string}{
+		{"Reddit","https://www.reddit.com/r/worldnews/new.json?limit=10",`{"data":{"children":[{"data":{"title":"Public discussion","permalink":"/r/worldnews/comments/abc/topic/","selftext":"Publicly accessible post","author":"reader","created_utc":1798020000}}],"after":"cursor-2"}}`,"Public discussion","reddit","social-post"},
+		{"PeerTube","https://video.example.org/api/v1/videos?count=10",`{"data":[{"name":"Public video","url":"https://video.example.org/w/abc","description":"Public media","publishedAt":"2026-12-23T12:00:00Z","thumbnailPath":"/lazy-static/thumbnails/abc.jpg","account":{"displayName":"Publisher"}}]}`,"Public video","peertube","video"},
+		{"World Bank","https://api.worldbank.org/v2/country/all/indicator/NY.GDP.PCAP.CD?format=json",`[{"page":1,"pages":2},[{"country":{"value":"Germany"},"indicator":{"value":"GDP per capita"},"date":"2025","value":52000}]]`,"GDP per capita — Germany (2025)","world-bank","dataset-observation"},
+	}
+	for _,tc:=range tests {t.Run(tc.name,func(t *testing.T){
+		items:=parseWithConnectors([]byte(tc.body),"application/json",tc.source)
+		if len(items)!=1 {t.Fatalf("expected one normalized item, got %#v",items)}
+		got:=items[0]
+		if got.Title!=tc.title || got.Platform!=tc.platform || got.ResourceType!=tc.kind {t.Fatalf("unexpected normalized record: %#v",got)}
+		if got.URL=="" || got.ID=="" {t.Fatalf("missing normalized identity: %#v",got)}
+		if tc.name=="PeerTube" && got.ThumbnailURL!="https://video.example.org/lazy-static/thumbnails/abc.jpg" {t.Fatalf("PeerTube thumbnail not resolved: %#v",got)}
+		if tc.name=="World Bank" && got.ID==got.URL {t.Fatalf("World Bank observations need distinct stable IDs: %#v",got)}
+	})}
+}
+
+func TestWorldBankPaginationURL(t *testing.T) {
+	next:=nextPageURL(nil,[]byte(`[{"page":2,"pages":5},[]]`),"https://api.worldbank.org/v2/country/all/indicator/X?format=json&per_page=100&page=2")
+	if !strings.Contains(next,"page=3") {t.Fatalf("expected page 3 cursor, got %q",next)}
+}
+
+func TestRedditCursorPaginationURL(t *testing.T) {
+	next:=nextPageURL(nil,[]byte(`{"data":{"after":"t3_abc"}}`),"https://www.reddit.com/r/worldnews/new.json?limit=100")
+	if !strings.Contains(next,"after=t3_abc") {t.Fatalf("expected Reddit after cursor, got %q",next)}
+}
