@@ -17,7 +17,7 @@ import org.xmlpull.v1.XmlPullParser
 class RssAtomParser {
     fun parse(bytes: ByteArray, source: SourceDescriptor, request: CollectionRequest): List<PublicRecord> {
         val parser = KXmlParser()
-        parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+        // KXmlParser defaults to not processing document declarations; avoid unsupported feature toggles.
         parser.setInput(ByteArrayInputStream(bytes), null)
         val records = mutableListOf<PublicRecord>()
         var entryDepth = -1
