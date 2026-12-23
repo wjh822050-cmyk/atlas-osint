@@ -5,7 +5,7 @@ import android.app.job.JobService
 import java.util.concurrent.Executors
 
 class FeedRefreshJobService : JobService() {
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newFixedThreadPool(7)
 
     override fun onStartJob(params: JobParameters): Boolean {
         val sourceId = params.extras.getInt(EXTRA_SOURCE_ID, -1)
