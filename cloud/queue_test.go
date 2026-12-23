@@ -67,7 +67,7 @@ func TestPersistentQueueTruncatesOnlyTornFinalJournalRecord(t *testing.T) {
 	if err:=q.Complete(task.URL,time.Now());err!=nil {t.Fatal(err)}
 	if err:=q.Close();err!=nil {t.Fatal(err)}
 	f,err:=os.OpenFile(path,os.O_APPEND|os.O_WRONLY,0600);if err!=nil {t.Fatal(err)}
-	if _,err:=f.WriteString("{\"type\":\"task\",\"task\":");err!=nil {t.Fatal(err)}
+	if _,err:=f.WriteString(`{"type":"task","task":`);err!=nil {t.Fatal(err)}
 	if err:=f.Close();err!=nil {t.Fatal(err)}
 	q,err=openPersistentQueue(path);if err!=nil {t.Fatal(err)};defer q.Close()
 	if got:=q.tasks[task.URL].Status;got!="done" {t.Fatalf("valid record lost during recovery: status=%q",got)}
