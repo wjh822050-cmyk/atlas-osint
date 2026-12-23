@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"os"
 	"testing"
 	"time"
 )
@@ -56,4 +57,20 @@ func TestPersistentQueueRevisitsCompletedPagesAfterInterval(t *testing.T) {
 	task, ok, err := q.Claim(time.Now()); if err != nil || !ok { t.Fatalf("claim: %v %v", ok, err) }
 	if err := q.Complete(task.URL, time.Now().Add(-queueRevisitInterval-time.Minute)); err != nil { t.Fatal(err) }
 	if added, err := q.Enqueue(url, 0); err != nil || !added { t.Fatalf("stale completed page should be revisited: added=%v err=%v", added, err) }
+}
+
+func TestPersistentQueueTruncatesOnlyTornFinalJournalRecord(t *testing.T) {
+	path:=filepath.Join(t.TempDir(),"queue.jsonl")
+	q,err:=openPersistentQueue(path);if err!=nil {t.Fatal(err)}
+	if _,err:=q.Enqueue("https://example.org/durable",0);err!=nil {t.Fatal(err)}
+	task,ok,err:=q.Claim(time.Now());if err!=nil || !ok {t.Fatalf("claim: %v %v",ok,err)}
+	if err:=q.Complete(task.URL,time.Now());err!=nil {t.Fatal(err)}
+	if err:=q.Close();err!=nil {t.Fatal(err)}
+	f,err:=os.OpenFile(path,os.O_APPEND|os.O_WRONLY,0600);if err!=nil {t.Fatal(err)}
+	if _,err:=f.WriteString("{\\"type\\":\\"task\\",\\"task\\":");err!=nil {t.Fatal(err)}
+	if err:=f.Close();err!=nil {t.Fatal(err)}
+	q,err=openPersistentQueue(path);if err!=nil {t.Fatal(err)};defer q.Close()
+	if got:=q.tasks[task.URL].Status;got!="done" {t.Fatalf("valid record lost during recovery: status=%q",got)}
+	contents,err:=os.ReadFile(path);if err!=nil {t.Fatal(err)}
+	if len(contents)==0 || contents[len(contents)-1]!='\\n' {t.Fatal("incomplete trailing record was not truncated")}
 }
