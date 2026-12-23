@@ -167,24 +167,22 @@ class MainActivity : Activity() {
         content.addView(feedStatus)
         val feedItems = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(feedItems)
-        lateinit var refreshButton: Button
-        refreshButton = Button(this).apply {
-            text = "立即更新两个账号"
-            setOnClickListener {
-                refreshButton.isEnabled = false
-                feedStatus.text = "正在更新两个公开时间线…"
-                ioExecutor.execute {
-                    val results = FeedRepository.refreshAll(applicationContext)
-                    runOnUiThread {
-                        if (isFinishing || isDestroyed || !showingFeeds) return@runOnUiThread
-                        refreshButton.isEnabled = true
-                        renderFeedItems(feedItems, feedStatus)
-                        val summary = results.joinToString("；") { (account, result) ->
-                            if (result.success) "@${account.handle} 新增 ${result.added} 条"
-                            else "@${account.handle} 失败：${result.message}"
-                        }
-                        feedStatus.text = summary
+        val refreshButton = Button(this)
+        refreshButton.text = "立即更新两个账号"
+        refreshButton.setOnClickListener {
+            refreshButton.isEnabled = false
+            feedStatus.text = "正在更新两个公开时间线…"
+            ioExecutor.execute {
+                val results = FeedRepository.refreshAll(applicationContext)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed || !showingFeeds) return@runOnUiThread
+                    refreshButton.isEnabled = true
+                    renderFeedItems(feedItems, feedStatus)
+                    val summary = results.joinToString("；") { (account, result) ->
+                        if (result.success) "@" + account.handle + " 新增 " + result.added + " 条"
+                        else "@" + account.handle + " 失败：" + result.message
                     }
+                    feedStatus.text = summary
                 }
             }
         }
