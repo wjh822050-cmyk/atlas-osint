@@ -80,6 +80,7 @@ type atom struct {
 		Published string `xml:"published"`
 		Updated string `xml:"updated"`
 		Links []struct { Href string `xml:"href,attr"`; Rel string `xml:"rel,attr"` } `xml:"link"`
+		MediaGroup struct { Thumbnail struct { URL string `xml:"url,attr"` } `xml:"thumbnail"` } `xml:"group"`
 	} `xml:"entry"`
 }
 
