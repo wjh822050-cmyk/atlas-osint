@@ -44,8 +44,9 @@ object FeedRepository {
             (0 until array.length()).mapNotNull { index ->
                 val obj = array.optJSONObject(index) ?: return@mapNotNull null
                 val account = obj.optString("account").ifBlank { "sentdefender" }
+                val savedId = obj.optString("id")
                 FeedItem(
-                    obj.optString("id"),
+                    if (savedId.startsWith("$"+"account:")) savedId else "$"+"account:$"+"savedId",
                     account,
                     obj.optString("title"),
                     obj.optString("link"),
