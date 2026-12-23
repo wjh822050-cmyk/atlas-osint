@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"sync"
@@ -49,15 +50,18 @@ func openPersistentQueue(path string) (*PersistentQueue, error) {
 	q := &PersistentQueue{path:path, tasks:map[string]pageTask{}, hostNext:map[string]time.Time{}}
 	f, err := os.Open(path)
 	if err == nil {
-		scanner := bufio.NewScanner(f)
-		scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
-		for scanner.Scan() {
-			var ev queueEvent
-			if err := json.Unmarshal(scanner.Bytes(), &ev); err != nil { _ = f.Close(); return nil, fmt.Errorf("decode queue journal: %w", err) }
-			q.apply(ev)
-		}
-		if err := scanner.Err(); err != nil { _ = f.Close(); return nil, err }
-		_ = f.Close()
+		reader := bufio.NewReader(f)
+		for {
+			line, readErr := reader.ReadString('\\n')
+				if len(line) > 0 && strings.HasSuffix(line, "\\n") {
+					var ev queueEvent
+					if decodeErr := json.Unmarshal([]byte(strings.TrimSpace(line)), &ev); decodeErr != nil { _ = f.Close(); return nil, fmt.Errorf("decode queue journal: %w", decodeErr) }
+					q.apply(ev)
+				}
+				if readErr == io.EOF { break }
+				if readErr != nil { _ = f.Close(); return nil, readErr }
+			}
+			_ = f.Close()
 	} else if !errors.Is(err, os.ErrNotExist) { return nil, err }
 	// A task left in processing state by a crash is immediately eligible again.
 	for key, task := range q.tasks {
@@ -96,7 +100,7 @@ func (q *PersistentQueue) appendLocked(ev queueEvent) error {
 		if _, err = f.Write(b); err != nil { return err }
 		return f.Sync()
 	}
-	if _, err = q.file.Write(b); err != nil { return err }
+	n, writeErr := q.file.Write(b); if writeErr != nil { return writeErr }; if n != len(b) { return io.ErrShortWrite }
 	return q.file.Sync()
 }
 
