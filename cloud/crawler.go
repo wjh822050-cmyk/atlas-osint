@@ -5,8 +5,6 @@ import (
  "encoding/xml"
  "fmt"
  "html"
- "io"
- "net"
  "net/url"
  "regexp"
  "strings"
@@ -28,18 +26,18 @@ var (
 
 func (s *State) fetch(ctx context.Context, raw string) ([]byte,string,error) {
  u,err:=url.Parse(raw); if err!=nil{return nil,"",err}
- if err=s.waitHost(ctx,u); err!=nil{return nil,"",err}
  policy,err:=s.robotsFor(ctx,u); if err!=nil{return nil,"",err}
+ if err=s.waitHost(ctx,u,policy.delay); err!=nil{return nil,"",err}
  path:=u.EscapedPath(); if path=="" {path="/"}; if u.RawQuery!="" {path+="?"+u.RawQuery}
  if !policyAllowed(policy,path) {return nil,"",fmt.Errorf("blocked by robots.txt: %s",u.Host)}
  return s.fetchRaw(ctx,raw)
 }
 
-func (s *State) waitHost(ctx context.Context,u *url.URL) error {
+func (s *State) waitHost(ctx context.Context,u *url.URL,delay time.Duration) error {
  host:=strings.ToLower(u.Host)
  s.pageMu.Lock(); next:=s.hostNext[host]; now:=time.Now(); wait:=time.Duration(0)
  if next.After(now) {wait=next.Sub(now)}
- s.hostNext[host]=now.Add(wait+time.Second)
+ if delay<time.Second {delay=time.Second}; s.hostNext[host]=now.Add(wait+delay)
  s.pageMu.Unlock()
  if wait<=0{return nil}
  timer:=time.NewTimer(wait); defer timer.Stop()
@@ -66,26 +64,33 @@ func (s *State) robotsFor(ctx context.Context,u *url.URL) (robotsPolicy,error) {
 
 func parseRobots(raw string) robotsPolicy {
  var p robotsPolicy
- agents:=[]string{}; inRules:=false; selected:=false
- flush:=func(){ if !selected { for _,a:=range agents {if a=="*" {selected=true;break}} }; agents=nil; inRules=false }
+ agents:=[]string{}
+ groupRules:=[]robotsRule{}
+ groupHasRules:=false
+ flush:=func(){
+  selected:=false
+  for _,agent:=range agents {if agent=="*" {selected=true;break}}
+  if selected {p.rules=append(p.rules,groupRules...)}
+  agents=nil;groupRules=nil;groupHasRules=false
+ }
  for _,line:=range strings.Split(raw,"\n") {
   line=strings.TrimSpace(strings.SplitN(line,"#",2)[0]); if line==""{continue}
   parts:=strings.SplitN(line,":",2); if len(parts)!=2{continue}
   key,val:=strings.ToLower(strings.TrimSpace(parts[0])),strings.TrimSpace(parts[1])
   switch key {
   case "user-agent":
-   if inRules {flush()}
+   if groupHasRules {flush()}
    agents=append(agents,strings.ToLower(val))
   case "allow","disallow":
-   inRules=true
-   if selected && val!="" {p.rules=append(p.rules,robotsRule{allow:key=="allow",path:val})}
+   groupHasRules=true
+   if val!="" {groupRules=append(groupRules,robotsRule{allow:key=="allow",path:val})}
   case "crawl-delay":
-   if selected {if seconds,e:=time.ParseDuration(val+"s");e==nil && seconds>p.delay {p.delay=seconds}}
+   if seconds,e:=time.ParseDuration(val+"s");e==nil && seconds>p.delay {p.delay=seconds}
   case "sitemap":
    if val!="" {p.sitemaps=append(p.sitemaps,val)}
   }
  }
- flush()
+ if len(agents)>0 {flush()}
  return p
 }
 
@@ -109,7 +114,7 @@ func (s *State) crawlPages(ctx context.Context) {
   u,e:=url.Parse(raw); if e!=nil || (u.Scheme!="http" && u.Scheme!="https") || u.Host=="" {return}
   u.Fragment=""
   key:=u.String()
-  s.pageMu.Lock(); seen:=s.pageSeen[key]; if !seen {s.pageSeen[key]=true}; s.pageMu.Unlock()
+  s.pageMu.Lock(); seen:=s.pageSeen[key]; if !seen && len(s.pageSeen)<20000 {s.pageSeen[key]=true} else if !seen {seen=true}; s.pageMu.Unlock()
   if !seen && !queued[key] {queued[key]=true;queue=append(queue,pageTask{key,depth})}
  }
  roots:=s.snapshot()
@@ -168,5 +173,3 @@ func extractPageLinks(raw string,base *url.URL) []string {
  return out
 }
 
-var _ io.Reader
-var _ = net.IP{}
