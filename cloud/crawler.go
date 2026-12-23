@@ -183,7 +183,7 @@ func extractPageLinks(raw string,base *url.URL) []string {
  for _,m:=range re.FindAllStringSubmatch(raw,500) {
   ref,e:=url.Parse(strings.TrimSpace(m[1]));if e!=nil{continue}
   u:=base.ResolveReference(ref)
-  if u.Host!=base.Host || (u.Scheme!="http" && u.Scheme!="https"){continue}
+  if (u.Host!=base.Host && !isPublicMediaHost(u.Hostname())) || (u.Scheme!="http" && u.Scheme!="https"){continue}
   u.Fragment=""; found[u.String()]=true
  }
  out:=make([]string,0,len(found));for v:=range found{out=append(out,v)}
