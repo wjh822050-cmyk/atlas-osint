@@ -67,13 +67,13 @@ object NtdFeedRepository {
     private val siteSources = listOf(
         SiteSource("en", "NTD English", "ntd.com"),
         SiteSource("zh-TW", "新唐人中文主站", "ntdtv.com"),
-        SiteSource("zh-TW", "新唐人正體/簡體中文", "ntdtv.com"),
+        SiteSource("zh-TW", "新唐人亞太電視台", "ntdtv.com.tw"),
         SiteSource("zh-TW", "新唐人亞太台", "ntdtv.com.tw"),
         SiteSource("fr", "NTD Français", "ntdtv.fr"),
         SiteSource("ru", "NTD Русский", "ntdtv.ru"),
         SiteSource("ja", "NTD 日本語", "ntdtv.jp"),
         SiteSource("ko", "NTD 한국어", "ntdtv.co.kr"),
-        SiteSource("vi", "NTD Tiếng Việt", "ntdvn.net"),
+        SiteSource("vi", "NTD Tiếng Việt", "ntdvn.com"),
         SiteSource("id", "NTD Indonesia", "ntdindonesia.com"),
         SiteSource("uk", "NTD Україна", "ntdtv.com.ua"),
         SiteSource("he", "NTD עברית", "ntdtv.co.il"),
@@ -251,6 +251,25 @@ object NtdFeedRepository {
             Page("zh-TW", "新唐人亞太台", "https://www.ntdtv.com.tw/"),
             Page("zh-TW", "亞太直播", "https://www.ntdtv.com.tw/live")
         )),
+        HtmlSource("zh-TW", "ntdtv.com", listOf(
+            Page("zh-TW", "繁體中文首頁", "https://www.ntdtv.com/b5/"),
+            Page("zh-TW", "繁體即時新聞", "https://www.ntdtv.com/b5/instant-news.html"),
+            Page("zh-TW", "簡體中文首頁", "https://www.ntdtv.com/gb/"),
+            Page("zh-TW", "簡體即時新聞", "https://www.ntdtv.com/gb/instant-news.html")
+        )),
+        HtmlSource("zh-TW", "ntdtv.com.tw", listOf(
+            Page("zh-TW", "亞太新聞", "https://www.ntdtv.com.tw/news"),
+            Page("zh-TW", "亞太直播", "https://www.ntdtv.com.tw/live"),
+            Page("zh-TW", "亞太點播", "https://www.ntdtv.com.tw/channel"),
+            Page("zh-TW", "亞太節目", "https://www.ntdtv.com.tw/program"),
+            Page("zh-TW", "亞太節目表", "https://www.ntdtv.com.tw/schedule")
+        )),
+        HtmlSource("ru", "ntdtv.ru", listOf(Page("ru", "NTD Новости", "https://ntdtv.ru/"))),
+        HtmlSource("ja", "ntdtv.jp", listOf(Page("ja", "NTD 日本語", "https://www.ntdtv.jp/"))),
+        HtmlSource("ko", "ntdtv.co.kr", listOf(Page("ko", "NTD 한국어", "https://www.ntdtv.kr/"))),
+        HtmlSource("id", "ntdindonesia.com", listOf(Page("id", "NTD Indonesia", "https://ntdindonesia.com/"))),
+        HtmlSource("uk", "ntdtv.com.ua", listOf(Page("uk", "NTD Україна", "https://ntdtv.com.ua/"))),
+        HtmlSource("sv", "ntdtv.se", listOf(Page("sv", "NTD Sverige", "https://ntdtv.se/"))),
         HtmlSource("fr", "ntdtv.fr", listOf(
             Page("fr", "Actualités", "https://ntdtv.fr/actualites/"),
             Page("fr", "Reportages", "https://ntdtv.fr/reportages/"),
