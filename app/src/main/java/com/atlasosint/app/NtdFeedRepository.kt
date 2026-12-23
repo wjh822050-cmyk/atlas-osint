@@ -1,0 +1,467 @@
+package com.atlasosint.app
+
+import android.content.Context
+import android.text.Html
+import android.text.Spanned
+import android.text.style.URLSpan
+import android.util.Xml
+import org.json.JSONArray
+import org.json.JSONObject
+import org.xmlpull.v1.XmlPullParser
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.ArrayDeque
+import java.util.Locale
+import java.util.TimeZone
+
+data class NtdItem(
+    val id: String,
+    val language: String,
+    val section: String,
+    val title: String,
+    val link: String,
+    val description: String,
+    val publishedAt: Long
+)
+data class NtdRefreshResult(
+    val success: Boolean,
+    val added: Int,
+    val pagesSucceeded: Int,
+    val pagesFailed: Int,
+    val message: String
+)
+
+object NtdFeedRepository {
+    private const val PREFS = "ntd_multilingual_public"
+    private const val ITEMS = "items"
+    private const val FRONTIER = "html_frontier"
+    private const val API_CURSORS = "api_cursors"
+    private const val RSS_CURSOR = "rss_cursor"
+    private const val MAX_HTML_PAGES = 55
+    private const val MAX_ITEMS = 30000
+    private const val PAGE_SIZE = 100
+
+    private data class Page(val language: String, val section: String, val url: String)
+    private data class HtmlSource(val language: String, val host: String, val roots: List<Page>)
+    private data class ApiSource(val language: String, val label: String, val endpoint: String)
+    private data class ParsedPage(val items: List<NtdItem>, val next: List<Page>)
+
+    private val apiSources = listOf(
+        ApiSource("fr", "NTD Français", "https://ntdtv.fr/wp-json/wp/v2/posts"),
+        ApiSource("ko", "NTD 한국어", "https://www.ntdtv.kr/wp-json/wp/v2/posts"),
+        ApiSource("he", "NTD עברית", "https://ntdtv.co.il/wp-json/wp/v2/posts")
+    )
+
+    // Official public editions and public category/archive entry points discovered from NTD site navigation.
+    private val htmlSources = listOf(
+        HtmlSource("en", "www.ntd.com", listOf(
+            Page("en", "Home", "https://www.ntd.com/"),
+            Page("en", "U.S.", "https://www.ntd.com/us"),
+            Page("en", "China", "https://www.ntd.com/china"),
+            Page("en", "World", "https://www.ntd.com/world"),
+            Page("en", "Politics", "https://www.ntd.com/politics"),
+            Page("en", "Business", "https://www.ntd.com/business"),
+            Page("en", "Health", "https://www.ntd.com/health-news"),
+            Page("en", "Entertainment", "https://www.ntd.com/entertainment"),
+            Page("en", "Sports", "https://www.ntd.com/sports"),
+            Page("en", "NTD+", "https://www.ntd.com/ntdplus"),
+            Page("en", "News", "https://www.ntd.com/news")
+        )),
+        HtmlSource("zh-TW", "www.ntdtv.com", listOf(
+            Page("zh-TW", "正體中文首頁", "https://www.ntdtv.com/b5/"),
+            Page("zh-TW", "新聞", "https://www.ntdtv.com/b5/news"),
+            Page("zh-TW", "節目", "https://www.ntdtv.com/b5/programs"),
+            Page("zh-TW", "頭條", "https://www.ntdtv.com/b5/headline-news.html"),
+            Page("zh-TW", "即時", "https://www.ntdtv.com/b5/instant-news.html"),
+            Page("zh-TW", "推薦", "https://www.ntdtv.com/b5/editor-pickup.html"),
+            Page("zh-TW", "博覽", "https://www.ntdtv.com/b5/culture-world.html"),
+            Page("zh-TW", "評論訪談", "https://www.ntdtv.com/b5/commentary"),
+            Page("zh-TW", "國際", "https://www.ntdtv.com/b5/news/international"),
+            Page("zh-TW", "美國", "https://www.ntdtv.com/b5/news/us"),
+            Page("zh-TW", "大陸", "https://www.ntdtv.com/b5/news/china"),
+            Page("zh-TW", "港澳", "https://www.ntdtv.com/b5/news/hongkong-macau"),
+            Page("zh-TW", "台灣", "https://www.ntdtv.com/b5/news/taiwan"),
+            Page("zh-TW", "財經", "https://www.ntdtv.com/b5/news/international-finance"),
+            Page("zh-TW", "科技", "https://www.ntdtv.com/b5/news/technology"),
+            Page("zh-TW", "視頻", "https://www.ntdtv.com/b5/pickup-videos.html"),
+            Page("zh-TW", "專題", "https://www.ntdtv.com/b5/topics")
+        )),
+        HtmlSource("zh-CN", "www.ntdtv.com", listOf(
+            Page("zh-CN", "简体中文首页", "https://www.ntdtv.com/gb/"),
+            Page("zh-CN", "新闻", "https://www.ntdtv.com/gb/news"),
+            Page("zh-CN", "节目", "https://www.ntdtv.com/gb/programs"),
+            Page("zh-CN", "头条", "https://www.ntdtv.com/gb/headline-news.html"),
+            Page("zh-CN", "即时", "https://www.ntdtv.com/gb/instant-news.html"),
+            Page("zh-CN", "推荐", "https://www.ntdtv.com/gb/editor-pickup.html"),
+            Page("zh-CN", "博览", "https://www.ntdtv.com/gb/culture-world.html"),
+            Page("zh-CN", "评论访谈", "https://www.ntdtv.com/gb/commentary"),
+            Page("zh-CN", "国际", "https://www.ntdtv.com/gb/news/international"),
+            Page("zh-CN", "美国", "https://www.ntdtv.com/gb/news/us"),
+            Page("zh-CN", "大陆", "https://www.ntdtv.com/gb/news/china"),
+            Page("zh-CN", "港澳", "https://www.ntdtv.com/gb/news/hongkong-macau"),
+            Page("zh-CN", "台湾", "https://www.ntdtv.com/gb/news/taiwan"),
+            Page("zh-CN", "财经", "https://www.ntdtv.com/gb/news/international-finance"),
+            Page("zh-CN", "科技", "https://www.ntdtv.com/gb/news/technology"),
+            Page("zh-CN", "视频", "https://www.ntdtv.com/gb/pickup-videos.html"),
+            Page("zh-CN", "专题", "https://www.ntdtv.com/gb/topics")
+        )),
+        HtmlSource("ru", "ntdtv.ru", listOf(
+            Page("ru", "Главная", "https://ntdtv.ru/"),
+            Page("ru", "Все новости", "https://ntdtv.ru/vse-novosti"),
+            Page("ru", "Экономика", "https://ntdtv.ru/c/novosti-ekonomiki"),
+            Page("ru", "Политика", "https://ntdtv.ru/c/novosti-politiki"),
+            Page("ru", "Общество", "https://ntdtv.ru/c/obshchestvo"),
+            Page("ru", "Происшествия", "https://ntdtv.ru/c/novosti-proisshestviy"),
+            Page("ru", "Наука", "https://ntdtv.ru/c/novosti-nauki"),
+            Page("ru", "Спорт", "https://ntdtv.ru/c/novosti-sporta"),
+            Page("ru", "Авто", "https://ntdtv.ru/c/novosti-avto"),
+            Page("ru", "Культура", "https://ntdtv.ru/c/novosti-kultury"),
+            Page("ru", "Китай", "https://ntdtv.ru/c/novosti-kitaya"),
+            Page("ru", "Здоровье", "https://ntdtv.ru/c/zdorove")
+        )),
+        HtmlSource("ja", "www.ntdtv.jp", listOf(
+            Page("ja", "トップ", "https://www.ntdtv.jp/"),
+            Page("ja", "新着", "https://www.ntdtv.jp/category/latest-post/"),
+            Page("ja", "動画ニュース", "https://www.ntdtv.jp/category/video-news/"),
+            Page("ja", "日本", "https://www.ntdtv.jp/category/japan/"),
+            Page("ja", "世界", "https://www.ntdtv.jp/category/world/"),
+            Page("ja", "アジア", "https://www.ntdtv.jp/category/world/asia2/"),
+            Page("ja", "中国", "https://www.ntdtv.jp/category/world/china/"),
+            Page("ja", "欧米", "https://www.ntdtv.jp/category/world/oubei/"),
+            Page("ja", "経済", "https://www.ntdtv.jp/category/economic/"),
+            Page("ja", "ニュース解毒", "https://www.ntdtv.jp/category/news-detox/"),
+            Page("ja", "インスパイア", "https://www.ntdtv.jp/category/inspiring/"),
+            Page("ja", "ライフスタイル", "https://www.ntdtv.jp/category/lifestyle/"),
+            Page("ja", "エンタメ", "https://www.ntdtv.jp/category/entertainment/"),
+            Page("ja", "スポーツ", "https://www.ntdtv.jp/category/sports/")
+        )),
+        HtmlSource("sv", "www.ntdtv.se", listOf(
+            Page("sv", "Start", "https://www.ntdtv.se/"),
+            Page("sv", "Nyheter", "https://www.ntdtv.se/nyheter/"),
+            Page("sv", "USA", "https://www.ntdtv.se/usa"),
+            Page("sv", "Kina", "https://www.ntdtv.se/kina"),
+            Page("sv", "Europa", "https://www.ntdtv.se/europa"),
+            Page("sv", "Världen", "https://www.ntdtv.se/varlden"),
+            Page("sv", "Kultur", "https://www.ntdtv.se/kultur"),
+            Page("sv", "Filmer", "https://www.ntdtv.se/filmer")
+        )),
+        HtmlSource("es", "rumble.com", listOf(
+            Page("es", "NTD en español", "https://rumble.com/c/NTDEspanol"),
+            Page("es", "NTD en español · Videos", "https://rumble.com/c/NTDEspanol/videos")
+        )),
+        HtmlSource("vi", "www.ntdvn.com", listOf(
+            Page("vi", "NTD Tiếng Việt", "https://www.ntdvn.com/")
+        ))
+    )
+
+    private val lock = Any()
+
+    fun readSaved(context: Context): List<NtdItem> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ITEMS, "[]") ?: "[]"
+        return runCatching {
+            val a = JSONArray(raw)
+            (0 until a.length()).mapNotNull { i ->
+                val o = a.optJSONObject(i) ?: return@mapNotNull null
+                NtdItem(o.optString("id"), o.optString("language"), o.optString("section"),
+                    o.optString("title"), o.optString("link"), o.optString("description"), o.optLong("publishedAt"))
+            }.sortedWith(compareByDescending<NtdItem> { it.publishedAt > 0L }.thenByDescending { it.publishedAt })
+        }.getOrDefault(emptyList())
+    }
+
+    fun refresh(context: Context): NtdRefreshResult = synchronized(lock) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val old = readSaved(context)
+        val merged = LinkedHashMap<String, NtdItem>()
+        old.forEach { merged.putIfAbsent(it.id, it) }
+        var succeeded = 0
+        var failed = 0
+
+        // English public RSS feed; pages are advanced gradually and deduplicated by canonical URL.
+        val rssCursor = prefs.getInt(RSS_CURSOR, 2).coerceAtLeast(2)
+        for (page in listOf(1, 2, rssCursor).distinct()) {
+            try {
+                val url = if (page == 1) "https://api.ntd.com/feed" else "https://api.ntd.com/feed?paged=" + page
+                val items = fetchRss(url, "en", "NTD English")
+                succeeded++
+                items.forEach { merged.putIfAbsent(it.id, it) }
+                if (page == rssCursor && items.isNotEmpty()) prefs.edit().putInt(RSS_CURSOR, rssCursor + 1).apply()
+            } catch (_: Exception) { failed++ }
+        }
+
+        // Official WordPress public APIs: French, Korean and Hebrew editions.
+        val cursors = runCatching { JSONObject(prefs.getString(API_CURSORS, "{}") ?: "{}") }.getOrDefault(JSONObject())
+        val nextCursors = JSONObject()
+        apiSources.forEach { source ->
+            val cursor = cursors.optInt(source.language, 3).coerceAtLeast(3)
+            var nextCursor = cursor
+            for (page in (listOf(1, 2) + (cursor until cursor + 3).toList()).distinct()) {
+                try {
+                    val items = fetchWpPage(source, page)
+                    succeeded++
+                    items.forEach { merged.putIfAbsent(it.id, it) }
+                    if (page >= 3) {
+                        nextCursor = if (items.size == PAGE_SIZE) page + 1 else -1
+                        if (items.size < PAGE_SIZE) break
+                    }
+                } catch (_: Exception) {
+                    failed++
+                    if (page >= 3) { nextCursor = page; break }
+                }
+            }
+            nextCursors.put(source.language, nextCursor)
+        }
+        prefs.edit().putString(API_CURSORS, nextCursors.toString()).apply()
+
+        // HTML-only editions use official category indexes and a persistent crawl frontier.
+        val frontier = ArrayDeque<Page>()
+        val savedFrontier = runCatching { JSONArray(prefs.getString(FRONTIER, "[]") ?: "[]") }.getOrDefault(JSONArray())
+        for (i in 0 until savedFrontier.length()) {
+            val o = savedFrontier.optJSONObject(i) ?: continue
+            frontier.addLast(Page(o.optString("language"), o.optString("section"), o.optString("url")))
+        }
+        val seeded = prefs.getBoolean("html_seeded", false)
+        if (!seeded) {
+            htmlSources.forEach { source -> source.roots.forEach { frontier.addLast(it) } }
+            prefs.edit().putBoolean("html_seeded", true).apply()
+        } else {
+            htmlSources.forEach { source -> frontier.addFirst(source.roots.first()) }
+        }
+
+        val visited = HashSet<String>()
+        val deferred = ArrayDeque<Page>()
+        var pagesProcessed = 0
+        while (frontier.isNotEmpty() && pagesProcessed < MAX_HTML_PAGES) {
+            val page = frontier.removeFirst()
+            val normalized = normalize(page.url) ?: continue
+            if (!visited.add(normalized)) continue
+            try {
+                val html = fetchText(normalized)
+                val parsed = parseHtmlPage(html, page)
+                parsed.items.forEach { merged.putIfAbsent(it.id, it) }
+                parsed.next.forEach { next ->
+                    val n = normalize(next.url) ?: return@forEach
+                    if (n !in visited && frontier.none { normalize(it.url) == n } && deferred.none { normalize(it.url) == n }) {
+                        deferred.addLast(next.copy(url = n))
+                    }
+                }
+                succeeded++
+            } catch (_: Exception) { failed++ }
+            pagesProcessed++
+        }
+        while (frontier.isNotEmpty() && deferred.size < 3000) deferred.addLast(frontier.removeFirst())
+        val saved = JSONArray()
+        deferred.take(3000).forEach { p ->
+            saved.put(JSONObject().apply {
+                put("language", p.language); put("section", p.section); put("url", p.url)
+            })
+        }
+        prefs.edit().putString(FRONTIER, saved.toString()).apply()
+
+        val sorted = merged.values.sortedWith(compareByDescending<NtdItem> { it.publishedAt > 0L }.thenByDescending { it.publishedAt }).take(MAX_ITEMS)
+        val array = JSONArray()
+        sorted.forEach { item ->
+            array.put(JSONObject().apply {
+                put("id", item.id); put("language", item.language); put("section", item.section)
+                put("title", item.title); put("link", item.link); put("description", item.description)
+                put("publishedAt", item.publishedAt)
+            })
+        }
+        prefs.edit().putString(ITEMS, array.toString()).apply()
+        val added = sorted.count { item -> old.none { it.id == item.id } }
+        val message = when {
+            failed == 0 -> "新唐人多语言公开内容更新成功"
+            succeeded > 0 -> "新唐人部分语言/栏目更新成功，历史目录继续分批归档"
+            else -> "新唐人本次更新失败，已保留本地资料"
+        }
+        NtdRefreshResult(succeeded > 0, added, succeeded, failed, message)
+    }
+
+    private fun fetchWpPage(source: ApiSource, page: Int): List<NtdItem> {
+        val url = source.endpoint + "?per_page=" + PAGE_SIZE + "&page=" + page +
+            "&_fields=id,date_gmt,link,title,excerpt,categories"
+        val body = fetchText(url)
+        val a = JSONArray(body)
+        return (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            val link = o.optString("link")
+            val title = rendered(o.optJSONObject("title")?.optString("rendered").orEmpty())
+            if (title.isBlank() || !link.startsWith("https://")) return@mapNotNull null
+            val excerpt = rendered(o.optJSONObject("excerpt")?.optString("rendered").orEmpty())
+            NtdItem(source.language + ":" + o.optLong("id"), source.language, source.label, title,
+                link, excerpt.take(1200), parseDate(o.optString("date_gmt")))
+        }
+    }
+
+    private fun fetchRss(url: String, language: String, section: String): List<NtdItem> {
+        val connection = open(url)
+        try {
+            val parser = Xml.newPullParser()
+            parser.setInput(connection.inputStream, "UTF-8")
+            val out = mutableListOf<NtdItem>()
+            var inItem = false
+            var tag = ""
+            var title = ""
+            var link = ""
+            var description = ""
+            var date = ""
+            var event = parser.eventType
+            while (event != XmlPullParser.END_DOCUMENT) {
+                when (event) {
+                    XmlPullParser.START_TAG -> {
+                        tag = parser.name.lowercase(Locale.ROOT)
+                        if (tag == "item" || tag == "entry") {
+                            inItem = true; title = ""; link = ""; description = ""; date = ""
+                        } else if (inItem && tag == "link") {
+                            val href = parser.getAttributeValue(null, "href")
+                            if (!href.isNullOrBlank()) link = href
+                        }
+                    }
+                    XmlPullParser.TEXT, XmlPullParser.CDSECT -> if (inItem) {
+                        when (tag) {
+                            "title" -> title += parser.text
+                            "link" -> link += parser.text
+                            "description", "summary", "content:encoded" -> description += parser.text
+                            "pubdate", "published", "updated", "dc:date" -> date += parser.text
+                        }
+                    }
+                    XmlPullParser.END_TAG -> if (parser.name.equals("item", true) || parser.name.equals("entry", true)) {
+                        if (title.isNotBlank() && link.startsWith("https://")) {
+                            out.add(NtdItem(link, language, section, clean(title), link, clean(description).take(1200), parseDate(date)))
+                        }
+                        inItem = false
+                    }
+                }
+                event = parser.next()
+            }
+            return out
+        } finally { connection.disconnect() }
+    }
+
+    private fun parseHtmlPage(html: String, page: Page): ParsedPage {
+        val sp = Html.fromHtml(html, Html.FROM_HTML_MODE_COMPACT)
+        val spans = (sp as? Spanned)?.getSpans(0, sp.length, URLSpan::class.java)
+            ?.sortedBy { sp.getSpanStart(it) } ?: return ParsedPage(emptyList(), emptyList())
+        val items = mutableListOf<NtdItem>()
+        val next = mutableListOf<Page>()
+        spans.forEachIndexed { index, span ->
+            val start = sp.getSpanStart(span)
+            val end = sp.getSpanEnd(span)
+            if (start < 0 || end <= start) return@forEachIndexed
+            val href = normalize(span.url) ?: return@forEachIndexed
+            if (!allowedHost(href, page.language)) return@forEachIndexed
+            val title = sp.subSequence(start, end).toString().replace(Regex("\\s+"), " ").trim()
+            if (title.isBlank()) return@forEachIndexed
+            if (isArticle(href, page.language)) {
+                val nextStart = spans.getOrNull(index + 1)?.let { sp.getSpanStart(it) } ?: sp.length
+                val excerpt = sp.subSequence(end, minOf(nextStart.coerceAtLeast(end), end + 1000)).toString()
+                val section = if (page.section.isBlank()) page.language else page.section
+                items.add(NtdItem(href, page.language, section, title.take(300), href, clean(excerpt), parseDate(href + " " + excerpt)))
+            } else if (isPagination(href, title)) {
+                next.add(Page(page.language, page.section, href))
+            }
+        }
+        return ParsedPage(items.distinctBy { it.id }, next.distinctBy { it.url })
+    }
+
+    private fun isArticle(value: String, language: String): Boolean {
+        val u = runCatching { URL(value) }.getOrNull() ?: return false
+        val path = u.path
+        return when (language) {
+            "en" -> u.host.endsWith("ntd.com") && Regex("_\\d+\\.html$").containsMatchIn(path)
+            "zh-TW", "zh-CN" -> u.host.endsWith("ntdtv.com") &&
+                Regex("/(b5|gb)/\\d{4}/\\d{2}/\\d{2}/a\\d+\\.html$").containsMatchIn(path)
+            "ru" -> u.host == "ntdtv.ru" && Regex("/\\d{4,}-[^/]+$").containsMatchIn(path)
+            "ja" -> u.host.endsWith("ntdtv.jp") &&
+                (Regex("/\\d{4}/\\d{2}/\\d+/?$").containsMatchIn(path) || u.query.orEmpty().contains("p="))
+            "sv" -> u.host.endsWith("ntdtv.se") && path.startsWith("/news/") && path.length > 7
+            "es" -> u.host == "rumble.com" && Regex("/v[a-z0-9]+-[^/]+\\.html$").containsMatchIn(path)
+            "vi" -> u.host.endsWith("ntdvn.com") &&
+                (Regex("/\\d{4}/\\d{2}/").containsMatchIn(path) || path.count { it == '-' } >= 2)
+            else -> false
+        }
+    }
+
+    private fun isPagination(value: String, label: String): Boolean {
+        val u = runCatching { URL(value) }.getOrNull() ?: return false
+        val path = u.path.lowercase(Locale.ROOT)
+        val query = u.query.orEmpty().lowercase(Locale.ROOT)
+        return path.contains("/page/") || path.endsWith("/vse-novosti") ||
+            Regex("(^|&)(page|paged|offset)=\\d+").containsMatchIn(query) ||
+            Regex("next|older|more|suivant|voir la suite|следующ|далее|下一页|更多|次のページ").containsMatchIn(label.lowercase(Locale.ROOT))
+    }
+
+    private fun allowedHost(value: String, language: String): Boolean {
+        val host = runCatching { URL(value).host.lowercase(Locale.ROOT) }.getOrDefault("")
+        return when (language) {
+            "en" -> host == "www.ntd.com" || host == "ntd.com"
+            "zh-TW", "zh-CN" -> host == "www.ntdtv.com" || host == "ntdtv.com"
+            "ru" -> host == "ntdtv.ru" || host == "www.ntdtv.ru"
+            "ja" -> host == "www.ntdtv.jp" || host == "ntdtv.jp"
+            "sv" -> host == "www.ntdtv.se" || host == "ntdtv.se"
+            "es" -> host == "rumble.com" || host == "www.rumble.com"
+            "vi" -> host == "www.ntdvn.com" || host == "ntdvn.com"
+            else -> false
+        }
+    }
+
+    private fun normalize(value: String): String? {
+        val raw = value.trim()
+        if (raw.isBlank() || raw.startsWith("javascript:", true) || raw.startsWith("mailto:", true)) return null
+        val absolute = when {
+            raw.startsWith("https://", true) || raw.startsWith("http://", true) -> raw
+            raw.startsWith("//") -> "https:" + raw
+            else -> return null
+        }
+        return absolute.substringBefore('#')
+    }
+
+    private fun fetchText(url: String): String {
+        val c = open(url)
+        try {
+            if (c.responseCode !in 200..299) throw IllegalStateException("HTTP " + c.responseCode)
+            return c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally { c.disconnect() }
+    }
+
+    private fun open(url: String): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8000
+            readTimeout = 12000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36 ATLAS-OSINT")
+            setRequestProperty("Accept", "application/rss+xml,application/atom+xml,application/json,text/html,application/xhtml+xml,*/*")
+            setRequestProperty("Accept-Language", "zh, en;q=0.8, fr;q=0.7, ru;q=0.7, ja;q=0.7, ko;q=0.7")
+        }
+
+    private fun rendered(value: String): String =
+        Html.fromHtml(value, Html.FROM_HTML_MODE_COMPACT).toString().replace(Regex("\\s+"), " ").trim()
+
+    private fun clean(value: String): String =
+        Html.fromHtml(value, Html.FROM_HTML_MODE_COMPACT).toString()
+            .replace(Regex("\\s+"), " ").trim().take(1200)
+
+    private fun parseDate(value: String): Long {
+        val patterns = listOf(
+            "yyyy/MM/dd", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm:ss",
+            "yyyy年MM月dd日", "dd/MM/yyyy", "EEE, dd MMM yyyy HH:mm:ss Z"
+        )
+        val direct = Regex("(20\\d{2})[-/](\\d{1,2})[-/](\\d{1,2})").find(value)
+        if (direct != null) {
+            val date = direct.groupValues.drop(1).joinToString("-") { it.padStart(2, '0') }
+            val parsed = runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(date)?.time ?: 0L }.getOrDefault(0L)
+            if (parsed > 0L) return parsed
+        }
+        for (pattern in patterns) {
+            try {
+                val format = SimpleDateFormat(pattern, Locale.US)
+                format.timeZone = TimeZone.getTimeZone("UTC")
+                val match = if (pattern == "EEE, dd MMM yyyy HH:mm:ss Z") value else value.take(19)
+                val result = format.parse(match)?.time ?: 0L
+                if (result > 0L) return result
+            } catch (_: Exception) { }
+        }
+        return 0L
+    }
+}
