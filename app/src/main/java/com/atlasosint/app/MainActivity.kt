@@ -24,6 +24,9 @@ class MainActivity : Activity() {
     private lateinit var randContainer: LinearLayout
     private lateinit var randStatusView: TextView
     private lateinit var randRefreshButton: Button
+    private lateinit var observerContainer: LinearLayout
+    private lateinit var observerStatusView: TextView
+    private lateinit var observerRefreshButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,9 +40,11 @@ class MainActivity : Activity() {
         renderSavedTimeline()
         renderPresidentialItems()
         renderRandItems()
+        renderObserverItems()
         refreshTimeline()
         refreshPresidentialFeeds()
         refreshRandFeeds()
+        refreshObserverFeeds()
     }
 
     private fun renderSavedTimeline() {
@@ -147,6 +152,39 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun renderObserverItems() {
+        if (!::observerContainer.isInitialized) return
+        val items = ObserverFeedRepository.readSaved(this)
+        observerContainer.removeAllViews()
+        observerStatusView.text = if (items.isEmpty()) "暂无已保存的观察者网资料" else
+            "已保存 ${items.size} 条 · 中文官网栏目与风闻 · 按发布时间排序"
+        items.forEach { item ->
+            val card = makeCard()
+            card.setOnClickListener { openLink(item.link) }
+            card.addView(makeText(item.title.ifBlank { "(无标题)" }, 15f, true))
+            val date = if (item.publishedAt > 0L) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.publishedAt)) else "时间未提供"
+            card.addView(makeText("${item.section} · $date", 12f))
+            if (item.description.isNotBlank()) card.addView(makeText(item.description, 14f))
+            observerContainer.addView(card, itemLayoutParams())
+        }
+    }
+
+    private fun refreshObserverFeeds() {
+        if (!::observerRefreshButton.isInitialized) return
+        observerRefreshButton.isEnabled = false
+        observerStatusView.text = "正在采集观察者网中文公开栏目及风闻社区…"
+        ioExecutor.execute {
+            val result = runCatching { ObserverFeedRepository.refresh(this) }
+                .getOrElse { ObserverRefreshResult(false, 0, 0, 1, it.message ?: "未知错误") }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || !::observerContainer.isInitialized) return@runOnUiThread
+                renderObserverItems()
+                observerStatusView.text = "${result.message} · 成功页面 ${result.pagesSucceeded} · 失败 ${result.pagesFailed} · 新增 ${result.added} 条 · 当前 ${ObserverFeedRepository.readSaved(this).size} 条"
+                observerRefreshButton.isEnabled = true
+            }
+        }
+    }
+
     private fun scheduleTimelineRefresh() {
         val scheduler = getSystemService(android.content.Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
         val job = android.app.job.JobInfo.Builder(
@@ -200,6 +238,18 @@ class MainActivity : Activity() {
         content.addView(randRefreshButton)
         randContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
         content.addView(randContainer)
+
+        content.addView(makeText("观察者网 · 中文全部公开栏目", 20f, true).apply { setPadding(0, dp(28), 0, dp(6)) })
+        content.addView(makeText("覆盖官网导航栏目：财经、国际、军事、出行、金融、产经、科技、城事、健康、视频，以及首页、专题、观察者头条、新知和风闻社区。保存公开标题、页面摘要及原文链接。", 13f))
+        observerStatusView = makeText("正在读取已保存的观察者网资料…", 13f)
+        content.addView(observerStatusView)
+        observerRefreshButton = Button(this).apply {
+            text = "立即更新观察者网全部公开栏目"
+            setOnClickListener { refreshObserverFeeds() }
+        }
+        content.addView(observerRefreshButton)
+        observerContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
+        content.addView(observerContainer)
 
         return ScrollView(this).apply { isFillViewport = true; addView(content) }
     }
