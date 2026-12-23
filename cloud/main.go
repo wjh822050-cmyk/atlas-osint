@@ -48,6 +48,7 @@ type State struct {
 	pageSeen map[string]bool
 	robots map[string]robotsPolicy
 	hostNext map[string]time.Time
+	queue *PersistentQueue
 }
 
 type rss struct {
@@ -76,7 +77,9 @@ type atom struct {
 func main() {
 	dir := env("ATLAS_DATA_DIR", "./data")
 	if err := os.MkdirAll(dir, 0750); err != nil { log.Fatal(err) }
-	s := &State{sources: map[string]Source{}, articles: map[string]Article{}, dataDir: dir, pageSeen: map[string]bool{}, robots: map[string]robotsPolicy{}, hostNext: map[string]time.Time{}}
+	queue, err := openPersistentQueue(filepath.Join(dir, "crawler-queue.jsonl"))
+	if err != nil { log.Fatalf("open crawler queue: %v", err) }
+	s := &State{sources: map[string]Source{}, articles: map[string]Article{}, dataDir: dir, pageSeen: map[string]bool{}, robots: map[string]robotsPolicy{}, hostNext: map[string]time.Time{}, queue: queue}
 	dialer := &net.Dialer{Timeout: duration("ATLAS_DIAL_TIMEOUT", 10*time.Second), KeepAlive: 30*time.Second}
 	s.client = &http.Client{
 		Timeout: duration("ATLAS_HTTP_TIMEOUT", 20*time.Second),

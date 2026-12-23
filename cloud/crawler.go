@@ -36,14 +36,15 @@ func (s *State) fetch(ctx context.Context, raw string) ([]byte,string,error) {
 }
 
 func (s *State) waitHost(ctx context.Context,u *url.URL,delay time.Duration) error {
- host:=strings.ToLower(u.Host)
- s.pageMu.Lock(); next:=s.hostNext[host]; now:=time.Now(); wait:=time.Duration(0)
- if next.After(now) {wait=next.Sub(now)}
- if delay<time.Second {delay=time.Second}; s.hostNext[host]=now.Add(wait+delay)
- s.pageMu.Unlock()
- if wait<=0{return nil}
- timer:=time.NewTimer(wait); defer timer.Stop()
- select {case <-ctx.Done():return ctx.Err();case <-timer.C:return nil}
+	if s.queue != nil { return s.queue.ReserveHost(ctx, strings.ToLower(u.Scheme+"://"+u.Host), delay) }
+	host:=strings.ToLower(u.Host)
+	s.pageMu.Lock(); next:=s.hostNext[host]; now:=time.Now(); wait:=time.Duration(0)
+	if next.After(now) {wait=next.Sub(now)}
+	if delay<time.Second {delay=time.Second}; s.hostNext[host]=now.Add(wait+delay)
+	s.pageMu.Unlock()
+	if wait<=0{return nil}
+	timer:=time.NewTimer(wait); defer timer.Stop()
+	select {case <-ctx.Done():return ctx.Err();case <-timer.C:return nil}
 }
 
 func (s *State) robotsFor(ctx context.Context,u *url.URL) (robotsPolicy,error) {
@@ -107,49 +108,60 @@ func policyAllowed(p robotsPolicy,path string) bool {
 }
 
 func (s *State) crawlPages(ctx context.Context) {
- const maxPages=300
- const maxDepth=2
- queue:=[]pageTask{}
- queued:=map[string]bool{}
- add:=func(raw string,depth int) {
-  if len(queue)>=maxPages || depth>maxDepth{return}
-  u,e:=url.Parse(raw); if e!=nil || (u.Scheme!="http" && u.Scheme!="https") || u.Host=="" {return}
-  u.Fragment=""
-  key:=u.String()
-  s.pageMu.Lock(); seen:=s.pageSeen[key]; if !seen && len(s.pageSeen)<20000 {s.pageSeen[key]=true} else if !seen {seen=true}; s.pageMu.Unlock()
-  if !seen && !queued[key] {queued[key]=true;queue=append(queue,pageTask{key,depth})}
- }
- roots:=s.snapshot()
- for _,src:=range roots {
-  u,e:=url.Parse(src.URL); if e!=nil{continue}
-  policy,e:=s.robotsFor(ctx,u); if e==nil {for _,sm:=range policy.sitemaps {add(sm,0)}}
-  sm:=*u; sm.Path="/sitemap.xml"; sm.RawQuery=""; sm.Fragment=""; add(sm.String(),0)
- }
- processed:=0
- for len(queue)>0 && processed<maxPages {
-  if ctx.Err()!=nil{return}
-  task:=queue[0];queue=queue[1:];processed++
-  body,ctype,err:=s.fetch(ctx,task.url); if err!=nil{continue}
-  if strings.Contains(strings.ToLower(ctype),"xml") || strings.HasSuffix(strings.ToLower(task.url),".xml") {
-   var sm sitemapIndex
-   if xml.Unmarshal(body,&sm)==nil {
-    for _,v:=range sm.Locations {add(v,task.depth+1)}
-    for _,v:=range sm.URLs {add(v,task.depth+1)}
-   }
-   continue
-  }
-  if !strings.Contains(strings.ToLower(ctype),"html") && !strings.Contains(strings.ToLower(ctype),"xhtml") {continue}
-  title,summary,text:=extractPage(string(body))
-  if title=="" || len(text)<160 {continue}
-  u,_:=url.Parse(task.url)
-  article:=Article{ID:task.url,Title:title,Summary:summary,Body:text,URL:task.url,Source:u.Scheme+"://"+u.Host,CollectedAt:time.Now().UTC()}
-  s.mu.Lock()
-  if _,exists:=s.articles[article.ID]; !exists {s.articles[article.ID]=article;s.persist("articles.jsonl",article)}
-  s.mu.Unlock()
-  if task.depth<maxDepth {
-   for _,link:=range extractPageLinks(string(body),u) {add(link,task.depth+1)}
-  }
- }
+	const maxPages = 300
+	const maxDepth = 2
+	if s.queue == nil { log.Printf("crawler queue unavailable; skipping page crawl"); return }
+	add := func(raw string, depth int) {
+		if depth > maxDepth { return }
+		u, err := url.Parse(strings.TrimSpace(raw))
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" { return }
+		u.Fragment = ""
+		if _, err := s.queue.Enqueue(u.String(), depth); err != nil { log.Printf("queue page %s: %v", u, err) }
+	}
+	for _, src := range s.snapshot() {
+		u, err := url.Parse(src.URL); if err != nil { continue }
+		policy, err := s.robotsFor(ctx, u)
+		if err == nil { for _, sm := range policy.sitemaps { add(sm, 0) } }
+		sm := *u; sm.Path = "/sitemap.xml"; sm.RawQuery = ""; sm.Fragment = ""; add(sm.String(), 0)
+	}
+	processed := 0
+	for processed < maxPages {
+		if ctx.Err() != nil { return }
+		task, ok, err := s.queue.Claim(time.Now().UTC())
+		if err != nil { log.Printf("claim crawler task: %v", err); return }
+		if !ok { return }
+		processed++
+		body, ctype, err := s.fetch(ctx, task.URL)
+		if err != nil {
+			if retryErr := s.queue.Retry(task.URL, err.Error(), time.Now().UTC()); retryErr != nil { log.Printf("retry crawler task %s: %v", task.URL, retryErr) }
+			continue
+		}
+		lowerType := strings.ToLower(ctype)
+		if strings.Contains(lowerType, "xml") || strings.HasSuffix(strings.ToLower(task.URL), ".xml") {
+			var sm sitemapIndex
+			if xml.Unmarshal(body, &sm) == nil {
+				for _, v := range sm.Locations { add(v, task.Depth+1) }
+				for _, v := range sm.URLs { add(v, task.Depth+1) }
+			}
+			if err := s.queue.Complete(task.URL, time.Now().UTC()); err != nil { log.Printf("complete crawler task %s: %v", task.URL, err) }
+			continue
+		}
+		if strings.Contains(lowerType, "html") || strings.Contains(lowerType, "xhtml") {
+			title, summary, text := extractPage(string(body))
+			if title != "" && len(text) >= 160 {
+				u, _ := url.Parse(task.URL)
+				article := Article{ID: task.URL, Title: title, Summary: summary, Body: text, URL: task.URL, Source: u.Scheme + "://" + u.Host, CollectedAt: time.Now().UTC()}
+				s.mu.Lock()
+				if _, exists := s.articles[article.ID]; !exists { s.articles[article.ID] = article; s.persist("articles.jsonl", article) }
+				s.mu.Unlock()
+			}
+			if task.Depth < maxDepth {
+				u, _ := url.Parse(task.URL)
+				for _, link := range extractPageLinks(string(body), u) { add(link, task.Depth+1) }
+			}
+		}
+		if err := s.queue.Complete(task.URL, time.Now().UTC()); err != nil { log.Printf("complete crawler task %s: %v", task.URL, err) }
+	}
 }
 
 func extractPage(raw string)(string,string,string) {
