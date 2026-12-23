@@ -80,7 +80,7 @@ class MainActivity : Activity() {
     private fun refreshTimeline() {
         if (!::feedRefreshButton.isInitialized) return
         feedRefreshButton.isEnabled = false
-        feedStatusView.text = "正在更新两个 X 账号…"
+        feedStatusView.text = "正在更新 NTD 多语言来源与 X 时间线…"
         ioExecutor.execute {
             val result = runCatching { FeedRepository.refresh(this) }
                 .getOrElse { RefreshResult(false, message = it.message ?: "未知错误") }
@@ -118,13 +118,13 @@ class MainActivity : Activity() {
             setTypeface(null, Typeface.BOLD)
         })
         content.addView(TextView(this).apply {
-            text = "X 公开时间线"
+            text = "公开信息时间线"
             textSize = 20f
             setTypeface(null, Typeface.BOLD)
             setPadding(0, dp(24), 0, dp(6))
         })
         content.addView(TextView(this).apply {
-            text = "@sentdefender · @Osinttechnical"
+            text = "NTD 多语言公开内容 · @sentdefender · @Osinttechnical"
             textSize = 13f
             alpha = 0.7f
             setPadding(0, 0, 0, dp(6))
