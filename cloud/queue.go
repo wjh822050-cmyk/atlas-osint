@@ -16,6 +16,7 @@ const (
 	queueMaxTasks = 20000
 	queueMaxAttempts = 8
 	queueLease = 2 * time.Minute
+	queueRevisitInterval = 6 * time.Hour
 )
 
 type pageTask struct {
@@ -109,11 +110,14 @@ func (q *PersistentQueue) appendLocked(ev queueEvent) error {
 
 func (q *PersistentQueue) Enqueue(rawURL string, depth int) (bool, error) {
 	q.mu.Lock(); defer q.mu.Unlock()
-	if existing, ok := q.tasks[rawURL]; ok && existing.Status != "dead" { return false, nil }
+	now := time.Now().UTC()
+	if existing, ok := q.tasks[rawURL]; ok && existing.Status != "dead" {
+		if existing.Status != "done" || now.Sub(existing.UpdatedAt) < queueRevisitInterval { return false, nil }
+	}
 	pending := 0
 	for _, task := range q.tasks { if task.Status == "pending" || task.Status == "processing" { pending++ } }
 	if pending >= queueMaxTasks { return false, fmt.Errorf("crawler queue limit reached (%d)", queueMaxTasks) }
-	task := pageTask{URL:rawURL, Depth:depth, Status:"pending", UpdatedAt:time.Now().UTC()}
+	task := pageTask{URL:rawURL, Depth:depth, Status:"pending", UpdatedAt:now}
 	if err := q.appendLocked(queueEvent{Type:"task", Task:&task}); err != nil { return false, err }
 	q.tasks[rawURL] = task
 	return true, nil
