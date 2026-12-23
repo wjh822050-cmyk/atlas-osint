@@ -91,4 +91,39 @@ class RssAtomParserTest {
             assertTrue(records.isEmpty() || records.single().title.orEmpty().isBlank())
         } catch (_: Exception) { }
     }
+
+    private fun fixture(name: String): ByteArray =
+        javaClass.getResourceAsStream("/feeds/" + name)!!.use { it.readBytes() }
+
+    @Test fun parsesRealRssXmlFixture() {
+        val record = parser.parse(fixture("rss2.xml"), source, CollectionRequest()).single()
+        assertEquals("Field report", record.title)
+        assertEquals("Full report body.", record.text)
+        assertEquals("https://example.org/news/report-1", record.canonicalUrl)
+        assertEquals("https://example.org/images/report.jpg", record.mediaUrls.single())
+        assertEquals("en", record.languageTag)
+    }
+
+    @Test fun parsesRealAtomXmlFixture() {
+        val record = parser.parse(fixture("atom.xml"), source, CollectionRequest()).single()
+        assertEquals("Atom briefing", record.title)
+        assertEquals("https://example.org/briefing/2", record.canonicalUrl)
+        assertEquals("Briefing summary.", record.text)
+        assertEquals(Instant.parse("2026-12-22T08:30:00Z"), record.publishedAt)
+    }
+
+    @Test fun parsesRealAtomXhtmlFixture() {
+        val record = parser.parse(fixture("atom-xhtml.xml"), source, CollectionRequest()).single()
+        assertTrue(record.text!!.contains("Alpha"))
+        assertTrue(record.text!!.contains("bold"))
+        assertTrue(record.text!!.contains("omega"))
+    }
+
+    @Test fun rawPayloadEscapesJsonValues() {
+        val xml = """<rss><channel><item><title>A &quot;quoted&quot; title</title><link>/quoted</link></item></channel></rss>"""
+        val payload = parser.parse(xml.toByteArray(), source, CollectionRequest()).single().rawPayload!!
+        assertTrue(payload.startsWith("{") && payload.endsWith("}"))
+        assertTrue(payload.contains("\\\"title\\\":\\\"A \\\\\\\"quoted\\\\\\\" title\\\""))
+        assertFalse(payload.contains("$title"))
+    }
 }
