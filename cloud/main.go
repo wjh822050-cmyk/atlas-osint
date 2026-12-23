@@ -392,7 +392,7 @@ func (s *State) collect(ctx context.Context) {
 				nextURL=nextPageURL(headers,body,pageURL)
 			}
 			if pages==1 {
-				if src.BackfillComplete { pageURL="" } else if src.BackfillURL!="" { pageURL=src.BackfillURL } else { pageURL=nextURL }
+				if src.BackfillComplete { pageURL="" } else if src.BackfillURL!="" { pageURL=src.BackfillURL } else { src.BackfillURL=nextURL; pageURL=nextURL; if nextURL=="" {src.BackfillComplete=true} }
 			} else {
 				src.BackfillURL=nextURL
 				if nextURL=="" { src.BackfillComplete=true; pageURL="" } else { pageURL=nextURL }
