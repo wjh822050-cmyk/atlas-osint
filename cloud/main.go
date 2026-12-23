@@ -362,6 +362,17 @@ func nextPageURL(headers http.Header, body []byte, current string) string {
 		if links,ok:=root["links"].(map[string]any); ok {
 			if raw,ok:=links["next"].(string); ok { if next:=resolveFeedURL(current,raw); next!="" { return next } }
 		}
+		// Crossref and OpenAlex expose opaque cursor tokens in their metadata.
+		if message,ok:=root["message"].(map[string]any); ok {
+			if cursor,ok:=message["next-cursor"].(string); ok && cursor!="" { if u,err:=url.Parse(current); err==nil { q:=u.Query(); q.Set("cursor",cursor); u.RawQuery=q.Encode(); return u.String() } }
+		}
+		if meta,ok:=root["meta"].(map[string]any); ok {
+			if cursor,ok:=meta["next_cursor"].(string); ok && cursor!="" { if u,err:=url.Parse(current); err==nil { q:=u.Query(); q.Set("cursor",cursor); u.RawQuery=q.Encode(); return u.String() } }
+			total:=intNumber(meta["total"]); page:=intNumber(meta["page"]); perPage:=intNumber(meta["itemsPerPage"])
+			if perPage==0 { perPage=intNumber(meta["per_page"]) }
+			if total>0 && perPage>0 && page>0 && page*perPage<total { if u,err:=url.Parse(current); err==nil { q:=u.Query(); q.Set("page",strconv.Itoa(page+1)); u.RawQuery=q.Encode(); return u.String() } }
+		}
+		if cursor,ok:=root["cursor"].(string); ok && cursor!="" { if u,err:=url.Parse(current); err==nil { q:=u.Query(); q.Set("cursor",cursor); u.RawQuery=q.Encode(); return u.String() } }
 		// Reddit-style cursor pagination: data.after is opaque and must be carried forward.
 		if data,ok:=root["data"].(map[string]any); ok {
 			if after,ok:=data["after"].(string); ok && after!="" {
@@ -391,8 +402,6 @@ func (s *State) collect(ctx context.Context) {
 			if pages==0 { body,contentType,headers,status,err=s.fetchSource(ctx,src) } else { body,contentType,headers,status,err=s.fetchWithPolicy(ctx,pageURL,nil) }
 			if pages==0 { firstETag=headers.Get("ETag"); firstModified=headers.Get("Last-Modified"); firstStatus=status }
 			if err!=nil { failure=err; break }
-			if pages==0 {
-							}
 			pages++
 			nextURL:=""
 			if status!=http.StatusNotModified {
