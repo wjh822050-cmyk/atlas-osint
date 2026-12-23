@@ -224,7 +224,7 @@ func (htmlConnector) Match(contentType,source string,body []byte) bool {
 }
 func (htmlConnector) Parse(body []byte,source string) []Article {
 	title,summary,bodyText:=extractPage(string(body));if title=="" || len(bodyText)<160 {return nil}
-	media, thumb, language := extractMediaMetadata(body)
+	media, thumb, language := extractMediaMetadata(body, source)
 	kind := "article"
 	if media != "" || thumb != "" { kind = "media" }
 	return []Article{{ID:source,Title:title,Summary:summary,Body:bodyText,URL:source,Source:source,ResourceType:kind,MediaURL:media,ThumbnailURL:thumb,Language:language,CollectedAt:time.Now().UTC()}}
@@ -249,12 +249,11 @@ var (
 	ogVideoRE = regexp.MustCompile(`(?is)<meta[^>]+(?:property|name)=["']og:video(?::url)?["'][^>]+content=["']([^"']+)["']`)
 	ogLanguageRE = regexp.MustCompile(`(?is)<html[^>]+lang=["']([^"']+)["']`)
 )
-func extractMediaMetadata(body []byte) (string,string,string) {
-	raw:=string(body); image:=""; video:=""; language:=""
-	if m:=ogImageRE.FindSubmatch(body); len(m)>1 { image=resolveFeedURL("https://atlas.invalid/",htmlUnescape(string(m[1]))) }
+func extractMediaMetadata(body []byte, source string) (string,string,string) {
+	image:=""; video:=""; language:=""
+	if m:=ogImageRE.FindSubmatch(body); len(m)>1 { image=resolveFeedURL(source,htmlUnescape(string(m[1]))) }
 	if m:=ogVideoRE.FindSubmatch(body); len(m)>1 { video=htmlUnescape(string(m[1])) }
 	if m:=ogLanguageRE.FindSubmatch(body); len(m)>1 { language=strings.TrimSpace(string(m[1])) }
-	_ = raw
 	return videoOrImage(video,image), image, language
 }
 func videoOrImage(video,image string) string { if video!="" { return video }; return image }
