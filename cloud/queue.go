@@ -48,21 +48,25 @@ type PersistentQueue struct {
 func openPersistentQueue(path string) (*PersistentQueue, error) {
 	if err := os.MkdirAll(filepathDir(path), 0750); err != nil { return nil, err }
 	q := &PersistentQueue{path:path, tasks:map[string]pageTask{}, hostNext:map[string]time.Time{}}
-	f, err := os.Open(path)
-	if err == nil {
-		reader := bufio.NewReader(f)
-		for {
-			line, readErr := reader.ReadString('\n')
-				if len(line) > 0 && strings.HasSuffix(line, "\n") {
-					var ev queueEvent
-					if decodeErr := json.Unmarshal([]byte(strings.TrimSpace(line)), &ev); decodeErr != nil { _ = f.Close(); return nil, fmt.Errorf("decode queue journal: %w", decodeErr) }
-					q.apply(ev)
-				}
-				if readErr == io.EOF { break }
-				if readErr != nil { _ = f.Close(); return nil, readErr }
-			}
-			_ = f.Close()
-	} else if !errors.Is(err, os.ErrNotExist) { return nil, err }
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil { return nil, err }
+	reader := bufio.NewReader(f)
+	var validOffset int64
+	for {
+		line, readErr := reader.ReadString('\\n')
+		if len(line) > 0 && strings.HasSuffix(line, "\\n") {
+			var ev queueEvent
+			if decodeErr := json.Unmarshal([]byte(strings.TrimSpace(line)), &ev); decodeErr != nil { _ = f.Close(); return nil, fmt.Errorf("decode queue journal: %w", decodeErr) }
+			q.apply(ev)
+			validOffset += int64(len(line))
+		} else if len(line) > 0 {
+			// Drop only a torn final record; all preceding fsynced events remain intact.
+			if truncateErr := f.Truncate(validOffset); truncateErr != nil { _ = f.Close(); return nil, truncateErr }
+		}
+		if readErr == io.EOF { break }
+		if readErr != nil { _ = f.Close(); return nil, readErr }
+	}
+	_ = f.Close()
 	// A task left in processing state by a crash is immediately eligible again.
 	for key, task := range q.tasks {
 		if task.Status == "processing" {
