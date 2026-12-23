@@ -12,6 +12,8 @@ import android.widget.TextView
 import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 class MainActivity : Activity() {
     private val ioExecutor = Executors.newSingleThreadExecutor()
@@ -79,8 +81,11 @@ class MainActivity : Activity() {
         feedRefreshButton.isEnabled = false
         feedStatusView.text = "正在手动刷新 NTD 相关公开内容…"
         ioExecutor.execute {
-            val result = runCatching { FeedRepository.refresh(this) }
-                .getOrElse { RefreshResult(false, message = it.message ?: "未知错误") }
+            val result = runCatching { FeedRepository.refresh(applicationContext) }
+                .getOrElse {
+                    val message = if (it is TimeoutException) "采集超时，请检查网络后重试" else (it.message ?: "未知错误")
+                    RefreshResult(false, message = message)
+                }
             runOnUiThread {
                 if (isFinishing || isDestroyed || !::feedContainer.isInitialized) return@runOnUiThread
                 renderSavedTimeline()
