@@ -54,13 +54,15 @@ object FeedRepository {
                     obj.optLong("publishedAt")
                 )
             }.sortedByDescending { it.publishedAt }
-        }.getOrDefault(emptyList()) + NtdPublicSourceRepository.readSaved(context)
+        }.getOrDefault(emptyList()) + NtdPublicSourceRepository.readSaved(context) + NtdVideoSourceRepository.readSaved(context)
     }
 
     fun refresh(context: Context): RefreshResult = synchronized(lock) {
         val previousCount = readSaved(context).size
         val ntdResult = runCatching { NtdPublicSourceRepository.refresh(context) }
             .getOrElse { RefreshResult(false, message = "NTD 采集异常：" + (it.message ?: "未知错误")) }
+        val videoResult = runCatching { NtdVideoSourceRepository.refresh(context) }
+            .getOrElse { RefreshResult(false, message = "NTD 视频采集异常：" + (it.message ?: "未知错误")) }
         val old = readSaved(context)
         val merged = LinkedHashMap<String, FeedItem>()
         old.forEach { merged.putIfAbsent(it.id, it) }
@@ -131,8 +133,8 @@ object FeedRepository {
             succeeded > 0 -> "X 部分更新成功；失败：${failures.joinToString("；")}"
             else -> "X 更新失败：${failures.joinToString("；")}。已保留本地内容"
         }
-        RefreshResult(succeeded > 0 || ntdResult.success, added + ntdResult.added,
-            "${ntdResult.message}；${message}")
+        RefreshResult(succeeded > 0 || ntdResult.success || videoResult.success, added + ntdResult.added + videoResult.added,
+            "${ntdResult.message}；${videoResult.message}；${message}")
     }
 
     private fun parseFeed(parser: XmlPullParser, account: String): List<FeedItem> {
