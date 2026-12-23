@@ -48,3 +48,12 @@ func TestPersistentHostScheduleSurvivesRestartAndHonorsCancellation(t *testing.T
 	err = q.ReserveHost(ctx, "https://example.org", time.Second)
 	if !errors.Is(err, context.Canceled) { t.Fatalf("expected cancellation, got %v", err) }
 }
+
+func TestPersistentQueueRevisitsCompletedPagesAfterInterval(t *testing.T) {
+	q, err := openPersistentQueue(filepath.Join(t.TempDir(), "queue.jsonl")); if err != nil { t.Fatal(err) }; defer q.Close()
+	url := "https://example.org/revisit"
+	if _, err := q.Enqueue(url, 0); err != nil { t.Fatal(err) }
+	task, ok, err := q.Claim(time.Now()); if err != nil || !ok { t.Fatalf("claim: %v %v", ok, err) }
+	if err := q.Complete(task.URL, time.Now().Add(-queueRevisitInterval-time.Minute)); err != nil { t.Fatal(err) }
+	if added, err := q.Enqueue(url, 0); err != nil || !added { t.Fatalf("stale completed page should be revisited: added=%v err=%v", added, err) }
+}
