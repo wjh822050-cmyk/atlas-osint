@@ -57,7 +57,42 @@ func newPlatformArticle(source, platform, kind, title, link, summary, author str
 	return Article{ID: link, Title: strings.TrimSpace(title), URL: link, Source: source, Platform: platform, ResourceType: kind, Summary: strings.TrimSpace(summary), Author: strings.TrimSpace(author), Published: published, CollectedAt: time.Now().UTC()}
 }
 
-func ckanConnector() SourceConnector {
+
+func redditConnector() SourceConnector {
+	return platformConnector{name:"reddit-public-json",match:func(u *url.URL)bool{return (u.Hostname()=="www.reddit.com" || u.Hostname()=="reddit.com") && strings.HasSuffix(strings.ToLower(u.Path),".json")},parse:func(body []byte,source string)[]Article{
+		root,ok:=platformObject(body); if !ok{return nil}; data:=mapValue(root["data"]); rows:=arrayValue(data["children"]); out:=[]Article{}
+		for _,raw:=range rows { post:=mapValue(mapValue(raw)["data"]); title:=nestedText(post,"title"); permalink:=nestedText(post,"permalink"); if title=="" || permalink=="" {continue}
+			link:=resolveFeedURL("https://www.reddit.com",permalink); summary:=nestedText(post,"selftext"); if summary=="" {summary=nestedText(post,"url_overridden_by_dest","url")}
+			author:=nestedText(post,"author"); published:=time.Time{}; if n,ok:=post["created_utc"].(float64);ok && n>0 {published=time.Unix(int64(n),0).UTC()}
+			a:=newPlatformArticle(source,"reddit","social-post",title,link,summary,author,published)
+			a.ThumbnailURL=nestedText(post,"thumbnail"); if strings.HasPrefix(a.ThumbnailURL,"http") {a.MediaURL=a.ThumbnailURL; a.ResourceType="social-media"}
+			out=append(out,a)
+		}; return out
+	}}
+}
+
+func peerTubeConnector() SourceConnector {
+	return platformConnector{name:"peertube-public-api",match:func(u *url.URL)bool{return strings.Contains(strings.ToLower(u.Path),"/api/v1/videos")},parse:func(body []byte,source string)[]Article{
+		root,ok:=platformObject(body); if !ok{return nil}; rows:=arrayValue(root["data"]); out:=[]Article{}
+		for _,raw:=range rows { m:=mapValue(raw); title:=nestedText(m,"name","title"); link:=nestedText(m,"url"); if title=="" {continue}
+			account:=mapValue(m["account"]); author:=nestedText(account,"displayName","name"); thumb:=nestedText(m,"thumbnailPath","thumbnailUrl"); thumb=resolveFeedURL(source,thumb)
+			published:=parseFeedTime(nestedText(m,"publishedAt","createdAt")); a:=newPlatformArticle(source,"peertube","video",title,link,nestedText(m,"description"),author,published)
+			a.MediaURL=nestedText(m,"streamingPlaylists"); if a.MediaURL=="" {a.MediaURL=link}; a.ThumbnailURL=thumb; a.ResourceType="video"; out=append(out,a)
+		}; return out
+	}}
+}
+
+func worldBankConnector() SourceConnector {
+	return platformConnector{name:"world-bank-indicators",match:func(u *url.URL)bool{return u.Hostname()=="api.worldbank.org" && strings.Contains(strings.ToLower(u.Path),"/indicator/")},parse:func(body []byte,source string)[]Article{
+		var rows []json.RawMessage; if json.Unmarshal(body,&rows)!=nil || len(rows)<2{return nil}; var records []map[string]any
+		if json.Unmarshal(rows[1],&records)!=nil{return nil}; out:=[]Article{}
+		for _,m:=range records { country:=nestedText(mapValue(m["country"]),"value"); indicator:=nestedText(mapValue(m["indicator"]),"value"); date:=nestedText(m,"date"); value:=textValue(m["value"]); if country=="" || indicator=="" || date=="" {continue}
+			title:=indicator+" — "+country+" ("+date+")"; summary:="Value: "+value
+			a:=newPlatformArticle(source,"world-bank","dataset-observation",title,source,summary,"World Bank",parseFeedTime(date)); a.ResourceType="dataset-observation"; out=append(out,a)
+		}; return out
+	}}
+}
+\nfunc ckanConnector() SourceConnector {
 	return platformConnector{name:"ckan-open-data-catalog", match:func(u *url.URL) bool { return strings.EqualFold(u.Hostname(),"catalog.data.gov") && strings.Contains(u.Path,"/api/3/action/package_search") }, parse:func(body []byte, source string) []Article {
 		root,ok:=platformObject(body); if !ok { return nil }
 		result:=mapValue(root["result"]); out:=[]Article{}
