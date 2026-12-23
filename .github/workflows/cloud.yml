@@ -1,0 +1,31 @@
+name: Cloud backend
+
+on:
+  push:
+    branches: [main, feature/autonomous-cloud-core]
+    paths: ["cloud/**", ".github/workflows/cloud.yml", "render.yaml"]
+  pull_request:
+    branches: [main]
+    paths: ["cloud/**", ".github/workflows/cloud.yml", "render.yaml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloud
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.x"
+          cache-dependency-path: cloud/go.mod
+      - run: go test ./...
+      - run: go vet ./...
+      - run: go build -o /tmp/atlas-cloud .
+      - name: Build deployment container
+        run: docker build -t atlas-osint-cloud:ci .

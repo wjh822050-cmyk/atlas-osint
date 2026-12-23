@@ -1,0 +1,26 @@
+services:
+  atlas-cloud:
+    build: .
+    image: atlas-osint-cloud:latest
+    container_name: atlas-osint-cloud
+    restart: unless-stopped
+    init: true
+    environment:
+      ATLAS_LISTEN_ADDR: ":8080"
+      ATLAS_DATA_DIR: "/data"
+      ATLAS_DISCOVERY_INTERVAL: "12h"
+      ATLAS_COLLECTION_INTERVAL: "15m"
+      ATLAS_HTTP_TIMEOUT: "20s"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - atlas-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  atlas-data:

@@ -1,18 +1,16 @@
 # ATLAS OSINT
 
-ATLAS OSINT is currently an intentionally minimal Android application shell.
+ATLAS OSINT is being rebuilt as an autonomous public-information platform with a cloud collection backend and Android client.
 
-## Current state
+## Current repository state
 
-- Displays only the app identity and a minimal placeholder screen.
-- No source subscriptions or collection.
-- No RSS, X, NTD, background refresh, or manual refresh.
-- No investigation tasks, rating, analysis, or feed timeline.
-- Retired feed preferences and the obsolete investigation database are cleared on launch.
-- Android build and APK artifact workflow are retained.
+- Android app shell retained.
+- Initial cloud runtime is in `cloud/`.
+- The cloud runtime runs independently of the phone, discovers RSS/Atom feeds and sitemap links from bootstrap public websites, collects feed items on a schedule, and persists source/article records.
+- Docker Compose deployment and a cloud-backend CI workflow are included.
 
-This shell is the clean starting point for designing and implementing the personal, broad-coverage public-information platform in separate, testable stages.
+## Cloud deployment
 
-## Build
+See [cloud/README.md](cloud/README.md). The service is provider-neutral and intended for a Linux VPS. A TLS reverse proxy and authentication must be configured before public exposure.
 
-GitHub Actions builds and verifies the debug APK on pushes to main and refactor/empty-shell, pull requests, and manual dispatch.
+This is an integrated foundation, not a claim that every public source or platform is already covered. Coverage will expand through tested connectors and discovery adapters.
