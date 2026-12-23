@@ -38,6 +38,7 @@ object NtdFeedRepository {
     private const val FRONTIER = "html_frontier"
     private const val API_CURSORS = "api_cursors"
     private const val RSS_CURSOR = "rss_cursor"
+    private const val ROOT_CURSOR = "html_root_cursor"
     private const val MAX_HTML_PAGES = 10
     private const val MAX_ITEMS = 30000
     private const val PAGE_SIZE = 100
@@ -226,7 +227,19 @@ object NtdFeedRepository {
             htmlSources.forEach { source -> source.roots.forEach { frontier.addLast(it) } }
             prefs.edit().putBoolean("html_seeded", true).apply()
         } else {
-            htmlSources.forEach { source -> frontier.addFirst(source.roots.first()) }
+            // Rotate through every official language/section root without starving
+            // the unfinished historical frontier.
+            val allRoots = htmlSources.flatMap { it.roots }
+            if (allRoots.isNotEmpty()) {
+                val rootStart = Math.floorMod(prefs.getInt(ROOT_CURSOR, 0), allRoots.size)
+                val rootCount = minOf(10, allRoots.size)
+                repeat(rootCount) { offset ->
+                    val root = allRoots[(rootStart + offset) % allRoots.size]
+                    val rootUrl = normalize(root.url) ?: return@repeat
+                    if (frontier.none { normalize(it.url) == rootUrl }) frontier.addLast(root)
+                }
+                prefs.edit().putInt(ROOT_CURSOR, (rootStart + rootCount) % allRoots.size).apply()
+            }
         }
 
         val visited = HashSet<String>()
@@ -247,7 +260,10 @@ object NtdFeedRepository {
                     }
                 }
                 succeeded++
-            } catch (_: Exception) { failed++ }
+            } catch (_: Exception) {
+                failed++
+                deferred.addLast(page)
+            }
             pagesProcessed++
         }
         while (frontier.isNotEmpty() && deferred.size < 3000) deferred.addLast(frontier.removeFirst())
