@@ -1,17 +1,86 @@
 [
-  {"url":"https://www.un.org/","category":"international"},
-  {"url":"https://www.who.int/","category":"health"},
-  {"url":"https://www.worldbank.org/","category":"economy"},
-  {"url":"https://www.imf.org/","category":"economy"},
-  {"url":"https://www.nato.int/","category":"security"},
-  {"url":"https://www.nasa.gov/","category":"science"},
-  {"url":"https://www.usgs.gov/","category":"science"},
-  {"url":"https://www.whitehouse.gov/","category":"government"},
-  {"url":"https://commission.europa.eu/","category":"government"},
-  {"url":"https://www.gov.uk/","category":"government"},
-  {"url":"https://www.president.gov.ua/","category":"government"},
-  {"url":"https://www.rand.org/","category":"research"},
-  {"url":"https://www.understandingwar.org/","category":"security"},
-  {"url":"https://www.dw.com/","category":"media"},
-  {"url":"https://www.reuters.com/","category":"media"}
+  {
+    "url": "https://www.un.org/",
+    "category": "international"
+  },
+  {
+    "url": "https://www.who.int/",
+    "category": "health"
+  },
+  {
+    "url": "https://www.worldbank.org/",
+    "category": "economy"
+  },
+  {
+    "url": "https://www.imf.org/",
+    "category": "economy"
+  },
+  {
+    "url": "https://www.nato.int/",
+    "category": "security"
+  },
+  {
+    "url": "https://www.nasa.gov/",
+    "category": "science"
+  },
+  {
+    "url": "https://www.usgs.gov/",
+    "category": "science"
+  },
+  {
+    "url": "https://www.whitehouse.gov/",
+    "category": "government"
+  },
+  {
+    "url": "https://commission.europa.eu/",
+    "category": "government"
+  },
+  {
+    "url": "https://www.gov.uk/",
+    "category": "government"
+  },
+  {
+    "url": "https://www.president.gov.ua/",
+    "category": "government"
+  },
+  {
+    "url": "https://www.rand.org/",
+    "category": "research"
+  },
+  {
+    "url": "https://www.understandingwar.org/",
+    "category": "security"
+  },
+  {
+    "url": "https://www.dw.com/",
+    "category": "media"
+  },
+  {
+    "url": "https://www.reuters.com/",
+    "category": "media"
+  },
+  {
+    "url": "https://api.crossref.org/works?rows=100&select=DOI,title,URL,author,published,abstract",
+    "category": "research"
+  },
+  {
+    "url": "https://api.openalex.org/works?per-page=100&sort=publication_date:desc",
+    "category": "research"
+  },
+  {
+    "url": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson",
+    "category": "geospatial"
+  },
+  {
+    "url": "https://eonet.gsfc.nasa.gov/api/v3/events?status=open",
+    "category": "geospatial"
+  },
+  {
+    "url": "https://mastodon.social/api/v1/timelines/public?limit=40",
+    "category": "social"
+  },
+  {
+    "url": "https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=news&limit=100",
+    "category": "social"
+  }
 ]
