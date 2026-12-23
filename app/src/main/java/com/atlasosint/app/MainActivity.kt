@@ -203,18 +203,6 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(28), dp(20), dp(28))
         }
         content.addView(makeText("ATLAS OSINT", 26f, true))
-        content.addView(makeText("X 公开时间线", 20f, true).apply { setPadding(0, dp(24), 0, dp(6)) })
-        content.addView(makeText("@sentdefender · @Osinttechnical", 13f).apply { alpha = 0.7f })
-        feedStatusView = makeText("正在读取已保存的订阅内容…", 13f)
-        content.addView(feedStatusView)
-        feedRefreshButton = Button(this).apply {
-            text = "立即更新 X 时间线"
-            setOnClickListener { refreshTimeline() }
-        }
-        content.addView(feedRefreshButton)
-        feedContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
-        content.addView(feedContainer)
-
         content.addView(makeText("乌克兰总统府 · 官方信息", 20f, true).apply { setPadding(0, dp(28), 0, dp(6)) })
         content.addView(makeText("覆盖官网当前提供的全部两种语言：乌克兰语、英语。采集新闻、总统府动态、讲话、文件、视频及图片库。", 13f))
         presidentialStatusView = makeText("正在读取已保存的总统府资料…", 13f)
@@ -250,6 +238,19 @@ class MainActivity : Activity() {
         content.addView(observerRefreshButton)
         observerContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
         content.addView(observerContainer)
+
+        content.addView(makeText("X 公开时间线", 20f, true).apply { setPadding(0, dp(24), 0, dp(6)) })
+        content.addView(makeText("@sentdefender · @Osinttechnical", 13f).apply { alpha = 0.7f })
+        feedStatusView = makeText("正在读取已保存的订阅内容…", 13f)
+        content.addView(feedStatusView)
+        feedRefreshButton = Button(this).apply {
+            text = "立即更新 X 时间线"
+            setOnClickListener { refreshTimeline() }
+        }
+        content.addView(feedRefreshButton)
+        feedContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
+        content.addView(feedContainer)
+
 
         return ScrollView(this).apply { isFillViewport = true; addView(content) }
     }
