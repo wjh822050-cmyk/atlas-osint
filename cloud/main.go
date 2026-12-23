@@ -256,7 +256,7 @@ func discoverLinks(body []byte, base *url.URL) []string {
 func parseFeedTime(raw string) time.Time {
 	raw = strings.TrimSpace(raw)
 	if raw == "" { return time.Time{} }
-	layouts := []string{time.RFC3339Nano, time.RFC3339, time.RFC1123Z, time.RFC1123, time.RFC822Z, time.RFC822, "Mon, 2 Jan 2006 15:04:05 -0700"}
+	layouts := []string{time.RFC3339Nano, time.RFC3339, time.RFC1123Z, time.RFC1123, time.RFC822Z, time.RFC822, "2006-01-02", "Mon, 2 Jan 2006 15:04:05 -0700"}
 	for _, layout := range layouts {
 		if parsed, err := time.Parse(layout, raw); err == nil { return parsed.UTC() }
 	}
