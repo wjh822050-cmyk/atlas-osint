@@ -231,7 +231,7 @@ func (htmlConnector) Parse(body []byte,source string) []Article {
 }
 
 var defaultSourceConnectors=[]SourceConnector{
-	crossrefConnector(),openAlexConnector(),usgsConnector(),nasaEONETConnector(),mastodonConnector(),blueskyConnector(),
+	ckanConnector(),crossrefConnector(),openAlexConnector(),usgsConnector(),nasaEONETConnector(),mastodonConnector(),blueskyConnector(),
 	feedConnector{},jsonFeedConnector{},jsonLDConnector{},jsonDocumentConnector{},csvConnector{},calendarConnector{},htmlConnector{},
 }
 
