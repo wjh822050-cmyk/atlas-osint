@@ -97,3 +97,12 @@ func TestRedditCursorPaginationURL(t *testing.T) {
 	next:=nextPageURL(nil,[]byte(`{"data":{"after":"t3_abc"}}`),"https://www.reddit.com/r/worldnews/new.json?limit=100")
 	if !strings.Contains(next,"after=t3_abc") {t.Fatalf("expected Reddit after cursor, got %q",next)}
 }
+
+func TestAcademicCursorPaginationURLs(t *testing.T) {
+	crossref:=nextPageURL(nil,[]byte(`{"message":{"next-cursor":"opaque+cursor"}}`),"https://api.crossref.org/works?rows=100")
+	if !strings.Contains(crossref,"cursor=opaque%2Bcursor") {t.Fatalf("expected Crossref cursor, got %q",crossref)}
+	openalex:=nextPageURL(nil,[]byte(`{"meta":{"next_cursor":"Wxyz"}}`),"https://api.openalex.org/works?per-page=100")
+	if !strings.Contains(openalex,"cursor=Wxyz") {t.Fatalf("expected OpenAlex cursor, got %q",openalex)}
+	bluesky:=nextPageURL(nil,[]byte(`{"cursor":"bsky-next"}`),"https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=topic")
+	if !strings.Contains(bluesky,"cursor=bsky-next") {t.Fatalf("expected Bluesky cursor, got %q",bluesky)}
+}
