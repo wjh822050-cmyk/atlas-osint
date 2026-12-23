@@ -125,7 +125,8 @@ class MainActivity : Activity() {
         ).setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)
             .setPersisted(true)
             .setBackoffCriteria(60_000L, android.app.job.JobInfo.BACKOFF_POLICY_EXPONENTIAL)
-            .setPeriodic(60 * 60 * 1000L)
+            // Android's minimum periodic job interval is 15 minutes.
+            .setPeriodic(15 * 60 * 1000L)
             .build()
         scheduler.schedule(job)
     }
