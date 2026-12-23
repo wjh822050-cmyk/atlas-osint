@@ -110,6 +110,7 @@ object IswFeedRepository {
   }
   try {
    val code=c.responseCode
+   if(code == 400 && page >= 3) return emptyList()
    if(code !in 200..299) throw IllegalStateException("HTTP $code")
    val body=c.inputStream.bufferedReader(Charsets.UTF_8).use{it.readText()}
    val a=JSONArray(body)
