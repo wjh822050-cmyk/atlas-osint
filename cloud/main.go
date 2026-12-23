@@ -31,6 +31,7 @@ type Article struct {
 	ID string `json:"id"`
 	Title string `json:"title"`
 	Summary string `json:"summary,omitempty"`
+	Body string `json:"body,omitempty"`
 	Author string `json:"author,omitempty"`
 	URL string `json:"url"`
 	Source string `json:"source"`
@@ -43,6 +44,10 @@ type State struct {
 	articles map[string]Article
 	dataDir string
 	client *http.Client
+	pageMu sync.Mutex
+	pageSeen map[string]bool
+	robots map[string]robotsPolicy
+	hostNext map[string]time.Time
 }
 
 type rss struct {
@@ -71,7 +76,7 @@ type atom struct {
 func main() {
 	dir := env("ATLAS_DATA_DIR", "./data")
 	if err := os.MkdirAll(dir, 0750); err != nil { log.Fatal(err) }
-	s := &State{sources: map[string]Source{}, articles: map[string]Article{}, dataDir: dir}
+	s := &State{sources: map[string]Source{}, articles: map[string]Article{}, dataDir: dir, pageSeen: map[string]bool{}, robots: map[string]robotsPolicy{}, hostNext: map[string]time.Time{}}
 	dialer := &net.Dialer{Timeout: duration("ATLAS_DIAL_TIMEOUT", 10*time.Second), KeepAlive: 30*time.Second}
 	s.client = &http.Client{
 		Timeout: duration("ATLAS_HTTP_TIMEOUT", 20*time.Second),
@@ -187,7 +192,7 @@ func validatePublicURL(u *url.URL) error {
 	}
 	return nil
 }
-func (s *State) fetch(ctx context.Context, raw string) ([]byte,string,error) {
+func (s *State) fetchRaw(ctx context.Context, raw string) ([]byte,string,error) {
 	u,e:=url.Parse(raw); if e!=nil{return nil,"",e}; if e=validatePublicURL(u); e!=nil{return nil,"",e}
 	req,e:=http.NewRequestWithContext(ctx,http.MethodGet,raw,nil); if e!=nil{return nil,"",e}
 	req.Header.Set("User-Agent","ATLAS-OSINT/0.1 (+public-information research; respect robots.txt)")
@@ -196,10 +201,10 @@ func (s *State) fetch(ctx context.Context, raw string) ([]byte,string,error) {
 	b,e:=io.ReadAll(io.LimitReader(resp.Body,4<<20)); return b,resp.Header.Get("Content-Type"),e
 }
 func (s *State) run(ctx context.Context) {
-	s.discover(ctx); s.collect(ctx)
+	s.discover(ctx); s.crawlPages(ctx); s.collect(ctx)
 	d:=duration("ATLAS_DISCOVERY_INTERVAL",12*time.Hour); c:=duration("ATLAS_COLLECTION_INTERVAL",15*time.Minute)
 	dt,ct:=time.NewTicker(d),time.NewTicker(c); defer dt.Stop(); defer ct.Stop()
-	for { select { case <-ctx.Done():return; case <-dt.C:s.discover(ctx); case <-ct.C:s.collect(ctx) } }
+	for { select { case <-ctx.Done():return; case <-dt.C:s.discover(ctx); s.crawlPages(ctx); case <-ct.C:s.crawlPages(ctx); s.collect(ctx) } }
 }
 func (s *State) snapshot() []Source { s.mu.RLock(); defer s.mu.RUnlock(); out:=make([]Source,0,len(s.sources)); for _,v:=range s.sources{out=append(out,v)}; return out }
 func (s *State) discover(ctx context.Context) {
