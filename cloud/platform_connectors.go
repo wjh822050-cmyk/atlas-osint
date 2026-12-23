@@ -121,12 +121,21 @@ func blueskyConnector() SourceConnector {
 	return platformConnector{name:"bluesky-public-api", match:func(u *url.URL) bool { return strings.EqualFold(u.Hostname(),"public.api.bsky.app") && strings.Contains(u.Path,"app.bsky.feed.") }, parse:func(body []byte, source string) []Article {
 		root,ok:=platformObject(body); if !ok {return nil}; rows:=arrayValue(root["feed"]); if len(rows)==0 {rows=arrayValue(root["posts"])}; out:=[]Article{}
 		for _,raw:=range rows { wrapper:=mapValue(raw); post:=mapValue(wrapper["post"]); if len(post)==0 {post=wrapper}; record:=mapValue(post["record"]); authorMap:=mapValue(post["author"])
-			title:=nestedText(record,"text"); link:=nestedText(post,"uri"); if link=="" {link=nestedText(record,"uri")}; if title=="" || link=="" {continue}
-			author:=nestedText(authorMap,"displayName","handle"); published:=parseFeedTime(nestedText(post,"indexedAt")); if published.IsZero(){published=parseFeedTime(nestedText(record,"createdAt"))}
-			a:=newPlatformArticle(source,"bluesky","social-post",title,link,"",author,published)
+			title:=nestedText(record,"text"); link:=nestedText(post,"uri"); if link=="" {link=nestedText(record,"uri")}
+			author:=nestedText(authorMap,"displayName","handle"); if title=="" || link=="" {continue}
+			webLink:=blueskyWebURL(link,nestedText(authorMap,"handle"))
+			published:=parseFeedTime(nestedText(post,"indexedAt")); if published.IsZero(){published=parseFeedTime(nestedText(record,"createdAt"))}
+			a:=newPlatformArticle(source,"bluesky","social-post",title,webLink,"",author,published)
 			embed:=mapValue(post["embed"]); images:=arrayValue(embed["images"]); if len(images)>0 {im:=mapValue(images[0]); a.MediaURL=nestedText(im,"fullsize"); a.ThumbnailURL=nestedText(im,"thumb"); a.ResourceType="social-media"}
 			if external:=mapValue(embed["external"]); len(external)>0 {a.MediaURL=nestedText(external,"uri"); a.ThumbnailURL=nestedText(external,"thumb"); a.ResourceType="social-media"}
 			out=append(out,a)
 		}; return out
 	}}
+}
+
+func blueskyWebURL(uri, handle string) string {
+	parts:=strings.Split(uri,"/")
+	if len(parts)<5 || parts[0]!="at:" || parts[2]!="app.bsky.feed.post" { return "" }
+	if handle=="" { handle=parts[2] }
+	return "https://bsky.app/profile/"+url.PathEscape(handle)+"/post/"+url.PathEscape(parts[len(parts)-1])
 }
