@@ -20,11 +20,10 @@ object ObserverFeedRepository {
     private const val ITEMS = "observer_items"
     private const val BASE = "https://www.guancha.cn"
     private const val USER = "https://user.guancha.cn"
-    private const val MAX_PAGES_PER_RUN = 120
+    private const val MAX_PAGES_PER_RUN = 20
     private const val MAX_FRONTIER = 5000
     private const val MAX_ITEMS = 20000
     private const val FRONTIER = "observer_frontier"
-    private const val ROOTS_SEEDED = "observer_roots_seeded"
 
     private data class Page(val url: String, val section: String)
     private data class Parsed(val items: List<ObserverItem>, val next: List<Page>)
@@ -138,7 +137,6 @@ object ObserverFeedRepository {
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(FRONTIER, frontierJson.toString())
-            .putBoolean(ROOTS_SEEDED, true)
             .apply()
 
         val sorted = merged.values.sortedByDescending { it.publishedAt }.take(MAX_ITEMS)
