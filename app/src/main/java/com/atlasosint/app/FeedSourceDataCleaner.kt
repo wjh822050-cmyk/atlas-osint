@@ -26,10 +26,11 @@ object FeedSourceDataCleaner {
         val marker = app.getSharedPreferences(MARKER_PREFS, Context.MODE_PRIVATE)
         if (marker.getBoolean(MARKER_KEY, false)) return
 
-        sourcePreferenceFiles.forEach { name ->
+        val cleared = sourcePreferenceFiles.all { name ->
             app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
         }
-
-        marker.edit().putBoolean(MARKER_KEY, true).commit()
+        if (cleared) {
+            marker.edit().putBoolean(MARKER_KEY, true).commit()
+        }
     }
 }
