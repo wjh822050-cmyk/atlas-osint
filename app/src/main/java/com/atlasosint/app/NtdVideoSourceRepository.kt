@@ -9,6 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
 import java.time.OffsetDateTime
+import java.util.concurrent.Executors
 
 /** Verified NTD YouTube channels. YouTube Atom feeds expose recent uploads, not a full archive. */
 object NtdVideoSourceRepository {
@@ -40,11 +41,19 @@ object NtdVideoSourceRepository {
         val old = readSaved(context)
         val merged = LinkedHashMap<String, FeedItem>()
         old.forEach { merged.putIfAbsent(it.id, it) }
+        val pool = Executors.newFixedThreadPool(channels.size)
+        val results = try {
+            channels.map { channel ->
+                pool.submit<Pair<Channel, List<FeedItem>>> { channel to fetch(
+                    "https://www.youtube.com/feeds/videos.xml?channel_id=" + channel.id, channel
+                ) }
+            }.map { it.get() }
+        } finally {
+            pool.shutdownNow()
+        }
         var successful = 0
         val failures = mutableListOf<String>()
-        channels.forEach { channel ->
-            val url = "https://www.youtube.com/feeds/videos.xml?channel_id=" + channel.id
-            val items = fetch(url, channel)
+        results.forEach { (channel, items) ->
             if (items.isEmpty()) failures += channel.label else {
                 successful++
                 items.forEach { merged.putIfAbsent(it.id, it) }
@@ -62,7 +71,7 @@ object NtdVideoSourceRepository {
         val added = (sorted.size - old.size).coerceAtLeast(0)
         val message = when {
             successful == channels.size -> "NTD YouTube：$successful/${channels.size} 个官方频道已更新"
-            successful > 0 -> "NTD YouTube：$successful/${channels.size} 个频道已更新；失败：${failures.joinToString("、")}"
+            successful > 0 -> "NTD YouTube：$successful/${channels.size} 个频道已更新；未响应：${failures.joinToString("、")}"
             else -> "NTD YouTube 本次未取得新条目；保留本地内容"
         }
         RefreshResult(successful > 0, added, message)
@@ -72,7 +81,7 @@ object NtdVideoSourceRepository {
         var connection: HttpURLConnection? = null
         return try {
             connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"; connectTimeout = 10000; readTimeout = 15000
+                requestMethod = "GET"; connectTimeout = 6000; readTimeout = 8000
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", "ATLAS-OSINT/0.22.0 (public-source-collector)")
                 setRequestProperty("Accept", "application/atom+xml, application/xml, text/xml")
