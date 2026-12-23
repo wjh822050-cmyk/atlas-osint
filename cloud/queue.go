@@ -52,8 +52,8 @@ func openPersistentQueue(path string) (*PersistentQueue, error) {
 	if err == nil {
 		reader := bufio.NewReader(f)
 		for {
-			line, readErr := reader.ReadString('\\n')
-				if len(line) > 0 && strings.HasSuffix(line, "\\n") {
+			line, readErr := reader.ReadString('\n')
+				if len(line) > 0 && strings.HasSuffix(line, "\n") {
 					var ev queueEvent
 					if decodeErr := json.Unmarshal([]byte(strings.TrimSpace(line)), &ev); decodeErr != nil { _ = f.Close(); return nil, fmt.Errorf("decode queue journal: %w", decodeErr) }
 					q.apply(ev)
