@@ -239,16 +239,19 @@ func (s *State) fetchRawWithHeaders(ctx context.Context, raw string, headers htt
 	return b,resp.Header.Get("Content-Type"),responseHeaders,resp.StatusCode,e
 }
 
-func (s *State) fetchSource(ctx context.Context, src Source) ([]byte,string,http.Header,int,error) {
-	u,err:=url.Parse(src.URL); if err!=nil{return nil,"",nil,0,err}
+func (s *State) fetchWithPolicy(ctx context.Context, raw string, headers http.Header) ([]byte,string,http.Header,int,error) {
+	u,err:=url.Parse(raw); if err!=nil{return nil,"",nil,0,err}
 	policy,err:=s.robotsFor(ctx,u); if err!=nil{return nil,"",nil,0,err}
 	if err=s.waitHost(ctx,u,policy.delay); err!=nil{return nil,"",nil,0,err}
 	path:=u.EscapedPath(); if path=="" {path="/"}; if u.RawQuery!="" {path+="?"+u.RawQuery}
 	if !policyAllowed(policy,path) {return nil,"",nil,0,fmt.Errorf("blocked by robots.txt: %s",u.Host)}
+	return s.fetchRawWithHeaders(ctx,raw,headers)
+}
+func (s *State) fetchSource(ctx context.Context, src Source) ([]byte,string,http.Header,int,error) {
 	headers:=make(http.Header)
 	if src.ETag!="" { headers.Set("If-None-Match",src.ETag) }
 	if src.LastModified!="" { headers.Set("If-Modified-Since",src.LastModified) }
-	return s.fetchRawWithHeaders(ctx,src.URL,headers)
+	return s.fetchWithPolicy(ctx,src.URL,headers)
 }
 func (s *State) run(ctx context.Context) {
 	s.discover(ctx); s.crawlPages(ctx); s.collect(ctx)
@@ -354,15 +357,16 @@ func (s *State) collect(ctx context.Context) {
 		seenPages:=map[string]bool{}
 		pages,itemsAdded:=0,0
 		var firstETag,firstModified string
+		firstStatus:=0
 		var failure error
 		for pages<10 && pageURL!="" && !seenPages[pageURL] {
 			seenPages[pageURL]=true
 			var body []byte; var contentType string; var headers http.Header; var status int; var err error
-			if pages==0 { body,contentType,headers,status,err=s.fetchSource(ctx,src) } else { body,contentType,headers,status,err=s.fetchRawWithHeaders(ctx,pageURL,nil) }
+			if pages==0 { body,contentType,headers,status,err=s.fetchSource(ctx,src) } else { body,contentType,headers,status,err=s.fetchWithPolicy(ctx,pageURL,nil) }
 			if err!=nil { failure=err; break }
 			pages++
 			if pages==1 {
-				firstETag=headers.Get("ETag"); firstModified=headers.Get("Last-Modified")
+				firstETag=headers.Get("ETag"); firstModified=headers.Get("Last-Modified"); firstStatus=status
 				if status==http.StatusNotModified { break }
 			}
 			for _,article:=range parseWithConnectors(body,contentType,pageURL) {
@@ -376,7 +380,7 @@ func (s *State) collect(ctx context.Context) {
 			}
 			pageURL=nextPageURL(headers,body,pageURL)
 		}
-		src.LastChecked=time.Now().UTC(); src.PagesFetched=pages; src.ItemsFetched+=itemsAdded
+		src.LastChecked=time.Now().UTC(); src.PagesFetched=pages; src.ItemsFetched+=itemsAdded; src.HTTPStatus=firstStatus
 		if failure!=nil {
 			src.FailureCount++; src.LastError=failure.Error()
 			backoff:=time.Minute*time.Duration(1<<min(src.FailureCount,8)); if backoff>6*time.Hour {backoff=6*time.Hour}
@@ -385,7 +389,7 @@ func (s *State) collect(ctx context.Context) {
 		} else {
 			src.LastSuccess=time.Now().UTC(); src.LastError=""; src.FailureCount=0; src.NextFetchAt=time.Now().Add(duration("ATLAS_COLLECTION_INTERVAL",15*time.Minute)).UTC()
 			if firstETag!="" {src.ETag=firstETag}; if firstModified!="" {src.LastModified=firstModified}
-			if src.HTTPStatus==0 || src.HTTPStatus!=http.StatusNotModified { src.HTTPStatus=http.StatusOK }
+			
 		}
 		s.updateSource(src)
 	}
