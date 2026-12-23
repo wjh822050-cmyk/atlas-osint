@@ -31,3 +31,11 @@ The current implementation uses a transparent multilingual keyword ruleset. It i
 ## Build
 
 The GitHub Actions workflow builds and verifies the debug APK on pushes to `main`, pull requests, and manual dispatch.
+
+
+### Timeline refresh and source cleanup
+
+- Timeline refresh is user-triggered only. Opening the app reads the local saved timeline and does not start network collection.
+- Automatic periodic refresh and its background job have been removed.
+- The previous X/Twitter accounts, RSS mirror requests, timeline labels, and saved X timeline data have been removed.
+- NTD article and video collection run concurrently when the user taps **手动刷新**, reducing sequential wait time while keeping network work off the UI thread.
