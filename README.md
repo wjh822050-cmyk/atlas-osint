@@ -1,18 +1,32 @@
 # ATLAS OSINT
 
-ATLAS OSINT is an Android app for collecting and following public information sources.
+ATLAS OSINT is an Android app for collecting and following public information selected by explicit intelligence requirements.
 
-## Current functionality
+## NTD collection scope
 
-- Unified chronological timeline for NTD public content and the existing X feeds
-- NTD language editions: English, Chinese, French, Korean, Japanese, Russian, Vietnamese, Hebrew, Swedish, and Indonesian
-- NTD collection through public WordPress REST endpoints where available, RSS/Atom feeds, and public sitemap fallback
-- Resumable archive backfill using per-language pagination cursors; older pages are revisited over repeated refreshes
-- Existing X public timeline for `@sentdefender` and `@Osinttechnical`
-- Deduplication, publication-time sorting, source labels, manual refresh, and periodic background refresh
-- Previously collected items remain available locally
+NTD is treated as a source, not as a target for indiscriminate full-site archiving. The collector stores only items with a relevant topical signal in these requirement areas:
 
-NTD source coverage is best-effort and endpoint-dependent. A language site or platform that blocks public access, does not expose a supported feed/API, or is not yet verified is not represented as fully collected. Public social/video platform profiles and their historical media archives still require separate verified source adapters.
+- CCP leadership, party politics, and political decision-making
+- Chinese government policy and governance
+- Chinese military, defence, and national security
+- Social stability, protests, and major social incidents
+- Chinese economy, finance, and systemic risks
+- Chinese foreign policy, diplomacy, and external strategy
+- Human rights, judiciary, political repression, and social control
+- Taiwan Strait and cross-strait security
+
+Interviews, investigations, commentary, and other formats are eligible only when their title or available description contains a relevant signal. Entertainment, celebrity news, ordinary lifestyle content, and unrelated culture or leisure programming are not collected as routine items.
+
+The current implementation uses a transparent multilingual keyword ruleset. It is a first-pass relevance gate, not a claim of full semantic understanding: relevant material with no matching title/description terms can be missed, and ambiguous matches can be included. Full article body is used where the source API provides it.
+
+## Sources and limitations
+
+- NTD language-site endpoints are queried through public REST/RSS interfaces where available.
+- NTD YouTube feeds are checked for recent uploads on the configured channels.
+- Items are deduplicated and sorted by publication time.
+- Sitemap-only URLs are not stored as intelligence items because a URL slug alone is insufficient evidence of relevance.
+- Source endpoint access, language coverage, platform identity, and historical depth are best-effort and must be validated independently. This is not a full archive of NTD or its social/video platforms.
+- Previously collected items remain locally available.
 
 ## Build
 
