@@ -373,6 +373,9 @@ func nextPageURL(headers http.Header, body []byte, current string) string {
 			if total>0 && perPage>0 && page>0 && page*perPage<total { if u,err:=url.Parse(current); err==nil { q:=u.Query(); q.Set("page",strconv.Itoa(page+1)); u.RawQuery=q.Encode(); return u.String() } }
 		}
 		if cursor,ok:=root["cursor"].(string); ok && cursor!="" { if u,err:=url.Parse(current); err==nil { q:=u.Query(); q.Set("cursor",cursor); u.RawQuery=q.Encode(); return u.String() } }
+		// PeerTube-style offset pagination.
+		total:=intNumber(root["total"]); page:=intNumber(root["page"]); count:=intNumber(root["count"])
+		if total>0 && page>0 && count>0 && page*count<total { if u,err:=url.Parse(current); err==nil { q:=u.Query(); q.Set("page",strconv.Itoa(page+1)); u.RawQuery=q.Encode(); return u.String() } }
 		// Reddit-style cursor pagination: data.after is opaque and must be carried forward.
 		if data,ok:=root["data"].(map[string]any); ok {
 			if after,ok:=data["after"].(string); ok && after!="" {
