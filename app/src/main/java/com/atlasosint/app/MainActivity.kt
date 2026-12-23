@@ -21,7 +21,6 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        deleteDatabase("atlas_research.db")
         FeedRepository.clearLegacyXData(this)
         showHome()
     }
