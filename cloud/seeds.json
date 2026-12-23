@@ -1,0 +1,17 @@
+[
+  {"url":"https://www.un.org/","category":"international"},
+  {"url":"https://www.who.int/","category":"health"},
+  {"url":"https://www.worldbank.org/","category":"economy"},
+  {"url":"https://www.imf.org/","category":"economy"},
+  {"url":"https://www.nato.int/","category":"security"},
+  {"url":"https://www.nasa.gov/","category":"science"},
+  {"url":"https://www.usgs.gov/","category":"science"},
+  {"url":"https://www.whitehouse.gov/","category":"government"},
+  {"url":"https://commission.europa.eu/","category":"government"},
+  {"url":"https://www.gov.uk/","category":"government"},
+  {"url":"https://www.president.gov.ua/","category":"government"},
+  {"url":"https://www.rand.org/","category":"research"},
+  {"url":"https://www.understandingwar.org/","category":"security"},
+  {"url":"https://www.dw.com/","category":"media"},
+  {"url":"https://www.reuters.com/","category":"media"}
+]
