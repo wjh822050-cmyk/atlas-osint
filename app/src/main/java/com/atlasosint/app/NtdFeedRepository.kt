@@ -84,7 +84,7 @@ object NtdFeedRepository {
     // Verified official NTD YouTube channels. Their public Atom feeds expose new uploads.
     private val videoSources = listOf(
         VideoSource("en", "YouTube · NTD", "UC8Ioh4atNDO5a0Vy2qFmauQ"),
-        VideoSource("zh", "YouTube · 新唐人電視台", "UCdbvc-yJ4JQjNGTgFiJIZNA"),
+        VideoSource("zh-TW", "YouTube · 新唐人電視台", "UCdbvc-yJ4JQjNGTgFiJIZNA"),
         VideoSource("ja", "YouTube · NTDTVJP", "UChqot50AxJ3BtvAXFXc-JYw"),
         VideoSource("fr", "YouTube · NTD France", "UCIWw8PPP5OPNkDCLBrG9zVA"),
         VideoSource("he", "YouTube · NTD Hebrew", "UCm5SSxaO740GEwbxNpZXLJQ"),
@@ -246,6 +246,7 @@ object NtdFeedRepository {
         )),
         HtmlSource("ko", "www.ntdtv.co.kr", listOf(Page("ko", "NTD 한국어", "https://www.ntdtv.co.kr/"))),
         HtmlSource("id", "ntdindonesia.com", listOf(Page("id", "NTD Indonesia", "https://ntdindonesia.com/"))),
+        HtmlSource("vi", "ntdvn.com", listOf(Page("vi", "NTD Tiếng Việt", "https://www.ntdvn.com/"))),
         HtmlSource("uk", "ntdtv.com.ua", listOf(Page("uk", "NTD Україна", "https://ntdtv.com.ua/"))),
         HtmlSource("zh-TW", "www.ntdtv.com.tw", listOf(
             Page("zh-TW", "新唐人亞太台", "https://www.ntdtv.com.tw/"),
