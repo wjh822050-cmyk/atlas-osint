@@ -175,9 +175,13 @@ object FeedRepository {
                             val rel = parser.getAttributeValue(null, "rel")
                             if (!href.isNullOrBlank() && (rel.isNullOrBlank() || rel == "alternate")) {
                                 values["link"] = href
+                            } else {
+                                // RSS 2.0 uses <link>URL</link>; Atom commonly uses href="...".
+                                activeField = "link"
+                                fieldText.setLength(0)
                             }
                         } else if (tag in setOf(
-                                "title", "link", "description", "summary", "content",
+                                "title", "description", "summary", "content",
                                 "published", "pubdate", "updated", "date",
                                 "guid", "id", "videoid"
                             )
