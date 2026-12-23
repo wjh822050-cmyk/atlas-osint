@@ -260,39 +260,9 @@ func resolveFeedURL(baseURL, raw string) string {
 
 func (s *State) collect(ctx context.Context) {
 	for _, src := range s.snapshot() {
-		body, _, err := s.fetch(ctx, src.URL)
+		body, contentType, err := s.fetch(ctx, src.URL)
 		if err != nil { continue }
-		var items []Article
-		var rx rss
-		if xml.Unmarshal(body, &rx) == nil && len(rx.Items) > 0 {
-			for _, item := range rx.Items {
-				link := item.Link
-				if link == "" { link = item.GUID }
-				if strings.TrimSpace(item.Creator) != "" { item.Author = item.Creator }
-				items = append(items, Article{
-					Title: strings.TrimSpace(item.Title), Summary: strings.TrimSpace(item.Description),
-					Author: strings.TrimSpace(item.Author), URL: resolveFeedURL(src.URL, link),
-					Source: src.URL, Published: parseFeedTime(item.PubDate), CollectedAt: time.Now().UTC(),
-				})
-			}
-		}
-		var ax atom
-		if xml.Unmarshal(body, &ax) == nil {
-			for _, item := range ax.Entries {
-				link := item.ID
-				for _, candidate := range item.Links {
-					if candidate.Rel == "" || candidate.Rel == "alternate" { link = candidate.Href; break }
-				}
-				published := parseFeedTime(item.Published)
-				if published.IsZero() { published = parseFeedTime(item.Updated) }
-				items = append(items, Article{
-					Title: strings.TrimSpace(item.Title), Summary: strings.TrimSpace(item.Summary),
-					Author: strings.TrimSpace(item.Author.Name), URL: resolveFeedURL(src.URL, link),
-					Source: src.URL, Published: published, CollectedAt: time.Now().UTC(),
-				})
-			}
-		}
-		items = append(items, parseJSONFeed(body, src.URL)...)
+		items := parseWithConnectors(body, contentType, src.URL)
 		for _, article := range items {
 			if article.Title == "" || article.URL == "" { continue }
 			article.ID = article.URL
