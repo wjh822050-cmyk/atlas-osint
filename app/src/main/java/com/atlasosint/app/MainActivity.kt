@@ -57,6 +57,9 @@ class MainActivity : Activity() {
         IswFeedRepository.readSaved(this).forEach { item ->
             entries += TimelineEntry(item.id, item.title, "ISW · ${item.section}", item.description, item.link, item.publishedAt)
         }
+        NtdFeedRepository.readSaved(this).forEach { item ->
+            entries += TimelineEntry(item.id, item.title, "NTD · ${item.language} · ${item.section}", item.description, item.link, item.publishedAt)
+        }
         return entries
             .distinctBy { it.link.ifBlank { "${it.source}:${it.id}" } }
             .sortedWith(compareByDescending<TimelineEntry> { it.publishedAt > 0L }.thenByDescending { it.publishedAt })
@@ -102,6 +105,9 @@ class MainActivity : Activity() {
             runCatching { IswFeedRepository.refresh(this) }
                 .onSuccess { results += "ISW：${it.message}（新增 ${it.added}）" }
                 .onFailure { results += "ISW：${it.message ?: "更新失败"}" }
+            runCatching { NtdFeedRepository.refresh(this) }
+                .onSuccess { results += "新唐人电视台：${it.message}（新增 ${it.added}）" }
+                .onFailure { results += "新唐人电视台：${it.message ?: "更新失败"}" }
             runOnUiThread {
                 if (isFinishing || isDestroyed || !::timelineContainer.isInitialized) return@runOnUiThread
                 renderTimeline()
