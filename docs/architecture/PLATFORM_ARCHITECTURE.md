@@ -40,9 +40,9 @@ Build a personal, extensible platform for discovering, collecting, preserving, s
 
 ## Delivery sequence
 
-1. Core contracts and architecture (this change).
-2. Persistent source registry and collection-run ledger.
-3. Durable record storage and provenance.
+1. Shared source, record, and connector contracts.
+2. Persistent source registry and collection-run ledger (this change).
+3. Durable original and normalized record storage with provenance.
 4. First reusable connector plus connector conformance tests.
 5. Scheduled collection, retries, and health reporting.
 6. Search and chronological timeline.
@@ -51,4 +51,4 @@ Build a personal, extensible platform for discovering, collecting, preserving, s
 
 ## Current implementation boundary
 
-This foundation change defines shared source, record, and connector contracts only. It does not yet perform network collection, schedule background work, or claim global source coverage. Each later stage must ship with tests and observable acceptance criteria.
+This change adds a local SQLite registry and collection-run ledger. It does not yet collect network content, persist full article/document payloads, schedule background work, or claim global source coverage. The next stage is durable record storage, then a verified connector and scheduler.
