@@ -20,10 +20,11 @@ data class RefreshBatchResult(
         get() = outcomes.isNotEmpty() && outcomes.none { it.success }
 }
 
-/** Coordinates manual and scheduled refreshes without changing source definitions. */
+/** Coordinates manual refreshes without changing source definitions. */
 object FeedRefreshCoordinator {
     private val running = AtomicBoolean(false)
-    private val sourceExecutor = Executors.newFixedThreadPool(3)
+    // All seven independent source collectors run concurrently to minimize total refresh time.
+    private val sourceExecutor = Executors.newFixedThreadPool(7)
 
     fun refreshAll(context: Context): RefreshBatchResult {
         if (!running.compareAndSet(false, true)) {
