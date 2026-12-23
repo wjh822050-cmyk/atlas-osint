@@ -60,6 +60,9 @@ class MainActivity : Activity() {
         NtdFeedRepository.readSaved(this).forEach { item ->
             entries += TimelineEntry(item.id, item.title, "NTD · ${item.language} · ${item.section}", item.description, item.link, item.publishedAt)
         }
+        ReutersFeedRepository.readSaved(this).forEach { item ->
+            entries += TimelineEntry(item.id, item.title, "Reuters · ${item.edition} · ${item.section}", item.description, item.link, item.publishedAt)
+        }
         return entries
             .distinctBy { it.link.ifBlank { "${it.source}:${it.id}" } }
             .sortedWith(compareByDescending<TimelineEntry> { it.publishedAt > 0L }.thenByDescending { it.publishedAt })
@@ -108,6 +111,9 @@ class MainActivity : Activity() {
             runCatching { NtdFeedRepository.refresh(this) }
                 .onSuccess { results += "新唐人电视台：${it.message}（新增 ${it.added}）" }
                 .onFailure { results += "新唐人电视台：${it.message ?: "更新失败"}" }
+            runCatching { ReutersFeedRepository.refresh(this) }
+                .onSuccess { results += "路透社：${it.message}（新增 ${it.added}）" }
+                .onFailure { results += "路透社：${it.message ?: "更新失败"}" }
             runOnUiThread {
                 if (isFinishing || isDestroyed || !::timelineContainer.isInitialized) return@runOnUiThread
                 renderTimeline()
