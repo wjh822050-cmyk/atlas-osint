@@ -14,6 +14,7 @@ class FeedRefreshJobService : JobService() {
                 PresidentialFeedRepository.refresh(applicationContext)
                 RandFeedRepository.refresh(applicationContext)
                 ObserverFeedRepository.refresh(applicationContext)
+                IswFeedRepository.refresh(applicationContext)
             } finally {
                 jobFinished(params, false)
             }
