@@ -229,8 +229,10 @@ object RandFeedRepository {
     private fun isPublicContentLink(link: String): Boolean {
         val path = runCatching { URL(link).path.lowercase(Locale.ROOT) }.getOrDefault("")
         return path.startsWith("/pubs/") || path.startsWith("/news/") ||
-            path.startsWith("/ar/") || path.startsWith("/zh-hans/") ||
-            path.startsWith("/content/dam/rand/pubs/") || path.startsWith("/multimedia/")
+            path.startsWith("/events/") || path.startsWith("/multimedia/") ||
+            path.startsWith("/ar/publications/") || path.startsWith("/ar/multimedia/") ||
+            path.startsWith("/zh-hans/publications/") || path.startsWith("/zh-hans/news/") ||
+            path.startsWith("/content/dam/rand/pubs/")
     }
 
     private fun normalizeLink(value: String): String? {
