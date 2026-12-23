@@ -61,7 +61,7 @@ class MainActivity : Activity() {
             entries += TimelineEntry(item.id, item.title, "NTD · ${item.language} · ${item.section}", item.description, item.link, item.publishedAt)
         }
         ReutersFeedRepository.readSaved(this).forEach { item ->
-            entries += TimelineEntry(item.id, item.title, "Reuters · ${item.edition} · ${item.section}", item.description, item.link, item.publishedAt)
+            entries += TimelineEntry(item.id, item.title, "Reuters · ${item.edition}检索 · ${item.section}", item.description, item.link, item.publishedAt)
         }
         return entries
             .distinctBy { it.link.ifBlank { "${it.source}:${it.id}" } }
