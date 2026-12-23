@@ -38,8 +38,7 @@ object FeedRepository {
     private val sources = listOf(
         FeedSource(
             "NTD 中文官方频道",
-            "https://www.youtube.com/feeds/videos.xml?channel_id=UCdbvc-yJ4JQjNGTgFiJ4QjNGTgFiJIZNA"
-                .replace("UCdbvc-yJ4JQjNGTgFiJ4QjNGTgFiJIZNA", "UCdbvc-yJ4JQjNGTgFiJIZNA")
+            "https://www.youtube.com/feeds/videos.xml?channel_id=UCdbvc-yJ4JQjNGTgFiJIZNA"
         ),
         FeedSource("NTD English RSS", "https://api.ntd.com/feed")
     )
@@ -178,7 +177,7 @@ object FeedRepository {
                                 values["link"] = href
                             }
                         } else if (tag in setOf(
-                                "title", "description", "summary", "content",
+                                "title", "link", "description", "summary", "content",
                                 "published", "pubdate", "updated", "date",
                                 "guid", "id", "videoid"
                             )
