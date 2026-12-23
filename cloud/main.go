@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"sync"
@@ -150,7 +151,7 @@ func (s *State) load() error {
 		scan:=make([]byte,0,64*1024); _=scan
 		dec:=json.NewDecoder(f)
 		for { var raw json.RawMessage; if e=dec.Decode(&raw); e!=nil { break }
-			switch m:=target.(type) { case *map[string]Source: var x Source; if json.Unmarshal(raw,&x)==nil { (*m)[x.URL]=x }; case *map[string]Article: var x Article; if json.Unmarshal(raw,&x)==nil { (*m)[x.ID]=x } }
+			switch m:=target.(type) { case *map[string]Source: var x Source; if json.Unmarshal(raw,&x)==nil { if !x.Enabled { x.Enabled=true }; (*m)[x.URL]=x }; case *map[string]Article: var x Article; if json.Unmarshal(raw,&x)==nil { (*m)[x.ID]=x } }
 		}
 		_ = f.Close()
 	}
@@ -170,7 +171,7 @@ func (s *State) addSource(raw, category string) {
 	u.Fragment=""; key:=u.String()
 	s.mu.Lock(); defer s.mu.Unlock()
 	if _,ok:=s.sources[key]; ok{return}
-	adapter, platform, kind := sourceAdapterForURL(key); x:=Source{URL:key,Category:category,Adapter:adapter,Platform:platform,ResourceType:kind,DiscoveredAt:time.Now().UTC()}; s.sources[key]=x; s.persist("sources.jsonl",x)
+	adapter, platform, kind := sourceAdapterForURL(key); x:=Source{URL:key,Category:category,Adapter:adapter,Platform:platform,ResourceType:kind,DiscoveredAt:time.Now().UTC(),Enabled:true}; s.sources[key]=x; s.persist("sources.jsonl",x)
 }
 func isPublicIP(ip net.IP) bool {
 	return ip != nil && ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsLoopback() &&
@@ -310,23 +311,85 @@ func resolveFeedURL(baseURL, raw string) string {
 	return resolved.String()
 }
 
-func (s *State) collect(ctx context.Context) {
-	for _, src := range s.snapshot() {
-		body, contentType, err := s.fetch(ctx, src.URL)
-		if err != nil { continue }
-		items := parseWithConnectors(body, contentType, src.URL)
-		for _, article := range items {
-			if article.Title == "" || article.URL == "" { continue }
-			article.ID = article.URL
-			s.mu.Lock()
-			if _, exists := s.articles[article.ID]; !exists {
-				s.articles[article.ID] = article
-				s.persist("articles.jsonl", article)
+func (s *State) updateSource(src Source) {
+	s.mu.Lock()
+	s.sources[src.URL] = src
+	s.persist("sources.jsonl",src)
+	s.mu.Unlock()
+}
+
+func nextPageURL(headers http.Header, body []byte, current string) string {
+	for _, part := range strings.Split(headers.Get("Link"), ",") {
+		segments:=strings.Split(part,";")
+		if len(segments)<2 || !strings.Contains(strings.ToLower(segments[1]),"rel=\"next\"") { continue }
+		raw:=strings.Trim(strings.TrimSpace(segments[0]),"<> ")
+		if next:=resolveFeedURL(current,raw); next!="" { return next }
+	}
+	var root map[string]any
+	if json.Unmarshal(body,&root)==nil {
+		for _,key:=range []string{"next","next_url","nextPage","next_page"} {
+			if raw,ok:=root[key].(string); ok { if next:=resolveFeedURL(current,raw); next!="" { return next } }
+		}
+		if links,ok:=root["links"].(map[string]any); ok {
+			if raw,ok:=links["next"].(string); ok { if next:=resolveFeedURL(current,raw); next!="" { return next } }
+		}
+		// Reddit-style cursor pagination: data.after is opaque and must be carried forward.
+		if data,ok:=root["data"].(map[string]any); ok {
+			if after,ok:=data["after"].(string); ok && after!="" {
+				if u,err:=url.Parse(current); err==nil {
+					q:=u.Query(); q.Set("after",after); if q.Get("limit")=="" { q.Set("limit","100") }; u.RawQuery=q.Encode()
+					return u.String()
+				}
 			}
-			s.mu.Unlock()
 		}
 	}
-	log.Printf("collection complete: %d articles", len(s.articleSnapshot()))
+	return ""
+}
+
+func (s *State) collect(ctx context.Context) {
+	for _, src := range s.snapshot() {
+		if !src.Enabled || src.NextFetchAt.After(time.Now()) { continue }
+		src.LastAttempt=time.Now().UTC()
+		pageURL:=src.URL
+		seenPages:=map[string]bool{}
+		pages,itemsAdded:=0,0
+		var firstETag,firstModified string
+		var failure error
+		for pages<10 && pageURL!="" && !seenPages[pageURL] {
+			seenPages[pageURL]=true
+			var body []byte; var contentType string; var headers http.Header; var status int; var err error
+			if pages==0 { body,contentType,headers,status,err=s.fetchSource(ctx,src) } else { body,contentType,headers,status,err=s.fetchRawWithHeaders(ctx,pageURL,nil) }
+			if err!=nil { failure=err; break }
+			pages++
+			if pages==1 {
+				firstETag=headers.Get("ETag"); firstModified=headers.Get("Last-Modified")
+				if status==http.StatusNotModified { break }
+			}
+			for _,article:=range parseWithConnectors(body,contentType,pageURL) {
+				if article.Title=="" || article.URL=="" { continue }
+				article.ID=article.URL
+				s.mu.Lock()
+				if _,exists:=s.articles[article.ID]; !exists {
+					s.articles[article.ID]=article; s.persist("articles.jsonl",article); itemsAdded++
+				}
+				s.mu.Unlock()
+			}
+			pageURL=nextPageURL(headers,body,pageURL)
+		}
+		src.LastChecked=time.Now().UTC(); src.PagesFetched=pages; src.ItemsFetched+=itemsAdded
+		if failure!=nil {
+			src.FailureCount++; src.LastError=failure.Error()
+			backoff:=time.Minute*time.Duration(1<<min(src.FailureCount,8)); if backoff>6*time.Hour {backoff=6*time.Hour}
+			src.NextFetchAt=time.Now().Add(backoff).UTC()
+			log.Printf("collection %s failed (%d): %v",src.URL,src.FailureCount,failure)
+		} else {
+			src.LastSuccess=time.Now().UTC(); src.LastError=""; src.FailureCount=0; src.NextFetchAt=time.Now().Add(duration("ATLAS_COLLECTION_INTERVAL",15*time.Minute)).UTC()
+			if firstETag!="" {src.ETag=firstETag}; if firstModified!="" {src.LastModified=firstModified}
+			if src.HTTPStatus==0 || src.HTTPStatus!=http.StatusNotModified { src.HTTPStatus=http.StatusOK }
+		}
+		s.updateSource(src)
+	}
+	log.Printf("collection complete: %d articles",len(s.articleSnapshot()))
 }
 
 func articleTime(article Article) time.Time {
@@ -348,12 +411,20 @@ func (s *State) articleSnapshot() []Article {
 }
 
 func (s *State) status(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{"service": "ATLAS OSINT Cloud", "status": "running", "sources": len(s.snapshot()), "articles": len(s.articleSnapshot()), "last_checked": time.Now().UTC()})
+	sources:=s.snapshot(); healthy,failed:=0,0
+	for _,src:=range sources { if src.FailureCount>0 {failed++} else if !src.LastSuccess.IsZero() {healthy++} }
+	writeJSON(w,map[string]any{"service":"ATLAS OSINT Cloud","status":"running","sources":len(sources),"healthy_sources":healthy,"failed_sources":failed,"articles":len(s.articleSnapshot()),"last_checked":time.Now().UTC()})
 }
 
 func (s *State) listArticles(w http.ResponseWriter, r *http.Request) {
-	all := s.articleSnapshot()
-	out := all
-	if len(out) > 200 { out = out[:200] }
-	writeJSON(w, map[string]any{"items": out, "count": len(out), "total": len(all)})
+	all:=s.articleSnapshot()
+	limit,_:=strconv.Atoi(r.URL.Query().Get("limit")); if limit<=0 || limit>200 {limit=200}
+	offset,_:=strconv.Atoi(r.URL.Query().Get("offset")); if offset<0 {offset=0}; if offset>len(all) {offset=len(all)}
+	end:=offset+limit; if end>len(all) {end=len(all)}
+	writeJSON(w,map[string]any{"items":all[offset:end],"count":end-offset,"total":len(all),"offset":offset,"limit":limit,"has_more":end<len(all),"next_offset":end})
+}
+func (s *State) listSources(w http.ResponseWriter,r *http.Request) {
+	all:=s.snapshot()
+	sort.Slice(all,func(i,j int)bool{return all[i].URL<all[j].URL})
+	writeJSON(w,map[string]any{"items":all,"count":len(all)})
 }
