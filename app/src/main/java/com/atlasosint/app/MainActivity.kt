@@ -169,22 +169,30 @@ class MainActivity : Activity() {
         content.addView(feedStatus)
         val feedItems = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(feedItems)
-        content.addView(Button(this).apply {
+        val refreshButton = Button(this).apply {
             text = "立即更新两个账号"
             setOnClickListener {
-                isEnabled = false
+                refreshButton.isEnabled = false
                 feedStatus.text = "正在更新两个公开时间线…"
                 ioExecutor.execute {
                     val results = FeedRepository.refreshAll(applicationContext)
                     runOnUiThread {
                         if (isFinishing || isDestroyed || !showingFeeds) return@runOnUiThread
-                        isEnabled = true
+                        refreshButton.isEnabled = true
+                        renderFeedItems(feedItems, feedStatus)
                         val summary = results.joinToString("；") { (account, result) ->
                             if (result.success) "@${account.handle} 新增 ${result.added} 条"
                             else "@${account.handle} 失败：${result.message}"
                         }
                         feedStatus.text = summary
-                        renderFeedItems(feedItems, feedStatus)
+                    }
+                }
+            }
+        }
+        content.addView(refreshButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12); bottomMargin = dp(12) })
+
                     }
                 }
             }
