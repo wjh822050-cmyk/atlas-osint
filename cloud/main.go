@@ -267,9 +267,25 @@ func (s *State) discover(ctx context.Context) {
 		body,_,e:=s.fetch(ctx,src.URL); if e!=nil {log.Printf("discovery %s: %v",src.URL,e);continue}
 		base,_:=url.Parse(src.URL)
 		for _,candidate:=range discoverLinks(body,base) { s.addSource(candidate,src.Category) }
+		for _,candidate:=range discoverCatalogResources(body,src.URL) { s.addSource(candidate,src.Category) }
 	}
 	log.Printf("discovery complete: %d sources",len(s.snapshot()))
 }
+
+func discoverCatalogResources(body []byte, source string) []string {
+	root,ok:=platformObject(body); if !ok {return nil}
+	result:=mapValue(root["result"]); datasets:=arrayValue(result["results"])
+	found:=map[string]bool{}
+	for _,raw:=range datasets {
+		dataset:=mapValue(raw)
+		for _,resource:=range arrayValue(dataset["resources"]) {
+			u:=nestedText(mapValue(resource),"url")
+			if resolved:=resolveFeedURL(source,u); resolved!="" { found[resolved]=true }
+		}
+	}
+	out:=make([]string,0,len(found)); for u:=range found {out=append(out,u)}; sort.Strings(out); return out
+}
+
 func discoverLinks(body []byte, base *url.URL) []string {
 	tagRE := regexp.MustCompile(`(?is)<link\b[^>]*>`)
 	attrRE := regexp.MustCompile(`(?is)([a-zA-Z_:][-a-zA-Z0-9_:]*)\s*=\s*["']([^"']*)["']`)
@@ -373,10 +389,10 @@ func (s *State) collect(ctx context.Context) {
 			seenPages[pageURL]=true
 			var body []byte; var contentType string; var headers http.Header; var status int; var err error
 			if pages==0 { body,contentType,headers,status,err=s.fetchSource(ctx,src) } else { body,contentType,headers,status,err=s.fetchWithPolicy(ctx,pageURL,nil) }
+			if pages==0 { firstETag=headers.Get("ETag"); firstModified=headers.Get("Last-Modified"); firstStatus=status }
 			if err!=nil { failure=err; break }
 			if pages==0 {
-				firstETag=headers.Get("ETag"); firstModified=headers.Get("Last-Modified"); firstStatus=status
-			}
+							}
 			pages++
 			nextURL:=""
 			if status!=http.StatusNotModified {
