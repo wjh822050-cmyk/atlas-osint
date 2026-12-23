@@ -16,7 +16,6 @@ type robotsRule struct { allow bool; path string }
 type robotsPolicy struct { rules []robotsRule; delay time.Duration; sitemaps []string; denied bool }
 type jsonFeed struct { Items []struct { ID string `json:"id"`; URL string `json:"url"`; ExternalURL string `json:"external_url"`; Title string `json:"title"`; Summary string `json:"summary"`; ContentText string `json:"content_text"`; ContentHTML string `json:"content_html"`; DatePublished string `json:"date_published"`; DateModified string `json:"date_modified"`; Authors []struct { Name string `json:"name"` } `json:"authors"` } `json:"items"` }
 type sitemapIndex struct { Locations []string `xml:"sitemap>loc"`; URLs []string `xml:"url>loc"` }
-type pageTask struct { url string; depth int }
 
 var (
  tagRE = regexp.MustCompile(`(?s)<[^>]*>`)
