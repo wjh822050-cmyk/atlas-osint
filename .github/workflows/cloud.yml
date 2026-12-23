@@ -3,10 +3,10 @@ name: Cloud backend
 on:
   push:
     branches: [main, feature/autonomous-cloud-core]
-    paths: ["cloud/**", ".github/workflows/cloud.yml"]
+    paths: ["cloud/**", ".github/workflows/cloud.yml", "render.yaml"]
   pull_request:
     branches: [main]
-    paths: ["cloud/**", ".github/workflows/cloud.yml"]
+    paths: ["cloud/**", ".github/workflows/cloud.yml", "render.yaml"]
   workflow_dispatch:
 
 permissions:
@@ -27,3 +27,5 @@ jobs:
       - run: go test ./...
       - run: go vet ./...
       - run: go build -o /tmp/atlas-cloud .
+      - name: Build deployment container
+        run: docker build -t atlas-osint-cloud:ci .
