@@ -29,7 +29,6 @@ class MainActivity : Activity() {
     private fun showHome() {
         setContentView(createContentView())
         renderSavedTimeline()
-        refreshTimeline()
     }
 
     private fun renderSavedTimeline() {
@@ -68,7 +67,13 @@ class MainActivity : Activity() {
                 }
             }
             card.addView(TextView(this).apply {
-                text = item.title.ifBlank { "(无标题)" }
+                text = item.source
+                textSize = 11f
+                alpha = 0.65f
+                setPadding(0, 0, 0, dp(4))
+            })
+            card.addView(TextView(this).apply {
+                text = item.title.ifBlank { "(无标题)"
                 textSize = 15f
                 setTypeface(null, Typeface.BOLD)
             })
@@ -120,25 +125,25 @@ class MainActivity : Activity() {
             setTypeface(null, Typeface.BOLD)
         })
         content.addView(TextView(this).apply {
-            text = "公开信息时间线"
+            text = "NTD情报需求相关内容"
             textSize = 20f
             setTypeface(null, Typeface.BOLD)
             setPadding(0, dp(24), 0, dp(6))
         })
         content.addView(TextView(this).apply {
-            text = ""
+            text = "中国政治、政策、军事安全、社会稳定、经济金融、外交战略、人权司法、台海安全"
             textSize = 13f
             alpha = 0.7f
             setPadding(0, 0, 0, dp(6))
         })
         feedStatusView = TextView(this).apply {
-            text = "最新发布在顶部，同一天的内容连续排列"
+            text = "手动刷新 · 只收录符合情报需求的内容 · 最新发布在顶部"
             textSize = 13f
             setPadding(0, 0, 0, dp(8))
         }
         content.addView(feedStatusView)
         feedRefreshButton = Button(this).apply {
-            text = "立即更新时间线"
+            text = "手动刷新"
             setOnClickListener { refreshTimeline() }
         }
         content.addView(feedRefreshButton)
