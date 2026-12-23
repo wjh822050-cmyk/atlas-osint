@@ -121,7 +121,7 @@ object NtdPublicSourceRepository {
 
     private fun fetchWordPressPage(source: Source, page: Int): PageResult? {
         for (prefix in source.prefixes) {
-            val endpoint = "${source.baseUrl}$prefix/wp-json/wp/v2/posts?per_page=100&page=$page&orderby=date&order=desc&_fields=id,date,link,title,excerpt,content"
+            val endpoint = "${source.baseUrl}$prefix/wp-json/wp/v2/posts?per_page=30&page=$page&orderby=date&order=desc&_fields=id,date,link,title,excerpt"
             val response = request(endpoint) ?: continue
             try {
                 val array = JSONArray(response.body)
@@ -129,7 +129,7 @@ object NtdPublicSourceRepository {
                     val o = array.optJSONObject(i) ?: return@mapNotNull null
                     val title = htmlText(o.optJSONObject("title")?.optString("rendered").orEmpty())
                     val excerpt = htmlText(o.optJSONObject("excerpt")?.optString("rendered").orEmpty())
-                    val body = htmlText(o.optJSONObject("content")?.optString("rendered").orEmpty())
+                    val body = ""
                     val link = o.optString("link")
                     if (title.isBlank() || link.isBlank()) return@mapNotNull null
                     val date = parseDate(o.optString("date"))
