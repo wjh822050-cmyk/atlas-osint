@@ -328,6 +328,14 @@ func nextPageURL(headers http.Header, body []byte, current string) string {
 		raw:=strings.Trim(strings.TrimSpace(segments[0]),"<> ")
 		if next:=resolveFeedURL(current,raw); next!="" { return next }
 	}
+	var wb []json.RawMessage
+	if json.Unmarshal(body,&wb)==nil && len(wb)>1 {
+		var meta map[string]any
+		if json.Unmarshal(wb[0],&meta)==nil {
+			pages:=intNumber(meta["pages"]); page:=intNumber(meta["page"])
+			if pages>page && page>0 { if u,err:=url.Parse(current); err==nil { q:=u.Query(); q.Set("page",strconv.Itoa(page+1)); u.RawQuery=q.Encode(); return u.String() } }
+		}
+	}
 	var root map[string]any
 	if json.Unmarshal(body,&root)==nil {
 		for _,key:=range []string{"next","next_url","nextPage","next_page"} {
@@ -371,7 +379,7 @@ func (s *State) collect(ctx context.Context) {
 			}
 			for _,article:=range parseWithConnectors(body,contentType,pageURL) {
 				if article.Title=="" || article.URL=="" { continue }
-				article.ID=article.URL
+				if article.ID=="" { article.ID=article.URL }
 				s.mu.Lock()
 				if _,exists:=s.articles[article.ID]; !exists {
 					s.articles[article.ID]=article; s.persist("articles.jsonl",article); itemsAdded++
