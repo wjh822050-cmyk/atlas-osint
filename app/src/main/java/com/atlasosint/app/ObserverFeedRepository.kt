@@ -20,8 +20,11 @@ object ObserverFeedRepository {
     private const val ITEMS = "observer_items"
     private const val BASE = "https://www.guancha.cn"
     private const val USER = "https://user.guancha.cn"
-    private const val MAX_PAGES = 80
+    private const val MAX_PAGES_PER_RUN = 120
+    private const val MAX_FRONTIER = 5000
     private const val MAX_ITEMS = 20000
+    private const val FRONTIER = "observer_frontier"
+    private const val ROOTS_SEEDED = "observer_roots_seeded"
 
     private data class Page(val url: String, val section: String)
     private data class Parsed(val items: List<ObserverItem>, val next: List<Page>)
@@ -65,15 +68,30 @@ object ObserverFeedRepository {
         val merged = LinkedHashMap<String, ObserverItem>()
         old.forEach { merged.putIfAbsent(it.id, it) }
         val queue = ArrayDeque<Page>()
-        sources.forEach { queue.addLast(it) }
+        val savedFrontier = runCatching {
+            JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(FRONTIER, "[]") ?: "[]")
+        }.getOrDefault(JSONArray())
+        for (i in 0 until savedFrontier.length()) {
+            val item = savedFrontier.optJSONObject(i) ?: continue
+            val url = item.optString("url")
+            if (url.isNotBlank()) queue.addLast(Page(url, item.optString("section")))
+        }
+        // Revisit official section roots on every run, while retaining unfinished archive work.
+        sources.asReversed().forEach { root ->
+            val rootUrl = normalize(root.url) ?: return@forEach
+            if (queue.none { normalize(it.url) == rootUrl }) queue.addFirst(root)
+        }
         val visited = HashSet<String>()
         var succeeded = 0
         val failures = mutableListOf<String>()
+        val retry = ArrayDeque<Page>()
+        var pagesProcessed = 0
 
-        while (queue.isNotEmpty() && visited.size < MAX_PAGES) {
+        while (queue.isNotEmpty() && pagesProcessed < MAX_PAGES_PER_RUN) {
             val page = queue.removeFirst()
             val url = normalize(page.url) ?: continue
             if (!visited.add(url)) continue
+            pagesProcessed++
             var connection: HttpURLConnection? = null
             try {
                 connection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -86,7 +104,10 @@ object ObserverFeedRepository {
                     setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9")
                 }
                 val code = connection.responseCode
-                if (code !in 200..299) failures += page.section + ": HTTP " + code
+                if (code !in 200..299) {
+                    failures += page.section + ": HTTP " + code
+                    retry.addLast(page)
+                }
                 else {
                     val html = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     val parsed = parsePage(html, page.section)
@@ -99,10 +120,26 @@ object ObserverFeedRepository {
                 }
             } catch (e: Exception) {
                 failures += page.section + ": " + (e.message ?: e.javaClass.simpleName)
+                retry.addLast(page)
             } finally {
                 connection?.disconnect()
             }
         }
+
+        // Keep every unprocessed and failed URL for the next run; never discard a
+        // pagination branch just because this run reached its request budget.
+        retry.forEach { queue.addLast(it) }
+        val frontierJson = JSONArray()
+        queue.distinctBy { normalize(it.url) }.take(MAX_FRONTIER).forEach { pending ->
+            frontierJson.put(JSONObject().apply {
+                put("url", pending.url)
+                put("section", pending.section)
+            })
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(FRONTIER, frontierJson.toString())
+            .putBoolean(ROOTS_SEEDED, true)
+            .apply()
 
         val sorted = merged.values.sortedByDescending { it.publishedAt }.take(MAX_ITEMS)
         val array = JSONArray()
