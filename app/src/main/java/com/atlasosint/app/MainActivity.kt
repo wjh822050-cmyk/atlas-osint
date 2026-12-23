@@ -2,13 +2,6 @@ package com.atlasosint.app
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.job.JobInfo
-import android.app.job.JobScheduler
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.text.Html
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -40,12 +33,10 @@ class MainActivity : Activity() {
     private var selectedTask: ResearchTask? = null
     private var showingQuestions = false
     private var showingSourcePlan = false
-    private var showingFeeds = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repository = ResearchTaskRepository(applicationContext)
-        scheduleFeedRefresh()
         showHome()
     }
 
@@ -53,7 +44,6 @@ class MainActivity : Activity() {
         selectedTask = null
         showingQuestions = false
         showingSourcePlan = false
-        showingFeeds = false
         setContentView(createContentView())
         loadTasks()
     }
@@ -74,13 +64,6 @@ class MainActivity : Activity() {
             textSize = 16f
             setPadding(0, dp(12), 0, dp(20))
         })
-        content.addView(Button(this).apply {
-            text = "X 公开时间线订阅（@sentdefender / @Osinttechnical）"
-            setOnClickListener { openFeeds() }
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(18) })
-
         content.addView(TextView(this).apply {
             text = "调查目标"
             textSize = 18f
@@ -125,130 +108,6 @@ class MainActivity : Activity() {
         return ScrollView(this).apply {
             isFillViewport = true
             addView(content)
-        }
-    }
-
-
-    private fun scheduleFeedRefresh() {
-        val scheduler = getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
-        val job = JobInfo.Builder(
-            FeedRefreshJobService.JOB_ID,
-            ComponentName(this, FeedRefreshJobService::class.java)
-        ).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-            .setPersisted(true)
-            .setPeriodic(15 * 60 * 1000L)
-            .build()
-        scheduler.schedule(job)
-    }
-
-
-    private fun openFeeds() {
-        showingFeeds = true
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(24), dp(20), dp(28))
-        }
-        content.addView(Button(this).apply {
-            text = "‹ 返回主界面"
-            setOnClickListener { showHome() }
-        })
-        content.addView(TextView(this).apply {
-            text = "X 公开时间线"
-            textSize = 24f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, dp(18), 0, dp(8))
-        })
-        content.addView(TextView(this).apply {
-            text = "通过 RSSHub 读取访客可见的公开帖子。每个账号独立保存，两个订阅实例自动故障切换；后台由系统定期刷新。"
-            textSize = 13f
-            setPadding(0, 0, 0, dp(12))
-        })
-        val feedStatus = TextView(this).apply { textSize = 13f }
-        content.addView(feedStatus)
-        val feedItems = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(feedItems)
-        val refreshButton = Button(this)
-        refreshButton.text = "立即更新两个账号"
-        refreshButton.setOnClickListener {
-            refreshButton.isEnabled = false
-            feedStatus.text = "正在更新两个公开时间线…"
-            ioExecutor.execute {
-                val results = FeedRepository.refreshAll(applicationContext)
-                runOnUiThread {
-                    if (isFinishing || isDestroyed || !showingFeeds) return@runOnUiThread
-                    refreshButton.isEnabled = true
-                    renderFeedItems(feedItems, feedStatus)
-                    val summary = results.joinToString("；") { (account, result) ->
-                        if (result.success) "@" + account.handle + " 新增 " + result.added + " 条"
-                        else "@" + account.handle + " 失败：" + result.message
-                    }
-                    feedStatus.text = summary
-                }
-            }
-        }
-        content.addView(refreshButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(12); bottomMargin = dp(12) })
-        renderFeedItems(feedItems, feedStatus)
-        setContentView(ScrollView(this).apply { isFillViewport = true; addView(content) })
-    }
-
-    private fun renderFeedItems(container: LinearLayout, status: TextView) {
-        container.removeAllViews()
-        val all = FeedRepository.readAllSaved(this)
-        status.text = if (all.isEmpty()) "暂无已保存帖子。点击“立即更新两个账号”开始采集。"
-            else "本地已保存 ${all.size} 条帖子"
-        FeedRepository.accounts.forEach { account ->
-            container.addView(TextView(this).apply {
-                text = "@${account.handle}"
-                textSize = 19f
-                setTypeface(null, Typeface.BOLD)
-                setPadding(0, dp(18), 0, dp(8))
-            })
-            val items = all.filter { it.account.equals(account.handle, ignoreCase = true) }
-            if (items.isEmpty()) {
-                container.addView(TextView(this).apply {
-                    text = "暂无内容"
-                    textSize = 14f
-                    setPadding(0, 0, 0, dp(8))
-                })
-            }
-            items.forEach { item ->
-                val card = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(12), dp(12), dp(12), dp(12))
-                    background = roundedBackground(0xFFF2F4F7.toInt())
-                    isClickable = item.link.startsWith("https://") || item.link.startsWith("http://")
-                    isFocusable = true
-                    setOnClickListener {
-                        if (item.link.startsWith("https://") || item.link.startsWith("http://")) {
-                            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.link))) }
-                        }
-                    }
-                }
-                card.addView(TextView(this).apply {
-                    text = item.title.ifBlank { "(无标题)" }
-                    textSize = 16f
-                    setTypeface(null, Typeface.BOLD)
-                })
-                val date = if (item.publishedAt > 0L)
-                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.publishedAt))
-                else "时间未知"
-                card.addView(TextView(this).apply {
-                    text = "$date · 原文链接"
-                    textSize = 12f
-                    setPadding(0, dp(6), 0, dp(6))
-                })
-                val summary = Html.fromHtml(item.description, Html.FROM_HTML_MODE_COMPACT).toString().trim()
-                if (summary.isNotBlank()) card.addView(TextView(this).apply {
-                    text = summary
-                    textSize = 14f
-                    maxLines = 8
-                })
-                container.addView(card, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(10) })
-            }
         }
     }
 
@@ -692,7 +551,6 @@ class MainActivity : Activity() {
     @Deprecated("Use the system back dispatcher when migrating to AndroidX Activity")
     override fun onBackPressed() {
         when {
-            showingFeeds -> showHome()
             showingSourcePlan && selectedTask != null -> { showingSourcePlan = false; showTaskDetail(selectedTask!!) }
             showingQuestions && selectedTask != null -> showTaskDetail(selectedTask!!)
             selectedTask != null -> showHome()
