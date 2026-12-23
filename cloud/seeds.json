@@ -86,5 +86,17 @@
   {
     "url": "https://catalog.data.gov/api/3/action/package_search?rows=100",
     "category": "government-open-data"
+  },
+  {
+    "url": "https://api.worldbank.org/v2/country/all/indicator/NY.GDP.PCAP.CD?format=json&per_page=100&page=1",
+    "category": "international-development-data"
+  },
+  {
+    "url": "https://www.reddit.com/r/worldnews/new.json?limit=100",
+    "category": "public-social"
+  },
+  {
+    "url": "https://www.reddit.com/r/geopolitics/new.json?limit=100",
+    "category": "public-social"
   }
 ]
