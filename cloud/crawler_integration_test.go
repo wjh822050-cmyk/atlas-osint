@@ -100,8 +100,8 @@ func TestCrawlerContextCancellationDuringHostWait(t *testing.T) {
 
 func TestCollectionHTTPIntegrationDispatchesCSVAndJSONConnectors(t *testing.T) {
 	mux:=http.NewServeMux()
-	mux.HandleFunc("/robots.txt",func(w http.ResponseWriter,r *http.Request){_,_=io.WriteString(w,"User-agent: *\\nAllow: /\\n")})
-	mux.HandleFunc("/data.csv",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Content-Type","text/csv");_,_=io.WriteString(w,"title,url,description\\nCSV dataset item,https://atlas.test/csv-item,CSV source body\\n")})
+	mux.HandleFunc("/robots.txt",func(w http.ResponseWriter,r *http.Request){_,_=io.WriteString(w,"User-agent: *\nAllow: /\n")})
+	mux.HandleFunc("/data.csv",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Content-Type","text/csv");_,_=io.WriteString(w,"title,url,description\nCSV dataset item,https://atlas.test/csv-item,CSV source body\n")})
 	mux.HandleFunc("/api.json",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Content-Type","application/json");_,_=io.WriteString(w,`{"results":[{"headline":"JSON API item","url":"https://atlas.test/json-item","summary":"JSON source body"}]}`)})
 	server:=httptest.NewServer(mux);defer server.Close()
 	s:=newIntegrationState(t,server)
