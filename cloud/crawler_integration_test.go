@@ -46,7 +46,7 @@ func newIntegrationState(t *testing.T, server *httptest.Server) *State {
 func TestCrawlerHTTPIntegrationCollectsSitemapAndArticle(t *testing.T) {
 	const story = "<html><head><title>Integrated public report</title><meta name=\"description\" content=\"Integration summary\"></head><body><article>"+strings.Repeat("Verified public information ",12)+"</article></body></html>"
 	mux:=http.NewServeMux()
-	mux.HandleFunc("/robots.txt",func(w http.ResponseWriter,r *http.Request){_,_=io.WriteString(w,"User-agent: *\\nAllow: /\\nSitemap: https://atlas.test/sitemap.xml\\n")})
+	mux.HandleFunc("/robots.txt",func(w http.ResponseWriter,r *http.Request){_,_=io.WriteString(w,"User-agent: *\nAllow: /\nSitemap: https://atlas.test/sitemap.xml\n")})
 	mux.HandleFunc("/sitemap.xml",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Content-Type","application/xml");_,_=io.WriteString(w,"<urlset><url><loc>https://atlas.test/story</loc></url></urlset>")})
 	mux.HandleFunc("/story",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Content-Type","text/html");_,_=io.WriteString(w,story)})
 	server:=httptest.NewServer(mux);defer server.Close()
@@ -63,7 +63,7 @@ func TestCrawlerHTTPIntegrationCollectsSitemapAndArticle(t *testing.T) {
 func TestCrawlerRetriesAfterHTTPFailureAndRecoversAfterRestart(t *testing.T) {
 	var attempts atomic.Int32
 	mux:=http.NewServeMux()
-	mux.HandleFunc("/robots.txt",func(w http.ResponseWriter,r *http.Request){_,_=io.WriteString(w,"User-agent: *\\nAllow: /\\n")})
+	mux.HandleFunc("/robots.txt",func(w http.ResponseWriter,r *http.Request){_,_=io.WriteString(w,"User-agent: *\nAllow: /\n")})
 	mux.HandleFunc("/story",func(w http.ResponseWriter,r *http.Request){
 		if attempts.Add(1)==1 {http.Error(w,"temporary upstream failure",http.StatusServiceUnavailable);return}
 		w.Header().Set("Content-Type","text/html")
