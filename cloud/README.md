@@ -27,7 +27,7 @@ The service binds to 127.0.0.1:8080 on the host by default. Put a TLS reverse pr
 - Per-site request scheduling persisted across restarts and cancellation-aware waits.
 - Scheduled discovery and collection loops.
 - Seeded bootstrap domains, HTML RSS/Atom autodiscovery.
-- RSS, Atom, JSON Feed, HTML page and Sitemap ingestion.
+- Extensible source connector registry for RSS, Atom, JSON Feed, generic JSON API documents, embedded JSON-LD, CSV datasets, iCalendar events, HTML pages and Sitemap crawling.
 - Bounded response size, request timeout, redirect limit and private/local IP rejection.
 - Health endpoint, container restart policy and CI tests.
 
