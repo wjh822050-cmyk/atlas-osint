@@ -39,7 +39,7 @@ object NtdFeedRepository {
     private const val API_CURSORS = "api_cursors"
     private const val RSS_CURSOR = "rss_cursor"
     private const val ROOT_CURSOR = "html_root_cursor"
-    private const val MAX_HTML_PAGES = 10
+    private const val MAX_HTML_PAGES = 24
     private const val MAX_ITEMS = 30000
     private const val PAGE_SIZE = 100
 
@@ -78,7 +78,12 @@ object NtdFeedRepository {
             Page("en", "Entertainment", "https://www.ntd.com/entertainment"),
             Page("en", "Sports", "https://www.ntd.com/sports"),
             Page("en", "NTD+", "https://www.ntd.com/ntdplus"),
-            Page("en", "News", "https://www.ntd.com/news")
+            Page("en", "News", "https://www.ntd.com/news"),
+            Page("en", "Live", "https://www.ntd.com/live"),
+            Page("en", "Video archive", "https://www.ntd.com/video"),
+            Page("en", "Programs", "https://www.ntd.com/programs"),
+            Page("en", "NTD+ shows", "https://www.ntd.com/ntdplus/shows"),
+            Page("en", "NTD+ live", "https://www.ntd.com/ntdplus/live-now")
         )),
         HtmlSource("zh-TW", "www.ntdtv.com", listOf(
             Page("zh-TW", "正體中文首頁", "https://www.ntdtv.com/b5/"),
@@ -97,7 +102,18 @@ object NtdFeedRepository {
             Page("zh-TW", "財經", "https://www.ntdtv.com/b5/news/international-finance"),
             Page("zh-TW", "科技", "https://www.ntdtv.com/b5/news/technology"),
             Page("zh-TW", "視頻", "https://www.ntdtv.com/b5/pickup-videos.html"),
-            Page("zh-TW", "專題", "https://www.ntdtv.com/b5/topics")
+            Page("zh-TW", "專題", "https://www.ntdtv.com/b5/topics"),
+            Page("zh-TW", "直播", "https://www.ntdtv.com/b5/live-tv"),
+            Page("zh-TW", "節目表", "https://www.ntdtv.com/b5/program-schedule"),
+            Page("zh-TW", "新聞節目", "https://www.ntdtv.com/b5/programs/news-video"),
+            Page("zh-TW", "全球新聞", "https://www.ntdtv.com/b5/programs/ntd-global-news"),
+            Page("zh-TW", "環球直擊", "https://www.ntdtv.com/b5/programs/global-watch"),
+            Page("zh-TW", "中國禁聞", "https://www.ntdtv.com/b5/programs/china-forbidden-news"),
+            Page("zh-TW", "軍事", "https://www.ntdtv.com/b5/news/military-affairs"),
+            Page("zh-TW", "娛樂", "https://www.ntdtv.com/b5/supplement/entertainment"),
+            Page("zh-TW", "體育", "https://www.ntdtv.com/b5/supplement/sports"),
+            Page("zh-TW", "生活", "https://www.ntdtv.com/b5/supplement/life"),
+            Page("zh-TW", "文化歷史", "https://www.ntdtv.com/b5/supplement/culture-and-history")
         )),
         HtmlSource("zh-CN", "www.ntdtv.com", listOf(
             Page("zh-CN", "简体中文首页", "https://www.ntdtv.com/gb/"),
@@ -116,7 +132,14 @@ object NtdFeedRepository {
             Page("zh-CN", "财经", "https://www.ntdtv.com/gb/news/international-finance"),
             Page("zh-CN", "科技", "https://www.ntdtv.com/gb/news/technology"),
             Page("zh-CN", "视频", "https://www.ntdtv.com/gb/pickup-videos.html"),
-            Page("zh-CN", "专题", "https://www.ntdtv.com/gb/topics")
+            Page("zh-CN", "专题", "https://www.ntdtv.com/gb/topics"),
+            Page("zh-CN", "直播", "https://www.ntdtv.com/gb/live-tv"),
+            Page("zh-CN", "节目表", "https://www.ntdtv.com/gb/program-schedule"),
+            Page("zh-CN", "军事", "https://www.ntdtv.com/gb/news/military-affairs"),
+            Page("zh-CN", "娱乐", "https://www.ntdtv.com/gb/supplement/entertainment"),
+            Page("zh-CN", "体育", "https://www.ntdtv.com/gb/supplement/sports"),
+            Page("zh-CN", "生活", "https://www.ntdtv.com/gb/supplement/life"),
+            Page("zh-CN", "文化历史", "https://www.ntdtv.com/gb/supplement/culture-and-history")
         )),
         HtmlSource("ru", "ntdtv.ru", listOf(
             Page("ru", "Главная", "https://ntdtv.ru/"),
@@ -165,6 +188,25 @@ object NtdFeedRepository {
         HtmlSource("vi", "www.ntdvn.com", listOf(
             Page("vi", "NTD Tiếng Việt", "https://www.ntdvn.com/")
         )),
+        HtmlSource("fr", "ntdtv.fr", listOf(
+            Page("fr", "Actualités", "https://ntdtv.fr/actualites/"),
+            Page("fr", "Reportages", "https://ntdtv.fr/reportages/"),
+            Page("fr", "Podcasts", "https://ntdtv.fr/podcasts/"),
+            Page("fr", "Films", "https://ntdtv.fr/films/"),
+            Page("fr", "Nouvel Angle", "https://ntdtv.fr/nouvel-angle/"),
+            Page("fr", "Héritages", "https://ntdtv.fr/heritages/")
+        )),
+        HtmlSource("ko", "www.ntdtv.kr", listOf(Page("ko", "NTD 한국어", "https://www.ntdtv.kr/"))),
+        HtmlSource("he", "ntdtv.co.il", listOf(
+            Page("he", "NTD עברית", "https://ntdtv.co.il/"),
+            Page("he", "Israel", "https://ntdtv.co.il/category/israel"),
+            Page("he", "USA", "https://ntdtv.co.il/category/usa-news"),
+            Page("he", "China", "https://ntdtv.co.il/category/china"),
+            Page("he", "Geopolitics", "https://ntdtv.co.il/category/geopolitics"),
+            Page("he", "Society", "https://ntdtv.co.il/category/society")
+        )),
+        HtmlSource("id", "ntdindonesia.com", listOf(Page("id", "NTD Indonesia", "https://ntdindonesia.com/"))),
+        HtmlSource("uk", "ntdtv.com.ua", listOf(Page("uk", "NTD Україна", "https://ntdtv.com.ua/"))),
         HtmlSource("en", "rumble.com", listOf(
             Page("en", "Rumble · NTD", "https://rumble.com/c/NTDNews"),
             Page("en", "Rumble · NTD videos", "https://rumble.com/c/NTDNews/videos")
@@ -176,7 +218,14 @@ object NtdFeedRepository {
         HtmlSource("en", "t.me", listOf(Page("en", "Telegram · NTD", "https://t.me/s/NTDNews"))),
         HtmlSource("zh-TW", "t.me", listOf(Page("zh-TW", "Telegram · 新唐人電視台", "https://t.me/s/NTDChinese"))),
         HtmlSource("he", "t.me", listOf(Page("he", "Telegram · NTD עברית", "https://t.me/s/NTD_Hebrew"))),
-        HtmlSource("fr", "t.me", listOf(Page("fr", "Telegram · NTD Français", "https://t.me/s/NTDFrancais")))
+        HtmlSource("fr", "t.me", listOf(Page("fr", "Telegram · NTD Français", "https://t.me/s/NTDFrancais"))),
+        HtmlSource("en", "facebook.com", listOf(Page("en", "Facebook · NTD", "https://www.facebook.com/NTDTelevision"))),
+        HtmlSource("en", "x.com", listOf(Page("en", "X · NTD News", "https://x.com/NTDNews"))),
+        HtmlSource("en", "instagram.com", listOf(Page("en", "Instagram · NTD News", "https://www.instagram.com/ntdnews/"))),
+        HtmlSource("zh-TW", "facebook.com", listOf(Page("zh-TW", "Facebook · NTD Chinese", "https://www.facebook.com/ntdchinese"))),
+        HtmlSource("zh-TW", "youtube.com", listOf(Page("zh-TW", "YouTube · NTD Chinese", "https://www.youtube.com/ntdchinese"))),
+        HtmlSource("he", "facebook.com", listOf(Page("he", "Facebook · NTD Hebrew", "https://www.facebook.com/ntdhebrew"))),
+        HtmlSource("sv", "facebook.com", listOf(Page("sv", "Facebook · NTD Sverige", "https://www.facebook.com/NTDNyheterSverige/")))
     )
 
     private val lock = Any()
@@ -446,7 +495,7 @@ object NtdFeedRepository {
             val start = sp.getSpanStart(span)
             val end = sp.getSpanEnd(span)
             if (start < 0 || end <= start) return@forEachIndexed
-            val href = normalize(span.url) ?: return@forEachIndexed
+            val href = normalize(span.url) ?: resolveAgainst(page.url, span.url) ?: return@forEachIndexed
             if (!allowedHost(href, page.language)) return@forEachIndexed
             val title = sp.subSequence(start, end).toString().replace(Regex("\\s+"), " ").trim()
             if (title.isBlank()) return@forEachIndexed
@@ -465,8 +514,17 @@ object NtdFeedRepository {
     private fun isArticle(value: String, language: String): Boolean {
         val u = runCatching { URL(value) }.getOrNull() ?: return false
         val path = u.path
-        if ((u.host == "t.me" || u.host == "telegram.me") &&
-            Regex("/s/[^/]+/\\d+").containsMatchIn(path)) return true
+        val host = u.host.lowercase(Locale.ROOT)
+        if ((host == "t.me" || host == "telegram.me") && Regex("/s/[^/]+/\\d+").containsMatchIn(path)) return true
+        if ((host == "x.com" || host == "twitter.com") && Regex("/[^/]+/status/\\d+").containsMatchIn(path)) return true
+        if ((host == "facebook.com" || host == "www.facebook.com") &&
+            (path.contains("/posts/") || path.contains("/videos/") || path.contains("/reel/"))) return true
+        if ((host == "instagram.com" || host == "www.instagram.com") &&
+            (path.startsWith("/p/") || path.startsWith("/reel/") || path.startsWith("/tv/"))) return true
+        if ((host == "youtube.com" || host == "www.youtube.com") &&
+            (path == "/watch" || path.startsWith("/shorts/") || path.startsWith("/live/"))) return true
+        if (path.endsWith(".pdf", true) || path.endsWith(".mp4", true) || path.endsWith(".mp3", true) ||
+            path.endsWith(".m3u8", true)) return true
         return when (language) {
             "en" -> (u.host.endsWith("ntd.com") && Regex("_\\d+\\.html$").containsMatchIn(path)) ||
                 (u.host == "rumble.com" && Regex("/v[a-z0-9]+-[^/]+\\.html$").containsMatchIn(path))
@@ -494,17 +552,30 @@ object NtdFeedRepository {
 
     private fun allowedHost(value: String, language: String): Boolean {
         val host = runCatching { URL(value).host.lowercase(Locale.ROOT) }.getOrDefault("")
-        if (host == "t.me" || host == "telegram.me" || host == "rumble.com" || host == "www.rumble.com") return true
+        if (host == "t.me" || host == "telegram.me" || host == "rumble.com" || host == "www.rumble.com" ||
+            host == "facebook.com" || host == "www.facebook.com" || host == "x.com" || host == "twitter.com" ||
+            host == "instagram.com" || host == "www.instagram.com" || host == "youtube.com" || host == "www.youtube.com") return true
         return when (language) {
             "en" -> host == "www.ntd.com" || host == "ntd.com"
             "zh-TW", "zh-CN" -> host == "www.ntdtv.com" || host == "ntdtv.com"
             "ru" -> host == "ntdtv.ru" || host == "www.ntdtv.ru"
             "ja" -> host == "www.ntdtv.jp" || host == "ntdtv.jp"
             "sv" -> host == "www.ntdtv.se" || host == "ntdtv.se"
-            "vi" -> host == "www.ntdvn.com" || host == "ntdvn.com"
+            "vi" -> host == "www.ntdvn.com" || host == "ntdvn.com" || host == "www.ntdvn.net" || host == "ntdvn.net"
+            "fr" -> host == "ntdtv.fr" || host == "www.ntdtv.fr"
+            "ko" -> host == "www.ntdtv.kr" || host == "ntdtv.kr"
+            "he" -> host == "ntdtv.co.il" || host == "www.ntdtv.co.il"
+            "id" -> host == "ntdindonesia.com" || host == "www.ntdindonesia.com"
+            "uk" -> host == "ntdtv.com.ua" || host == "www.ntdtv.com.ua"
             else -> false
         }
     }
+
+    private fun resolveAgainst(base: String, value: String): String? = runCatching {
+        val raw = value.trim()
+        if (raw.isBlank() || raw.startsWith("javascript:", true) || raw.startsWith("mailto:", true)) return null
+        URL(URL(base), raw).toString().takeIf { it.startsWith("https://") }?.substringBefore('#')
+    }.getOrNull()
 
     private fun normalize(value: String): String? {
         val raw = value.trim()
