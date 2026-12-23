@@ -51,3 +51,22 @@ func TestSourceAdapterClassification(t *testing.T) {
 	}
 	for _,tc:=range tests {a,p,k:=sourceAdapterForURL(tc.url);if a!=tc.adapter||p!=tc.platform||k!=tc.kind {t.Errorf("%s: got %q %q %q",tc.url,a,p,k)}}
 }
+
+func TestYouTubeAtomFeedCapturesVideoMetadata(t *testing.T) {
+	body:=[]byte(`<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/"><entry><title>Channel video</title><id>yt:video:abc</id><link rel="alternate" href="https://www.youtube.com/watch?v=abc"/><published>2026-12-23T12:00:00Z</published><media:group><media:thumbnail url="https://i.ytimg.com/vi/abc/hqdefault.jpg"/></media:group></entry></feed>`)
+	source:="https://www.youtube.com/feeds/videos.xml?channel_id=UCexample"
+	items:=parseWithConnectors(body,"application/atom+xml",source)
+	if len(items)!=1 {t.Fatalf("expected one YouTube video, got %#v",items)}
+	if items[0].Platform!="youtube" || items[0].ResourceType!="video" || items[0].MediaURL!="https://www.youtube.com/watch?v=abc" || items[0].ThumbnailURL!="https://i.ytimg.com/vi/abc/hqdefault.jpg" {t.Fatalf("YouTube media metadata missing: %#v",items[0])}
+	adapter,platform,kind:=sourceAdapterForURL(source)
+	if adapter!="youtube-atom-feed" || platform!="youtube" || kind!="video" {t.Fatalf("unexpected YouTube source classification: %q %q %q",adapter,platform,kind)}
+}
+
+func TestCrawlerAllowsOnlyRecognizedExternalMediaHosts(t *testing.T) {
+	for _,host:=range []string{"youtube.com","www.youtube.com","youtu.be","vimeo.com","dailymotion.com"} {
+		if !isPublicMediaHost(host) {t.Errorf("expected %s to be an allowed public media host",host)}
+	}
+	for _,host:=range []string{"evil.example","localhost","example.com"} {
+		if isPublicMediaHost(host) {t.Errorf("unexpected media host allow: %s",host)}
+	}
+}
