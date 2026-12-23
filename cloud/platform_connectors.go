@@ -57,6 +57,22 @@ func newPlatformArticle(source, platform, kind, title, link, summary, author str
 	return Article{ID: link, Title: strings.TrimSpace(title), URL: link, Source: source, Platform: platform, ResourceType: kind, Summary: strings.TrimSpace(summary), Author: strings.TrimSpace(author), Published: published, CollectedAt: time.Now().UTC()}
 }
 
+func ckanConnector() SourceConnector {
+	return platformConnector{name:"ckan-open-data-catalog", match:func(u *url.URL) bool { return strings.EqualFold(u.Hostname(),"catalog.data.gov") && strings.Contains(u.Path,"/api/3/action/package_search") }, parse:func(body []byte, source string) []Article {
+		root,ok:=platformObject(body); if !ok { return nil }
+		result:=mapValue(root["result"]); out:=[]Article{}
+		for _,raw:=range arrayValue(result["results"]) {
+			m:=mapValue(raw); title:=nestedText(m,"title","name"); if title=="" { continue }
+			link:="https://catalog.data.gov/dataset/"+url.PathEscape(nestedText(m,"name"))
+			resources:=arrayValue(m["resources"]); if len(resources)>0 { if resourceURL:=nestedText(mapValue(resources[0]),"url"); resourceURL!="" { link=resourceURL } }
+			org:=mapValue(m["organization"]); author:=nestedText(org,"title","name")
+			a:=newPlatformArticle(source,"data.gov","dataset",title,link,nestedText(m,"notes"),author,parseFeedTime(nestedText(m,"metadata_created")))
+			a.ResourceType="dataset"; out=append(out,a)
+		}
+		return out
+	}}
+}
+
 func crossrefConnector() SourceConnector {
 	return platformConnector{name:"crossref-works", match:func(u *url.URL) bool { return strings.EqualFold(u.Hostname(),"api.crossref.org") && strings.HasPrefix(u.Path,"/works") }, parse:func(body []byte, source string) []Article {
 		root,ok:=platformObject(body); if !ok { return nil }
