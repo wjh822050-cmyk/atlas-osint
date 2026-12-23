@@ -44,7 +44,7 @@ func newIntegrationState(t *testing.T, server *httptest.Server) *State {
 }
 
 func TestCrawlerHTTPIntegrationCollectsSitemapAndArticle(t *testing.T) {
-	const story = "<html><head><title>Integrated public report</title><meta name=\"description\" content=\"Integration summary\"></head><body><article>"+strings.Repeat("Verified public information ",12)+"</article></body></html>"
+	story := "<html><head><title>Integrated public report</title><meta name=\"description\" content=\"Integration summary\"></head><body><article>"+strings.Repeat("Verified public information ",12)+"</article></body></html>"
 	mux:=http.NewServeMux()
 	mux.HandleFunc("/robots.txt",func(w http.ResponseWriter,r *http.Request){_,_=io.WriteString(w,"User-agent: *\nAllow: /\nSitemap: https://atlas.test/sitemap.xml\n")})
 	mux.HandleFunc("/sitemap.xml",func(w http.ResponseWriter,r *http.Request){w.Header().Set("Content-Type","application/xml");_,_=io.WriteString(w,"<urlset><url><loc>https://atlas.test/story</loc></url></urlset>")})
