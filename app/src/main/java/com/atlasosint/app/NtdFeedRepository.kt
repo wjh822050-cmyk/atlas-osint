@@ -83,7 +83,26 @@ object NtdFeedRepository {
             Page("en", "Video archive", "https://www.ntd.com/video"),
             Page("en", "Programs", "https://www.ntd.com/programs"),
             Page("en", "NTD+ shows", "https://www.ntd.com/ntdplus/shows"),
-            Page("en", "NTD+ live", "https://www.ntd.com/ntdplus/live-now")
+            Page("en", "NTD+ live", "https://www.ntd.com/ntdplus/live-now"),
+            Page("en", "Tiffany Meier Tonight", "https://www.ntd.com/ntdplus/tiffany-meier-tonight"),
+            Page("en", "Capitol Report", "https://www.ntd.com/ntdplus/capitol-report"),
+            Page("en", "NTD Evening News", "https://www.ntd.com/ntdplus/ntd-evening-news"),
+            Page("en", "China in Focus", "https://www.ntd.com/ntdplus/china-in-focus"),
+            Page("en", "NTD Good Morning", "https://www.ntd.com/ntdplus/ntd-good-morning"),
+            Page("en", "NTD News Today", "https://www.ntd.com/ntdplus/ntd-news-today"),
+            Page("en", "NTD Newsroom", "https://www.ntd.com/ntdplus/ntd-newsroom"),
+            Page("en", "Piano Talks", "https://www.ntd.com/ntdplus/piano-talks"),
+            Page("en", "Vital Signs", "https://www.ntd.com/ntdplus/vital-signs"),
+            Page("en", "China Insider Full Episodes", "https://www.ntd.com/china-insider-full-episodes"),
+            Page("en", "China Uncensored", "https://www.ntd.com/china-uncensored"),
+            Page("en", "Canada edition", "https://ntdtv.ca/"),
+            Page("en", "Canada headlines", "https://ntdtv.ca/category/headline-news/"),
+            Page("en", "Canada world news", "https://ntdtv.ca/category/program-channel/world-news/"),
+            Page("en", "Canada China news", "https://ntdtv.ca/category/program-channel/china-news/"),
+            Page("en", "Canada commentary", "https://ntdtv.ca/category/commentary/"),
+            Page("en", "Canada culture", "https://ntdtv.ca/category/culture/"),
+            Page("en", "Canada life and health", "https://ntdtv.ca/category/life-health/"),
+            Page("en", "Canada science and tech", "https://ntdtv.ca/category/science-tech/")
         )),
         HtmlSource("zh-TW", "www.ntdtv.com", listOf(
             Page("zh-TW", "正體中文首頁", "https://www.ntdtv.com/b5/"),
@@ -219,6 +238,11 @@ object NtdFeedRepository {
         HtmlSource("zh-TW", "t.me", listOf(Page("zh-TW", "Telegram · 新唐人電視台", "https://t.me/s/NTDChinese"))),
         HtmlSource("he", "t.me", listOf(Page("he", "Telegram · NTD עברית", "https://t.me/s/NTD_Hebrew"))),
         HtmlSource("fr", "t.me", listOf(Page("fr", "Telegram · NTD Français", "https://t.me/s/NTDFrancais"))),
+        HtmlSource("en", "ntdtv.ca", listOf(
+            Page("en", "NTD Canada RSS", "https://ntdtv.ca/feed/"),
+            Page("en", "NTD Canada", "https://ntdtv.ca/"),
+            Page("en", "NTD Canada special coverage", "https://ntdtv.ca/category/featured-video/special-coverage/")
+        )),
         HtmlSource("en", "facebook.com", listOf(Page("en", "Facebook · NTD", "https://www.facebook.com/NTDTelevision"))),
         HtmlSource("en", "x.com", listOf(Page("en", "X · NTD News", "https://x.com/NTDNews"))),
         HtmlSource("en", "instagram.com", listOf(Page("en", "Instagram · NTD News", "https://www.instagram.com/ntdnews/"))),
@@ -526,7 +550,7 @@ object NtdFeedRepository {
         if (path.endsWith(".pdf", true) || path.endsWith(".mp4", true) || path.endsWith(".mp3", true) ||
             path.endsWith(".m3u8", true)) return true
         return when (language) {
-            "en" -> (u.host.endsWith("ntd.com") && Regex("_\\d+\\.html$").containsMatchIn(path)) ||
+            "en" -> ((u.host.endsWith("ntd.com") || u.host == "ntdtv.ca") && Regex("_\\d+\\.html$").containsMatchIn(path)) ||
                 (u.host == "rumble.com" && Regex("/v[a-z0-9]+-[^/]+\\.html$").containsMatchIn(path))
             "zh-TW", "zh-CN" -> u.host.endsWith("ntdtv.com") &&
                 Regex("/(b5|gb)/\\d{4}/\\d{2}/\\d{2}/a\\d+\\.html$").containsMatchIn(path)
@@ -556,7 +580,7 @@ object NtdFeedRepository {
             host == "facebook.com" || host == "www.facebook.com" || host == "x.com" || host == "twitter.com" ||
             host == "instagram.com" || host == "www.instagram.com" || host == "youtube.com" || host == "www.youtube.com") return true
         return when (language) {
-            "en" -> host == "www.ntd.com" || host == "ntd.com"
+            "en" -> host == "www.ntd.com" || host == "ntd.com" || host == "ntdtv.ca" || host == "www.ntdtv.ca"
             "zh-TW", "zh-CN" -> host == "www.ntdtv.com" || host == "ntdtv.com"
             "ru" -> host == "ntdtv.ru" || host == "www.ntdtv.ru"
             "ja" -> host == "www.ntdtv.jp" || host == "ntdtv.jp"
