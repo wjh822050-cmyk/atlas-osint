@@ -253,7 +253,7 @@ var (
 func extractMediaMetadata(body []byte, source string) (string,string,string) {
 	image:=""; video:=""; language:=""
 	if m:=ogImageRE.FindSubmatch(body); len(m)>1 { image=resolveFeedURL(source,htmlUnescape(string(m[1]))) }
-	if m:=ogVideoRE.FindSubmatch(body); len(m)>1 { video=htmlUnescape(string(m[1])) }
+	if m:=ogVideoRE.FindSubmatch(body); len(m)>1 { video=resolveFeedURL(source,htmlUnescape(string(m[1]))) }
 	if m:=ogLanguageRE.FindSubmatch(body); len(m)>1 { language=strings.TrimSpace(string(m[1])) }
 	return videoOrImage(video,image), image, language
 }
