@@ -79,6 +79,7 @@ func main() {
 	if err := os.MkdirAll(dir, 0750); err != nil { log.Fatal(err) }
 	queue, err := openPersistentQueue(filepath.Join(dir, "crawler-queue.jsonl"))
 	if err != nil { log.Fatalf("open crawler queue: %v", err) }
+	defer queue.Close()
 	s := &State{sources: map[string]Source{}, articles: map[string]Article{}, dataDir: dir, pageSeen: map[string]bool{}, robots: map[string]robotsPolicy{}, hostNext: map[string]time.Time{}, queue: queue}
 	dialer := &net.Dialer{Timeout: duration("ATLAS_DIAL_TIMEOUT", 10*time.Second), KeepAlive: 30*time.Second}
 	s.client = &http.Client{
