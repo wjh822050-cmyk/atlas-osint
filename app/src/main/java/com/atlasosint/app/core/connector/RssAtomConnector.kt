@@ -35,6 +35,7 @@ class RssAtomConnector : PublicSourceConnector {
         require(AccessMethod.RSS_ATOM in source.accessMethods) {
             "Source is not registered for RSS/Atom access"
         }
+        PublicNetworkAddress.requirePublicHttpUrl(source.canonicalUrl)
         val feedUrl = URL(source.canonicalUrl)
         require(feedUrl.protocol == "https" || feedUrl.protocol == "http") { "Only HTTP(S) feeds are supported" }
         val connection = (feedUrl.openConnection() as HttpURLConnection).apply {
