@@ -12,8 +12,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"sort"
 	"strings"
+	"syscall"
 	"sync"
 	"time"
 )
@@ -27,6 +30,8 @@ type Source struct {
 type Article struct {
 	ID string `json:"id"`
 	Title string `json:"title"`
+	Summary string `json:"summary,omitempty"`
+	Author string `json:"author,omitempty"`
 	URL string `json:"url"`
 	Source string `json:"source"`
 	Published time.Time `json:"published,omitempty"`
@@ -40,17 +45,42 @@ type State struct {
 	client *http.Client
 }
 
-type rss struct { Items []struct { Title string `xml:"title"`; Link string `xml:"link"`; GUID string `xml:"guid"`; PubDate string `xml:"pubDate"` } `xml:"channel>item"` }
-type atom struct { Entries []struct { Title string `xml:"title"`; ID string `xml:"id"`; Updated string `xml:"updated"`; Links []struct { Href string `xml:"href,attr"`; Rel string `xml:"rel,attr"` } `xml:"link"` } `xml:"entry"` }
+type rss struct {
+	Items []struct {
+		Title string `xml:"title"`
+		Link string `xml:"link"`
+		GUID string `xml:"guid"`
+		Description string `xml:"description"`
+		Author string `xml:"author"`
+		Creator string `xml:"creator"`
+		PubDate string `xml:"pubDate"`
+	} `xml:"channel>item"`
+}
+type atom struct {
+	Entries []struct {
+		Title string `xml:"title"`
+		ID string `xml:"id"`
+		Summary string `xml:"summary"`
+		Author struct { Name string `xml:"name"` } `xml:"author"`
+		Published string `xml:"published"`
+		Updated string `xml:"updated"`
+		Links []struct { Href string `xml:"href,attr"`; Rel string `xml:"rel,attr"` } `xml:"link"`
+	} `xml:"entry"`
+}
 
 func main() {
 	dir := env("ATLAS_DATA_DIR", "./data")
 	if err := os.MkdirAll(dir, 0750); err != nil { log.Fatal(err) }
 	s := &State{sources: map[string]Source{}, articles: map[string]Article{}, dataDir: dir}
-	s.client = &http.Client{Timeout: duration("ATLAS_HTTP_TIMEOUT", 20*time.Second), CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if len(via) >= 5 { return errors.New("redirect limit") }
-		return validatePublicURL(req.URL)
-	}}
+	dialer := &net.Dialer{Timeout: duration("ATLAS_DIAL_TIMEOUT", 10*time.Second), KeepAlive: 30*time.Second}
+	s.client = &http.Client{
+		Timeout: duration("ATLAS_HTTP_TIMEOUT", 20*time.Second),
+		Transport: &http.Transport{Proxy: nil, DialContext: safeDialContext(dialer)},
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 { return errors.New("redirect limit") }
+			return validatePublicURL(req.URL)
+		},
+	}
 	if err := s.load(); err != nil { log.Printf("load state: %v", err) }
 	s.loadSeeds("/app/seeds.json")
 	mux := http.NewServeMux()
@@ -58,9 +88,27 @@ func main() {
 	mux.HandleFunc("GET /api/v1/status", s.status)
 	mux.HandleFunc("GET /api/v1/articles", s.listArticles)
 	server := &http.Server{Addr: env("ATLAS_LISTEN_ADDR", ":8080"), Handler: mux, ReadHeaderTimeout: 5*time.Second}
-	go s.run(context.Background())
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	runnerDone := make(chan struct{})
+	go func() { defer close(runnerDone); s.run(ctx) }()
+	serverErr := make(chan error, 1)
+	go func() { serverErr <- server.ListenAndServe() }()
 	log.Printf("ATLAS cloud service listening on %s", server.Addr)
-	log.Fatal(server.ListenAndServe())
+	select {
+	case err := <-serverErr:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) { log.Printf("HTTP server: %v", err) }
+		stop()
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			log.Printf("graceful shutdown: %v", err)
+			_ = server.Close()
+		}
+		cancel()
+		if err := <-serverErr; err != nil && !errors.Is(err, http.ErrServerClosed) { log.Printf("HTTP server: %v", err) }
+	}
+	<-runnerDone
 }
 func env(k, fallback string) string { if v:=os.Getenv(k); v!="" { return v }; return fallback }
 func duration(k string, fallback time.Duration) time.Duration { if v:=os.Getenv(k); v!="" { if d,e:=time.ParseDuration(v); e==nil { return d } }; return fallback }
@@ -93,12 +141,50 @@ func (s *State) addSource(raw, category string) {
 	if _,ok:=s.sources[key]; ok{return}
 	x:=Source{URL:key,Category:category,DiscoveredAt:time.Now().UTC()}; s.sources[key]=x; s.persist("sources.jsonl",x)
 }
+func isPublicIP(ip net.IP) bool {
+	return ip != nil && ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsLoopback() &&
+		!ip.IsLinkLocalUnicast() && !ip.IsLinkLocalMulticast() && !ip.IsMulticast() && !ip.IsUnspecified()
+}
+
+// Resolve once and dial the validated IP directly to prevent DNS rebinding.
+func safeDialContext(dialer *net.Dialer) func(context.Context, string, string) (net.Conn, error) {
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(address)
+		if err != nil { return nil, err }
+		var ips []net.IP
+		if literal := net.ParseIP(strings.Trim(host, "[]")); literal != nil {
+			ips = []net.IP{literal}
+		} else {
+			resolved, lookupErr := net.DefaultResolver.LookupIPAddr(ctx, host)
+			if lookupErr != nil { return nil, lookupErr }
+			for _, item := range resolved { ips = append(ips, item.IP) }
+		}
+		if len(ips) == 0 { return nil, errors.New("host resolved to no addresses") }
+		for _, ip := range ips {
+			if !isPublicIP(ip) { return nil, errors.New("non-public address blocked") }
+		}
+		var lastErr error
+		for _, ip := range ips {
+			conn, dialErr := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+			if dialErr == nil { return conn, nil }
+			lastErr = dialErr
+		}
+		return nil, lastErr
+	}
+}
+
 func validatePublicURL(u *url.URL) error {
-	if u==nil || (u.Scheme!="https" && u.Scheme!="http") || u.Hostname()=="" {return errors.New("only http(s) URLs are allowed")}
-	host:=strings.ToLower(u.Hostname())
-	if host=="localhost" || strings.HasSuffix(host,".local") {return errors.New("local host blocked")}
-	ips,e:=net.LookupIP(host); if e!=nil{return e}
-	for _,ip:=range ips { if ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {return errors.New("non-public address blocked")} }
+	if u == nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" {
+		return errors.New("only http(s) URLs are allowed")
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "localhost" || strings.HasSuffix(host, ".local") { return errors.New("local host blocked") }
+	ips, err := net.LookupIP(host)
+	if err != nil { return err }
+	if len(ips) == 0 { return errors.New("host resolved to no addresses") }
+	for _, ip := range ips {
+		if !isPublicIP(ip) { return errors.New("non-public address blocked") }
+	}
 	return nil
 }
 func (s *State) fetch(ctx context.Context, raw string) ([]byte,string,error) {
@@ -125,26 +211,116 @@ func (s *State) discover(ctx context.Context) {
 	log.Printf("discovery complete: %d sources",len(s.snapshot()))
 }
 func discoverLinks(body []byte, base *url.URL) []string {
-	text:=string(body); found:=map[string]bool{}
-	for _,tag:=range strings.Split(text,">") {
-		lower:=strings.ToLower(tag)
-		if strings.Contains(lower,"application/rss+xml") || strings.Contains(lower,"application/atom+xml") || strings.Contains(lower,"sitemap") {
-			i:=strings.Index(lower,"href="); if i>=0 { v:=strings.Trim(strings.TrimSpace(tag[i+5:]),"'\" "); if j:=strings.IndexAny(v," '\""); j>=0 {v=v[:j]}; if u,e:=base.Parse(v); e==nil {found[u.String()]=true} }
+	text := string(body)
+	found := map[string]bool{}
+	for _, tag := range strings.Split(text, ">") {
+		lower := strings.ToLower(tag)
+		if !strings.Contains(lower, "application/rss+xml") && !strings.Contains(lower, "application/atom+xml") { continue }
+		i := strings.Index(lower, "href=")
+		if i < 0 { continue }
+		v := strings.Trim(strings.TrimSpace(tag[i+5:]), "'\" ")
+		if j := strings.IndexAny(v, " '\""); j >= 0 { v = v[:j] }
+		if u, err := base.Parse(v); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" { found[u.String()] = true }
+	}
+	out := make([]string, 0, len(found))
+	for v := range found { out = append(out, v) }
+	sort.Strings(out)
+	return out
+}
+func parseFeedTime(raw string) time.Time {
+	raw = strings.TrimSpace(raw)
+	if raw == "" { return time.Time{} }
+	layouts := []string{time.RFC3339Nano, time.RFC3339, time.RFC1123Z, time.RFC1123, time.RFC822Z, time.RFC822, "Mon, 2 Jan 2006 15:04:05 -0700"}
+	for _, layout := range layouts {
+		if parsed, err := time.Parse(layout, raw); err == nil { return parsed.UTC() }
+	}
+	return time.Time{}
+}
+
+func resolveFeedURL(baseURL, raw string) string {
+	if strings.TrimSpace(raw) == "" { return "" }
+	base, err := url.Parse(baseURL)
+	if err != nil { return "" }
+	ref, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil { return "" }
+	resolved := base.ResolveReference(ref)
+	if (resolved.Scheme != "https" && resolved.Scheme != "http") || resolved.Host == "" { return "" }
+	return resolved.String()
+}
+
+func (s *State) collect(ctx context.Context) {
+	for _, src := range s.snapshot() {
+		body, _, err := s.fetch(ctx, src.URL)
+		if err != nil { continue }
+		var items []Article
+		var rx rss
+		if xml.Unmarshal(body, &rx) == nil && len(rx.Items) > 0 {
+			for _, item := range rx.Items {
+				link := item.Link
+				if link == "" { link = item.GUID }
+				if strings.TrimSpace(item.Creator) != "" { item.Author = item.Creator }
+				items = append(items, Article{
+					Title: strings.TrimSpace(item.Title), Summary: strings.TrimSpace(item.Description),
+					Author: strings.TrimSpace(item.Author), URL: resolveFeedURL(src.URL, link),
+					Source: src.URL, Published: parseFeedTime(item.PubDate), CollectedAt: time.Now().UTC(),
+				})
+			}
+		}
+		var ax atom
+		if xml.Unmarshal(body, &ax) == nil {
+			for _, item := range ax.Entries {
+				link := item.ID
+				for _, candidate := range item.Links {
+					if candidate.Rel == "" || candidate.Rel == "alternate" { link = candidate.Href; break }
+				}
+				published := parseFeedTime(item.Published)
+				if published.IsZero() { published = parseFeedTime(item.Updated) }
+				items = append(items, Article{
+					Title: strings.TrimSpace(item.Title), Summary: strings.TrimSpace(item.Summary),
+					Author: strings.TrimSpace(item.Author.Name), URL: resolveFeedURL(src.URL, link),
+					Source: src.URL, Published: published, CollectedAt: time.Now().UTC(),
+				})
+			}
+		}
+		for _, article := range items {
+			if article.Title == "" || article.URL == "" { continue }
+			article.ID = article.URL
+			s.mu.Lock()
+			if _, exists := s.articles[article.ID]; !exists {
+				s.articles[article.ID] = article
+				s.persist("articles.jsonl", article)
+			}
+			s.mu.Unlock()
 		}
 	}
+	log.Printf("collection complete: %d articles", len(s.articleSnapshot()))
+}
 
-	out:=make([]string,0,len(found)); for v:=range found {out=append(out,v)}; return out
+func articleTime(article Article) time.Time {
+	if !article.Published.IsZero() { return article.Published }
+	return article.CollectedAt
 }
-func (s *State) collect(ctx context.Context) {
-	for _,src:=range s.snapshot() {
-		body,_,e:=s.fetch(ctx,src.URL); if e!=nil {continue}
-		var items []Article
-		if xml.Unmarshal(body,&rss{})==nil { var x rss; if xml.Unmarshal(body,&x)==nil { for _,v:=range x.Items { link:=v.Link;if link==""{link=v.GUID}; items=append(items,Article{Title:strings.TrimSpace(v.Title),URL:link,Source:src.URL,CollectedAt:time.Now().UTC()}) } } }
-		var ax atom; if xml.Unmarshal(body,&ax)==nil { for _,v:=range ax.Entries { link:=v.ID; for _,l:=range v.Links {if l.Rel==""||l.Rel=="alternate"{link=l.Href;break}}; items=append(items,Article{Title:strings.TrimSpace(v.Title),URL:link,Source:src.URL,CollectedAt:time.Now().UTC()}) } }
-		for _,a:=range items { if a.Title==""||a.URL==""{continue}; a.ID=a.URL; s.mu.Lock(); if _,ok:=s.articles[a.ID];!ok {s.articles[a.ID]=a;s.persist("articles.jsonl",a)}; s.mu.Unlock() }
-	}
-	log.Printf("collection complete: %d articles",len(s.articleSnapshot()))
+
+func (s *State) articleSnapshot() []Article {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]Article, 0, len(s.articles))
+	for _, article := range s.articles { out = append(out, article) }
+	sort.Slice(out, func(i, j int) bool {
+		left, right := articleTime(out[i]), articleTime(out[j])
+		if left.Equal(right) { return out[i].CollectedAt.After(out[j].CollectedAt) }
+		return left.After(right)
+	})
+	return out
 }
-func (s *State) articleSnapshot() []Article {s.mu.RLock();defer s.mu.RUnlock();out:=make([]Article,0,len(s.articles));for _,v:=range s.articles{out=append(out,v)};return out}
-func (s *State) status(w http.ResponseWriter,r *http.Request) {writeJSON(w,map[string]any{"service":"ATLAS OSINT Cloud","status":"running","sources":len(s.snapshot()),"articles":len(s.articleSnapshot()),"last_checked":time.Now().UTC()})}
-func (s *State) listArticles(w http.ResponseWriter,r *http.Request) {out:=s.articleSnapshot();if len(out)>200{out=out[len(out)-200:]};writeJSON(w,map[string]any{"items":out,"count":len(out)})}
+
+func (s *State) status(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]any{"service": "ATLAS OSINT Cloud", "status": "running", "sources": len(s.snapshot()), "articles": len(s.articleSnapshot()), "last_checked": time.Now().UTC()})
+}
+
+func (s *State) listArticles(w http.ResponseWriter, r *http.Request) {
+	all := s.articleSnapshot()
+	out := all
+	if len(out) > 200 { out = out[:200] }
+	writeJSON(w, map[string]any{"items": out, "count": len(out), "total": len(all)})
+}
