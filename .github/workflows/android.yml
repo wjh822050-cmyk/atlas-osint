@@ -50,7 +50,8 @@ jobs:
           test -s "$APK"
           mkdir -p dist
           cp "$APK" dist/atlas-osint-cloud-timeline-debug.apk
-          sha256sum dist/atlas-osint-empty-shell-debug.apk | tee dist/SHA256SUMS.txt
+          test -s dist/atlas-osint-cloud-timeline-debug.apk
+          sha256sum dist/atlas-osint-cloud-timeline-debug.apk | tee dist/SHA256SUMS.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
