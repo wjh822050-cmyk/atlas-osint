@@ -30,7 +30,7 @@ The GitHub Actions workflow builds and verifies the debug APK on pushes to `main
 - Parse public article metadata and body excerpts plus video/image/news sitemap metadata; crawl public section links, program pages, livestream/TV schedules and archive pagination.
 - Add official public video sources: NTD YouTube channels, NTD Asia-Pacific channel and NTD Spanish public playlist; add public Rumble, Telegram, Facebook, X, Instagram and Gan Jing World profile/page entry points.
 - Use first-party public WordPress APIs where available, with sitemap/HTML discovery as the cross-site fallback. Preserve original language, section, title, publication time, excerpt and canonical URL; deduplicate and retain local history.
-- HTML/sitemap crawling uses 8 concurrent workers, up to 120 pages per manual refresh, and persisted sitemap cursors. This is the complete source-discovery implementation; archive backfill continues through the saved queue.
+- HTML/sitemap crawling uses 8 concurrent workers, up to 120 pages per manual refresh, and persisted 50-entry sitemap cursors. The first manual refresh seeds all regional sitemap entry points; archive backfill then continues from the saved queue.
 - Collect only publicly accessible material. Sign-in-only, paid/subscriber-only, blocked or access-controlled content is not bypassed. A platform's public feed may expose recent posts rather than its complete historical archive.
 
 ## Reuters multilingual public-source discovery
