@@ -106,3 +106,14 @@ func TestAcademicCursorPaginationURLs(t *testing.T) {
 	bluesky:=nextPageURL(nil,[]byte(`{"cursor":"bsky-next"}`),"https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=topic")
 	if !strings.Contains(bluesky,"cursor=bsky-next") {t.Fatalf("expected Bluesky cursor, got %q",bluesky)}
 }
+
+func TestPeerTubeOffsetPaginationURL(t *testing.T) {
+	next:=nextPageURL(nil,[]byte(`{"total":250,"page":1,"count":100,"data":[]}`),"https://video.example.org/api/v1/videos?count=100&page=1")
+	if !strings.Contains(next,"page=2") {t.Fatalf("expected PeerTube page 2, got %q",next)}
+}
+
+func TestCKANCatalogDiscoversResourceURLs(t *testing.T) {
+	body:=[]byte(`{"result":{"results":[{"resources":[{"url":"https://data.example.gov/a.csv"},{"url":"https://data.example.gov/b.json"}]},{"resources":[{"url":"https://data.example.gov/a.csv"}]}]}}`)
+	got:=discoverCatalogResources(body,"https://catalog.data.gov/api/3/action/package_search")
+	if len(got)!=2 || got[0]!="https://data.example.gov/a.csv" || got[1]!="https://data.example.gov/b.json" {t.Fatalf("unexpected discovered dataset resources: %#v",got)}
+}
