@@ -165,6 +165,13 @@ object NtdFeedRepository {
         HtmlSource("vi", "www.ntdvn.com", listOf(
             Page("vi", "NTD Tiếng Việt", "https://www.ntdvn.com/")
         )),
+        HtmlSource("en", "rumble.com", listOf(
+            Page("en", "Rumble · NTD", "https://rumble.com/c/NTDNews"),
+            Page("en", "Rumble · NTD videos", "https://rumble.com/c/NTDNews/videos")
+        )),
+        HtmlSource("he", "rumble.com", listOf(
+            Page("he", "Rumble · NTD Hebrew", "https://rumble.com/nTDHEBREW")
+        )),
         // Public Telegram previews are readable without joining private groups or signing in.
         HtmlSource("en", "t.me", listOf(Page("en", "Telegram · NTD", "https://t.me/s/NTDNews"))),
         HtmlSource("zh-TW", "t.me", listOf(Page("zh-TW", "Telegram · 新唐人電視台", "https://t.me/s/NTDChinese"))),
@@ -468,7 +475,7 @@ object NtdFeedRepository {
             "ja" -> u.host.endsWith("ntdtv.jp") &&
                 (Regex("/\\d{4}/\\d{2}/\\d+/?$").containsMatchIn(path) || u.query.orEmpty().contains("p="))
             "sv" -> u.host.endsWith("ntdtv.se") && path.startsWith("/news/") && path.length > 7
-            "es" -> u.host == "rumble.com" && Regex("/v[a-z0-9]+-[^/]+\\.html$").containsMatchIn(path)
+            "en", "es", "he" -> u.host == "rumble.com" && Regex("/v[a-z0-9]+-[^/]+\\.html$").containsMatchIn(path)
             "vi" -> u.host.endsWith("ntdvn.com") &&
                 (Regex("/\\d{4}/\\d{2}/").containsMatchIn(path) || path.count { it == '-' } >= 2)
             else -> false
@@ -493,7 +500,7 @@ object NtdFeedRepository {
             "ru" -> host == "ntdtv.ru" || host == "www.ntdtv.ru"
             "ja" -> host == "www.ntdtv.jp" || host == "ntdtv.jp"
             "sv" -> host == "www.ntdtv.se" || host == "ntdtv.se"
-            "es" -> host == "rumble.com" || host == "www.rumble.com"
+            "en", "es", "he" -> host == "rumble.com" || host == "www.rumble.com"
             "vi" -> host == "www.ntdvn.com" || host == "ntdvn.com"
             else -> false
         }
