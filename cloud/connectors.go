@@ -45,7 +45,10 @@ func (feedConnector) Parse(body []byte, source string) []Article {
 			for _,candidate:=range item.Links {if candidate.Rel=="" || candidate.Rel=="alternate" {link=candidate.Href;break}}
 			published:=parseFeedTime(item.Published);if published.IsZero(){published=parseFeedTime(item.Updated)}
 			resolved:=resolveFeedURL(source,link);if resolved=="" || strings.TrimSpace(item.Title)=="" {continue}
-			out=append(out,Article{ID:resolved,Title:strings.TrimSpace(item.Title),Summary:strings.TrimSpace(item.Summary),Author:strings.TrimSpace(item.Author.Name),URL:resolved,Source:source,Published:published,CollectedAt:time.Now().UTC()})
+			platform,kind,mediaURL:="","article",""
+			if u,err:=url.Parse(source); err==nil && (strings.EqualFold(u.Hostname(),"youtube.com") || strings.EqualFold(u.Hostname(),"www.youtube.com")) { platform="youtube"; kind="video"; mediaURL=resolved }
+			thumbnail:=resolveFeedURL(source,item.MediaGroup.Thumbnail.URL)
+			out=append(out,Article{ID:resolved,Title:strings.TrimSpace(item.Title),Summary:strings.TrimSpace(item.Summary),Author:strings.TrimSpace(item.Author.Name),URL:resolved,Source:source,Platform:platform,ResourceType:kind,MediaURL:mediaURL,ThumbnailURL:thumbnail,Published:published,CollectedAt:time.Now().UTC()})
 		}
 	}
 	return out
