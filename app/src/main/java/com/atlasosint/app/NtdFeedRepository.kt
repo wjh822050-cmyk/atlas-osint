@@ -540,6 +540,10 @@ object NtdFeedRepository {
         val path = u.path
         val host = u.host.lowercase(Locale.ROOT)
         if ((host == "t.me" || host == "telegram.me") && Regex("/s/[^/]+/\\d+").containsMatchIn(path)) return true
+        if (host == "ntdtv.ca" && path.length > 1 && !path.startsWith("/category/")) return true
+        if (host == "ntdtv.fr" && path.length > 1 && !path.contains("/page/") && !path.startsWith("/category/")) return true
+        if (host == "ntdtv.co.il" && path.length > 1 && !path.startsWith("/category/")) return true
+        if (host == "www.ntd.com" && path.startsWith("/ntdplus/")) return true
         if ((host == "x.com" || host == "twitter.com") && Regex("/[^/]+/status/\\d+").containsMatchIn(path)) return true
         if ((host == "facebook.com" || host == "www.facebook.com") &&
             (path.contains("/posts/") || path.contains("/videos/") || path.contains("/reel/"))) return true
