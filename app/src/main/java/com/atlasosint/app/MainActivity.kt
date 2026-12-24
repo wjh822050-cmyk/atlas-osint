@@ -194,7 +194,7 @@ class MainActivity : Activity() {
         connection.requestMethod = "GET"
         connection.connectTimeout = 12000
         connection.readTimeout = 15000
-        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.37 Android")
+        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.38 Android")
         connection.setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
         try {
             connection.inputStream.use { input ->
