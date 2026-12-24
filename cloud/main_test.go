@@ -54,3 +54,18 @@ func TestRejectLoopbackIP(t *testing.T) {
 	u, _ := url.Parse("http://127.0.0.1/")
 	if validatePublicURL(u) == nil { t.Fatal("expected loopback address to be rejected") }
 }
+
+func TestManualRefreshBypassesNextFetchScheduleButNotDisabledSources(t *testing.T) {
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	src := Source{URL:"https://example.org/feed", Enabled:true, NextFetchAt:now.Add(time.Hour)}
+	if shouldCollectSource(src, false, now) {
+		t.Fatal("scheduled collection must skip a source whose next-fetch time is in the future")
+	}
+	if !shouldCollectSource(src, true, now) {
+		t.Fatal("manual refresh must force-check enabled sources")
+	}
+	src.Enabled = false
+	if shouldCollectSource(src, true, now) {
+		t.Fatal("manual refresh must not collect disabled sources")
+	}
+}
