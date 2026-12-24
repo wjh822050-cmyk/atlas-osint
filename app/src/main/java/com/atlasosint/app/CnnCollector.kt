@@ -121,7 +121,7 @@ internal object CnnCollector {
                                     val publisher = item["source"].orEmpty().trim()
                                     val rawTitle = item["title"].orEmpty().trim()
                                     val title = rawTitle.replace(Regex("\\s+-\\s+CNN(?:\\s+.*)?$", RegexOption.IGNORE_CASE), "").trim()
-                                    val link = normalizeCnnArticleLink(item["source_url"].orEmpty())
+                                    val link = normalizeGoogleNewsArticleLink(item["link"].orEmpty())
                                     val publishedAt = parseDate(item["pubdate"].orEmpty())
                                     val isCnn = publisher.contains("CNN", ignoreCase = true)
                                     if (isCnn && title.length in 8..300 && link.isNotBlank() && publishedAt > 0L) {
@@ -152,15 +152,19 @@ internal object CnnCollector {
         }
     }
 
-    private fun normalizeCnnArticleLink(value: String): String {
+    /**
+     * Google News RSS source.url is the publisher homepage, not the article URL.
+     * Use the per-item RSS link so every story opens its own indexed article.
+     */
+    private fun normalizeGoogleNewsArticleLink(value: String): String {
         if (value.isBlank()) return ""
         val uri = try { Uri.parse(value) } catch (_: Exception) { return "" }
         val host = uri.host?.lowercase(Locale.ROOT) ?: return ""
-        if (host != "cnn.com" && !host.endsWith(".cnn.com")) return ""
+        if (host != "news.google.com") return ""
         if (!uri.scheme.equals("https", ignoreCase = true) && !uri.scheme.equals("http", ignoreCase = true)) return ""
+        if (!uri.path.orEmpty().startsWith("/rss/articles/") && !uri.path.orEmpty().startsWith("/rss/search")) return ""
         return uri.buildUpon().scheme("https").build().toString()
     }
-
     private fun parseDate(value: String): Long {
         if (value.isBlank()) return 0L
         val format = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss z", Locale.US).apply {
