@@ -171,7 +171,7 @@ internal class MofcomCollector {
                     is org.json.JSONArray -> data.toString(2)
                     else -> data?.toString().orEmpty()
                 }
-                val hasData = dataText.isNotBlank() && dataText != "\\"\\"" && dataText != "null"
+                val hasData = dataText.isNotBlank() && dataText != "\"\"" && dataText != "null"
                 val apiItems = if (hasData) listOf(
                     MofcomItem(seed.label, seed.label, seed.url, dataText.take(1800), 0L)
                 ) else emptyList()
