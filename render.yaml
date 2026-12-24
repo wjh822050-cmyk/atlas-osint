@@ -17,6 +17,8 @@ services:
         value: 12h
       - key: ATLAS_COLLECTION_INTERVAL
         value: 15m
+      - key: ATLAS_COLLECTION_CONCURRENCY
+        value: "100"
       - key: ATLAS_HTTP_TIMEOUT
         value: 20s
     disk:
