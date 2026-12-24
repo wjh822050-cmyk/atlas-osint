@@ -24,51 +24,45 @@ internal data class CnnNewsItem(
  * it does not crawl CNN pages, copy article text, or bypass access controls.
  */
 internal object CnnCollector {
-    private val languages = listOf(
-        "英语" to "en-US",
-        "简体中文" to "zh-CN",
-        "繁体中文" to "zh-TW",
-        "日语" to "ja-JP",
-        "德语" to "de-DE",
-        "法语" to "fr-FR",
-        "西班牙语" to "es-ES",
-        "阿拉伯语" to "ar",
-        "葡萄牙语" to "pt-BR",
-        "俄语" to "ru-RU",
-        "韩语" to "ko-KR",
-        "意大利语" to "it-IT"
+    // CNN's separately published language editions that can be queried by their own domains.
+    private val editions = listOf(
+        "英语" to ("cnn.com" to "en-US"),
+        "西班牙语" to ("cnnespanol.cnn.com" to "es-ES"),
+        "阿拉伯语" to ("arabic.cnn.com" to "ar")
     )
 
+    // Section names and paths follow CNN's current public navigation; no guessed investigation path.
     private val sections = listOf(
-        "世界" to "site:cnn.com/world",
-        "美国" to "site:cnn.com/us",
-        "政治" to "site:cnn.com/politics",
-        "商业" to "site:cnn.com/business",
-        "市场" to "site:cnn.com/markets",
-        "科技" to "site:cnn.com/tech",
-        "健康" to "site:cnn.com/health",
-        "气候" to "site:cnn.com/climate",
-        "科学" to "site:cnn.com/science",
-        "调查报道" to "site:cnn.com/specials/investigations",
-        "观点" to "site:cnn.com/opinions",
-        "视频" to "site:cnn.com/videos",
-        "体育" to "site:cnn.com/sport",
-        "文化与娱乐" to "site:cnn.com/entertainment",
-        "旅游" to "site:cnn.com/travel",
-        "天气" to "site:cnn.com/weather",
-        "非洲" to "site:cnn.com/world/africa",
-        "亚洲" to "site:cnn.com/world/asia",
-        "欧洲" to "site:cnn.com/world/europe",
-        "中东" to "site:cnn.com/world/middle-east",
-        "美洲" to "site:cnn.com/world/americas"
+        "世界" to "world",
+        "美国" to "us",
+        "政治" to "politics",
+        "商业" to "business",
+        "市场" to "markets",
+        "科技" to "tech",
+        "健康" to "health",
+        "气候" to "climate",
+        "科学" to "science",
+        "观点" to "opinion",
+        "视频" to "videos",
+        "体育" to "sports",
+        "文化与娱乐" to "entertainment",
+        "风格" to "style",
+        "旅游" to "travel",
+        "天气" to "weather",
+        "非洲" to "world/africa",
+        "亚洲" to "world/asia",
+        "欧洲" to "world/europe",
+        "中东" to "world/middle-east",
+        "美洲" to "world/americas"
     )
 
     val sources: List<Pair<String, String>> = buildList {
-        languages.forEach { (language, locale) ->
-            add("CNN·全站·$language" to buildFeedUrl("site:cnn.com when:24h", locale))
+        editions.forEach { (language, edition) ->
+            val (domain, locale) = edition
+            add("CNN·全站·$language" to buildFeedUrl("site:$domain when:24h", locale))
         }
-        sections.forEach { (section, query) ->
-            add("CNN·$section" to buildFeedUrl("$query when:24h", "en-US"))
+        sections.forEach { (section, path) ->
+            add("CNN·$section" to buildFeedUrl("site:cnn.com/$path when:24h", "en-US"))
         }
     }.distinctBy { it.second }
 
