@@ -1,104 +1,366 @@
 package com.atlasosint.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import android.widget.*
+import org.json.JSONArray
+import org.json.JSONObject
+import org.jsoup.Jsoup
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * ATLAS OSINT base shell.
- *
- * Source adapters and collection features are intentionally not connected here.
- * The app starts with an empty source registry; later framework work can add
- * source management and pluggable collectors without hard-coding providers.
- */
+private data class Source(val name: String, val url: String, val type: String, val enabled: Boolean = true)
+private data class Entry(val title: String, val url: String, val source: String, val published: Long, val collected: Long)
+
 class MainActivity : Activity() {
+    private val handler = Handler(Looper.getMainLooper())
+    private val pool = Executors.newFixedThreadPool(6)
+    private val sources = mutableListOf<Source>()
+    private val entries = mutableListOf<Entry>()
+    private val sourceViews = mutableMapOf<String, TextView>()
+    private lateinit var root: LinearLayout
+    private lateinit var sourcePanel: LinearLayout
+    private lateinit var timelinePanel: LinearLayout
+    private lateinit var progressText: TextView
+    private lateinit var progressBar: ProgressBar
+    private lateinit var statusText: TextView
     private lateinit var sourceCount: TextView
-    private lateinit var status: TextView
-    private lateinit var refreshButton: Button
-    private lateinit var timeline: LinearLayout
+    private lateinit var timelineCount: TextView
+    private var running = false
+    private val dateFormat = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        loadState()
+        buildUi()
+        renderSources()
+        renderTimeline()
+    }
 
-        val root = LinearLayout(this).apply {
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun label(text: String, size: Float = 14f, bold: Boolean = false): TextView =
+        TextView(this).apply {
+            this.text = text
+            textSize = size
+            if (bold) setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(4), 0, dp(4))
+        }
+
+    private fun buildUi() {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(8))
+            setPadding(dp(16), dp(12), dp(16), dp(8))
         }
+        root.addView(label("ATLAS OSINT", 23f, true))
+        root.addView(label("通用公开信息接入 · 高速采集 · 新旧时间线", 13f))
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        sourceCount = label("来源 0", 14f, true)
+        timelineCount = label("内容 0", 14f, true)
+        top.addView(sourceCount, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(timelineCount, LinearLayout.LayoutParams(0, -2, 1f))
+        val add = Button(this).apply { text = "＋ 接入来源"; setOnClickListener { showAddSource() } }
+        top.addView(add)
+        root.addView(top)
 
-        root.addView(TextView(this).apply {
-            text = "ATLAS OSINT"
-            textSize = 24f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-        })
-        root.addView(TextView(this).apply {
-            text = "公开信息采集平台"
-            textSize = 14f
-            alpha = 0.72f
-            setPadding(0, dp(3), 0, dp(14))
-        })
-
-        val toolbar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        root.addView(label("采集进度", 16f, true))
+        progressText = label("空闲 · 默认高速并发（最多 6 个来源同时采集）", 12f)
+        root.addView(progressText)
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
         }
-        sourceCount = TextView(this).apply {
-            text = "来源：0"
-            textSize = 16f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        }
-        toolbar.addView(sourceCount)
+        root.addView(progressBar, LinearLayout.LayoutParams(-1, dp(8)))
+        statusText = label("等待添加来源。支持 RSS/Atom、JSON/API、XML、网页、Sitemap 和公开文件链接。", 12f)
+        root.addView(statusText)
 
-        refreshButton = Button(this).apply {
-            text = "刷新"
+        val actions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val refresh = Button(this).apply {
+            text = "高速刷新"
+            setOnClickListener { startCollection() }
+        }
+        actions.addView(refresh, LinearLayout.LayoutParams(0, -2, 1f))
+        val stop = Button(this).apply {
+            text = "停止"
             setOnClickListener {
-                status.text = "当前为空壳版本：尚未配置公开信息来源。"
+                running = false
+                statusText.text = "已请求停止；正在结束当前网络请求。"
             }
         }
-        toolbar.addView(refreshButton)
-        root.addView(toolbar)
+        actions.addView(stop, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(actions)
 
-        status = TextView(this).apply {
-            text = "基础框架已就绪 · 等待接入通用来源管理与采集引擎"
-            textSize = 12f
-            alpha = 0.72f
-            setPadding(0, dp(4), 0, dp(10))
-        }
-        root.addView(status)
+        root.addView(label("已接入来源", 16f, true))
+        val sourceScroll = ScrollView(this).apply { layoutParams = LinearLayout.LayoutParams(-1, dp(150)) }
+        sourcePanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sourceScroll.addView(sourcePanel)
+        root.addView(sourceScroll)
 
-        val scroll = ScrollView(this).apply {
+        root.addView(label("信息时间线 · 最新优先", 16f, true))
+        val timelineScroll = ScrollView(this).apply {
             isFillViewport = true
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
         }
-        timeline = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(12), dp(28), dp(12), dp(24))
-        }
-        timeline.addView(TextView(this).apply {
-            text = "当前没有接入任何来源"
-            textSize = 17f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            gravity = Gravity.CENTER
-        })
-        timeline.addView(TextView(this).apply {
-            text = "来源配置、接口适配、采集任务和时间线功能将在通用框架中统一实现。此版本不预置 CNN、联合国或其他来源。"
-            textSize = 13f
-            alpha = 0.72f
-            gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, 0)
-        })
-        scroll.addView(timeline)
-        root.addView(scroll)
-
+        timelinePanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        timelineScroll.addView(timelinePanel)
+        root.addView(timelineScroll)
         setContentView(root)
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun showAddSource() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val name = EditText(this).apply { hint = "来源名称（例如：机构名称）" }
+        val url = EditText(this).apply {
+            hint = "公开入口 URL"
+            inputType = android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        val type = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("自动识别", "RSS/Atom", "JSON/API", "XML", "网页", "Sitemap", "公开文件"))
+        }
+        box.addView(name); box.addView(url); box.addView(type)
+        AlertDialog.Builder(this).setTitle("接入公开信息来源").setView(box)
+            .setPositiveButton("保存") { _, _ ->
+                val n = name.text.toString().trim().ifBlank { url.text.toString().trim() }
+                val u = url.text.toString().trim()
+                if (u.startsWith("https://") || u.startsWith("http://")) {
+                    if (sources.none { it.url == u }) {
+                        sources.add(Source(n, u, type.selectedItem.toString()))
+                        saveState(); renderSources()
+                        statusText.text = "来源已保存：$n"
+                    } else statusText.text = "该来源 URL 已存在"
+                } else statusText.text = "请输入有效的 HTTP/HTTPS 公开入口"
+            }.setNegativeButton("取消", null).show()
+    }
+
+    private fun renderSources() {
+        sourcePanel.removeAllViews()
+        sourceViews.clear()
+        sourceCount.text = "来源 ${sources.size}"
+        if (sources.isEmpty()) sourcePanel.addView(label("尚未添加来源。点击“接入来源”添加公开入口。", 13f))
+        sources.forEach { s ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(6), 0, dp(6))
+            }
+            row.addView(label("${s.name} · ${s.type}", 14f, true))
+            row.addView(label(s.url, 11f))
+            val state = label(if (s.enabled) "待采集" else "已停用", 11f)
+            sourceViews[s.url] = state
+            row.addView(state)
+            val controls = LinearLayout(this)
+            controls.addView(Button(this).apply {
+                text = if (s.enabled) "停用" else "启用"
+                setOnClickListener {
+                    val i = sources.indexOfFirst { it.url == s.url }
+                    if (i >= 0) sources[i] = sources[i].copy(enabled = !sources[i].enabled)
+                    saveState(); renderSources()
+                }
+            })
+            controls.addView(Button(this).apply {
+                text = "删除"
+                setOnClickListener {
+                    sources.removeAll { it.url == s.url }; saveState(); renderSources()
+                }
+            })
+            row.addView(controls)
+            sourcePanel.addView(row)
+            sourcePanel.addView(View(this).apply { setBackgroundColor(0x22000000); layoutParams = LinearLayout.LayoutParams(-1, dp(1)) })
+        }
+    }
+
+    private fun startCollection() {
+        if (running) { statusText.text = "采集任务正在运行"; return }
+        val targets = sources.filter { it.enabled }
+        if (targets.isEmpty()) { statusText.text = "没有启用的来源"; return }
+        running = true
+        progressBar.progress = 0
+        val done = AtomicInteger(0)
+        val total = targets.size
+        var added = 0
+        var failed = 0
+        progressText.text = "正在采集 0/$total · 并发上限 6"
+        statusText.text = "正在连接已配置的公开来源…"
+        targets.forEach { source ->
+            sourceViews[source.url]?.text = "连接中…"
+            pool.submit {
+                try {
+                    val found = collect(source)
+                    synchronized(entries) {
+                        val known = entries.map { it.url }.toHashSet()
+                        val fresh = found.filter { it.url.isNotBlank() && it.url !in known }
+                        entries.addAll(fresh)
+                        added += fresh.size
+                    }
+                    handler.post {
+                        sourceViews[source.url]?.text = "完成 · 新增 ${found.size} 条候选"
+                        renderTimeline()
+                    }
+                } catch (e: Exception) {
+                    synchronized(this) { failed++ }
+                    handler.post { sourceViews[source.url]?.text = "失败 · ${e.message ?: "连接错误"}" }
+                } finally {
+                    val finished = done.incrementAndGet()
+                    handler.post {
+                        progressBar.progress = finished * 100 / total
+                        progressText.text = "采集进度 $finished/$total（${progressBar.progress}%）"
+                        statusText.text = "已完成 $finished/$total · 新增 $added · 失败 $failed"
+                        if (finished == total) {
+                            running = false
+                            saveState()
+                            progressText.text = "本轮完成 · $finished/$total"
+                            statusText.text = "采集结束：新增 $added 条，失败 $failed 个来源。"
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun collect(source: Source): List<Entry> {
+        val connection = (URL(source.url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 12000
+            readTimeout = 20000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "ATLAS-OSINT/0.39 (public-source-collector)")
+            setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/json, application/xml, text/xml, text/html, */*")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            return parseSource(source, body)
+        } finally { connection.disconnect() }
+    }
+
+    private fun parseSource(source: Source, body: String): List<Entry> {
+        val now = System.currentTimeMillis()
+        val out = mutableListOf<Entry>()
+        val doc = Jsoup.parse(body, source.url, org.jsoup.parser.Parser.xmlParser())
+        val type = source.type
+        if (type == "RSS/Atom" || type == "自动识别" || type == "XML" || type == "Sitemap") {
+            val nodes = when {
+                type == "Sitemap" || doc.select("sitemap, url").isNotEmpty() -> doc.select("url, sitemap")
+                else -> doc.select("item, entry")
+            }
+            nodes.forEach { node ->
+                val title = node.selectFirst("title")?.text()?.trim().orEmpty()
+                val link = node.selectFirst("link")?.let { it.attr("href").ifBlank { it.text() } }
+                    ?: node.selectFirst("loc")?.text().orEmpty()
+                val dateText = node.selectFirst("pubDate, published, updated, date")?.text().orEmpty()
+                if (link.isNotBlank() && (title.isNotBlank() || type == "Sitemap")) {
+                    out.add(Entry(title.ifBlank { link }, URL(URL(source.url), link).toString(), source.name,
+                        parseDate(dateText, now), now))
+                }
+            }
+        }
+        if (type == "JSON/API" || (type == "自动识别" && out.isEmpty() && body.trimStart().startsWith("{").or body.trimStart().startsWith("["))) {
+            collectJson(JSONTokenerCompat.parse(body), source, now, out)
+        }
+        if (type == "网页" || (type == "自动识别" && out.isEmpty())) {
+            Jsoup.parse(body, source.url).select("a[href]").forEach { a ->
+                val href = a.absUrl("href")
+                val title = a.text().trim()
+                if (href.startsWith("http") && title.length > 12 && href != source.url) {
+                    out.add(Entry(title, href, source.name, now, now))
+                }
+            }
+        }
+        return out.distinctBy { it.url }.take(500)
+    }
+
+    private fun collectJson(value: Any?, source: Source, now: Long, out: MutableList<Entry>) {
+        when (value) {
+            is JSONArray -> for (i in 0 until value.length()) collectJson(value.opt(i), source, now, out)
+            is JSONObject -> {
+                val title = value.optString("title").ifBlank { value.optString("name") }
+                val link = value.optString("url").ifBlank { value.optString("link") }
+                if (title.isNotBlank() && link.startsWith("http")) out.add(Entry(title, link, source.name, now, now))
+                val keys = value.keys()
+                while (keys.hasNext()) collectJson(value.opt(keys.next()), source, now, out)
+            }
+        }
+    }
+
+    private fun parseDate(value: String, fallback: Long): Long {
+        if (value.isBlank()) return fallback
+        val patterns = listOf("EEE, dd MMM yyyy HH:mm:ss zzz", "yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd")
+        for (p in patterns) try { return SimpleDateFormat(p, Locale.US).parse(value)?.time ?: continue } catch (_: Exception) {}
+        return fallback
+    }
+
+    private fun renderTimeline() {
+        timelinePanel.removeAllViews()
+        val sorted = entries.sortedByDescending { if (it.published > 0) it.published else it.collected }
+        timelineCount.text = "内容 ${sorted.size}"
+        if (sorted.isEmpty()) {
+            timelinePanel.addView(label("时间线暂时为空。采集到的新内容会自动显示在这里。", 13f))
+            return
+        }
+        sorted.take(1000).forEach { item ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(8), 0, dp(8))
+            }
+            card.addView(label(item.title, 14f, true))
+            card.addView(label("${item.source} · 发布时间 ${dateFormat.format(Date(item.published))}", 11f))
+            card.addView(label("采集时间 ${dateFormat.format(Date(item.collected))}", 10f))
+            card.addView(TextView(this).apply {
+                text = item.url
+                textSize = 11f
+                setTextColor(0xff1769aa.toInt())
+                setOnClickListener {
+                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(item.url)))
+                }
+            })
+            timelinePanel.addView(card)
+            timelinePanel.addView(View(this).apply { setBackgroundColor(0x22000000); layoutParams = LinearLayout.LayoutParams(-1, dp(1)) })
+        }
+    }
+
+    private fun saveState() {
+        val sourceArray = JSONArray()
+        sources.forEach { sourceArray.put(JSONObject().put("name", it.name).put("url", it.url).put("type", it.type).put("enabled", it.enabled)) }
+        val entryArray = JSONArray()
+        entries.forEach { entryArray.put(JSONObject().put("title", it.title).put("url", it.url).put("source", it.source).put("published", it.published).put("collected", it.collected)) }
+        getSharedPreferences("atlas_store", MODE_PRIVATE).edit()
+            .putString("sources", sourceArray.toString()).putString("entries", entryArray.toString()).apply()
+    }
+
+    private fun loadState() {
+        val prefs = getSharedPreferences("atlas_store", MODE_PRIVATE)
+        try {
+            val a = JSONArray(prefs.getString("sources", "[]"))
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                sources.add(Source(o.optString("name"), o.optString("url"), o.optString("type"), o.optBoolean("enabled", true)))
+            }
+            val e = JSONArray(prefs.getString("entries", "[]"))
+            for (i in 0 until e.length()) {
+                val o = e.getJSONObject(i)
+                entries.add(Entry(o.optString("title"), o.optString("url"), o.optString("source"), o.optLong("published"), o.optLong("collected")))
+            }
+        } catch (_: Exception) { }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (isFinishing) pool.shutdownNow()
+    }
+}
+
+private object JSONTokenerCompat {
+    fun parse(text: String): Any = if (text.trimStart().startsWith("[")) JSONArray(text) else JSONObject(text)
 }
