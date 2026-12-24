@@ -154,9 +154,7 @@ func (s *State) crawlPages(ctx context.Context) {
 				resourceType := "article"
 				if mediaURL != "" || thumbnailURL != "" { resourceType = "media" }
 				article := Article{ID: task.URL, Title: title, Summary: summary, Body: text, URL: task.URL, Source: u.Scheme + "://" + u.Host, ResourceType: resourceType, MediaURL: mediaURL, ThumbnailURL: thumbnailURL, Language: language, CollectedAt: time.Now().UTC()}
-				s.mu.Lock()
-				if _, exists := s.articles[article.ID]; !exists { s.articles[article.ID] = article; s.persist("articles.jsonl", article) }
-				s.mu.Unlock()
+				if _, err := s.saveArticle(article); err != nil { log.Printf("store crawled article %s: %v", article.URL, err) }
 			}
 			if task.Depth < maxDepth {
 				u, _ := url.Parse(task.URL)
