@@ -26,6 +26,5 @@ android {
 }
 
 dependencies {
-    implementation("org.jsoup:jsoup:1.21.1")
     testImplementation("junit:junit:4.13.2")
 }
