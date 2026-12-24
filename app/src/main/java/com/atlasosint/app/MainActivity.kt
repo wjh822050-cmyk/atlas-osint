@@ -34,7 +34,7 @@ private data class NewsItem(
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(5)
-    private val configuredFeeds = (CentralNewsCollector.allSources + UNCollector.sources + UNCollector.rssSources + UNAdvancedCollector.sources).map { FeedSource(it.first, it.second) }
+    private val configuredFeeds = (CentralNewsCollector.allSources + UNCollector.sources + UNCollector.rssSources + UNAdvancedCollector.sources + listOf(LiveuamapCollector.source)).map { FeedSource(it.first, it.second) }
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "联合国中文站目录 + 九种语言新闻RSS + 数字图书馆OAI + UNdata统计目录 · 手动刷新"
+            text = "联合国公开来源 + Liveuamap全球地区与主题事件目录 · 手动刷新"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("联合国来源已纳入：中文官网全站索引及机构/新闻/文件目录；联合国新闻九种语言公开RSS；数字图书馆OAI-PMH公开记录（最近60天，最多12页）；UNdata SDMX数据流目录。统一手动刷新、去重、按可识别发布时间排序。仅采集无需登录即可访问的公开元数据与原文链接，不绕过访问控制。历史档案全量回溯、所有UN系统机构独立站点及各数据流观测值不等于已全部下载。")
+        addMessage("Liveuamap已纳入：手动刷新时读取公开首页，动态发现其公开地区与主题页面，并采集各页面可见事件条目的标题、时间和Liveuamap原文链接。统一时间线、去重、按可识别发布时间排序；标注来源Liveuamap。第三方社交平台图片/视频及受原平台条款约束的内容不复制；不调用收费API、不登录、不绕过访问控制。")
     }
 
     private fun loadFeeds() {
@@ -144,7 +144,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun fetchFeed(source: FeedSource): List<NewsItem> {
+    private fun fetchFeed(source: FeedSource): List<NewsItem> {\n        if (source.url == LiveuamapCollector.HOME_URL) {\n            return LiveuamapCollector.fetchAll().map { item ->\n                NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)\n            }\n        }
         if (UNCollector.sources.any { it.second == source.url }) {
             return UNCollector.fetch(source.name, source.url).map { item ->
                 NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)
