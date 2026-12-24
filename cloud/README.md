@@ -22,10 +22,10 @@ The service binds to 127.0.0.1:8080 on the host by default. Put a TLS reverse pr
 ## Current integrated capabilities
 
 - Cloud-hosted process independent of the Android app lifecycle.
-- Persistent source and article JSONL storage in a named volume.
+- Persistent source registry plus indexed SQLite article storage in a named volume; legacy article JSONL is imported once into SQLite on first startup.
 - Durable append-only crawler task journal with crash recovery, bounded retries, exponential backoff and dead-letter state.
 - Per-site request scheduling persisted across restarts and cancellation-aware waits.
-- Scheduled discovery and collection loops.
+- Scheduled discovery and collection loops, plus a non-blocking `POST /api/v1/refresh` endpoint that returns immediately and prevents overlapping manual refresh requests.\n- Bounded concurrent source collection (default 6 workers, configurable up to 16) with a shared collection lease so scheduled and manual runs do not overlap.
 - Seeded bootstrap domains, HTML RSS/Atom autodiscovery.
 - Extensible source connector registry for RSS, Atom, JSON Feed, generic JSON API documents, embedded JSON-LD, CSV datasets, iCalendar events, HTML pages and Sitemap crawling.
 - Specialized public API adapters for the US government CKAN catalog, World Bank indicator API, Crossref, OpenAlex, USGS GeoJSON, NASA EONET, Mastodon, Bluesky, Reddit public JSON feeds and PeerTube public video APIs.
@@ -34,10 +34,10 @@ The service binds to 127.0.0.1:8080 on the host by default. Put a TLS reverse pr
 - Bounded response size, request timeout, redirect limit and private/local IP rejection.
 - Per-source health registry with last success/attempt, HTTP status, ETag/Last-Modified, consecutive failures, exponential retry backoff and next fetch time.
 - Conditional HTTP requests (ETag/Last-Modified), bounded API pagination and persisted historical backfill cursors.
-- Paginated timeline endpoint (`limit`/`offset`) and source inventory endpoint (`GET /api/v1/sources`).
+- Indexed keyset/cursor timeline pagination (`limit`/`cursor`) backed by a `(sort_ns, id)` index; page reads load only the requested 50-item batch by default. Source inventory remains available at `GET /api/v1/sources`.
 - Catalog resource expansion from CKAN package search results; World Bank, Crossref, OpenAlex, Reddit, Bluesky and PeerTube-style cursor/offset pagination where the API exposes it.
 - Historical backfill advances at most 10 pages per source per collection cycle; the continuation URL is persisted so a restart resumes from the next page.
-- Android client now reads the cloud timeline API, displays the chronological feed, opens source URLs, supports older-page loading and refreshes the cloud view every 60 seconds. Its HTTPS base URL remains deliberately blank until a real server endpoint is configured.
+- Android client reads the cloud timeline API using stable cursor pagination, displays the chronological feed, opens source URLs, loads older pages on demand, and asks the cloud service to start a non-blocking collection run when the user taps Refresh. The 60-second timer only refreshes the visible timeline. Its HTTPS base URL remains deliberately blank until a real server endpoint is configured.
 - Health endpoint, container restart policy and CI tests.
 
 ## Important scope boundary
