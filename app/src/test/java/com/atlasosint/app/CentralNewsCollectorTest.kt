@@ -34,7 +34,18 @@ class CentralNewsCollectorTest {
         assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://netzero.cna.com.tw/" })
         assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://howlife.cna.com.tw/" })
         assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://newsworld.com.tw/" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://newsworld.com.tw/list/4906/" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://newsworld.com.tw/list/4910/" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://newsworld.com.tw/list/5023/" })
         assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://www.cna.com.tw/about/open.aspx" })
+    }
+
+    @Test
+    fun publicIndexPagesIncludeGlobalCentralCategoriesAndHowLife() {
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://newsworld.com.tw/list/4907/" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://newsworld.com.tw/list/5132/" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://howlife.cna.com.tw/" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://www.cna.com.tw/culture/" })
     }
 
     @Test

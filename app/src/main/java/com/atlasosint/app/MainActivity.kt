@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "中央社全公开目录：11类RSS、Atom、播客、影音、多语言及专题平台 · 手动刷新"
+            text = "中央社全公开目录：RSS、Atom、播客、影音、多语言、全球中央及专题平台 · 手动刷新"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -184,7 +184,7 @@ class MainActivity : Activity() {
         connection.requestMethod = "GET"
         connection.connectTimeout = 12000
         connection.readTimeout = 15000
-        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.32 Android")
+        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.33 Android")
         connection.setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
         try {
             connection.inputStream.use { input ->

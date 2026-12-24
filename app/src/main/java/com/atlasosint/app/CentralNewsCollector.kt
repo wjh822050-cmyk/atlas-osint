@@ -118,6 +118,17 @@ internal object CentralNewsCollector {
         "中央通訊社·好生活·地方" to "https://howlife.cna.com.tw/local",
         "中央通訊社·文化+" to "https://www.cna.com.tw/culture/",
         "中央通訊社·全球中央" to "https://newsworld.com.tw/",
+        "中央通訊社·全球中央·封面故事" to "https://newsworld.com.tw/list/4906/",
+        "中央通訊社·全球中央·財經焦點" to "https://newsworld.com.tw/list/4907/",
+        "中央通訊社·全球中央·開箱地球村" to "https://newsworld.com.tw/list/4908/",
+        "中央通訊社·全球中央·旅遊新視界" to "https://newsworld.com.tw/list/4909/",
+        "中央通訊社·全球中央·行走台灣" to "https://newsworld.com.tw/list/5077/",
+        "中央通訊社·全球中央·名家視角" to "https://newsworld.com.tw/list/4911/",
+        "中央通訊社·全球中央·品牌敘事" to "https://newsworld.com.tw/list/4912/",
+        "中央通訊社·全球中央·新趨勢" to "https://newsworld.com.tw/list/4913/",
+        "中央通訊社·全球中央·Newsworld" to "https://newsworld.com.tw/list/5132/",
+        "中央通訊社·全球中央·住台代表趣" to "https://newsworld.com.tw/list/5023/",
+        "中央通訊社·全球中央·雙語文章" to "https://newsworld.com.tw/list/4910/",
 
         "中央社訊息平台·中文稿" to "https://www.cna.com.tw/postwrite/chinese",
         "中央社訊息平台·英文稿" to "https://www.cna.com.tw/postwrite/english",
@@ -225,14 +236,14 @@ internal object CentralNewsCollector {
             val link = normalizePublicIndexUrl(anchor.absUrl("href"), sourceUrl)
             if (link.isBlank()) continue
 
-            val title = anchor.selectFirst("h1, h2, h3, h4, .itemTitle, .swiperTitle, .title, .nav-caption p, .key-link-text")
+            val title = anchor.selectFirst("h1, h2, h3, h4, .itemTitle, .swiperTitle, .title, .nav-caption p, .key-link-text, .art-title, .feat-title, .h-card-title, .instant-text")
                 ?.text()?.replace(Regex("\\s+"), " ")?.trim()
                 .orEmpty()
                 .ifBlank { anchor.attr("title").trim() }
                 .ifBlank { anchor.text().replace(Regex("\\s+"), " ").trim() }
-            if (title.length !in 4..260) continue
+            if (title.length !in 5..260 || title in setOf("閱讀全文", "Read more", "更多")) continue
 
-            val dateNode = anchor.selectFirst("time, .time, .date, .datetime, .publishTime, .publishDate, .key-link-date, .dateTime")
+            val dateNode = anchor.selectFirst("time, .time, .date, .datetime, .publishTime, .publishDate, .key-link-date, .dateTime, .art-meta, .feat-meta, .h-card-date")
             val dateText = buildString {
                 if (dateNode != null) {
                     append(dateNode.attr("datetime")).append(" ")
@@ -240,21 +251,26 @@ internal object CentralNewsCollector {
                 }
                 if (isBlank()) append(anchor.text())
             }
-            var publishedAt = parseFlexibleDate(findDateText(dateText))
+            var effectiveDateText = findDateText(dateText)
+            var publishedAt = parseFlexibleDate(effectiveDateText)
             if (publishedAt <= 0L) {
                 val parent = generateSequence(anchor as Element?) { it.parent() }
                     .drop(1)
                     .take(5)
                     .firstOrNull { node -> node.text().length <= 2200 && findDateText(node.text()).isNotBlank() }
-                if (parent != null) publishedAt = parseFlexibleDate(findDateText(parent.text()))
+                if (parent != null) {
+                    effectiveDateText = findDateText(parent.text())
+                    publishedAt = parseFlexibleDate(effectiveDateText)
+                }
             }
+            if (publishedAt <= 0L) publishedAt = parseDateFromLink(link)
 
             val item = CentralNewsItem(
                 title = title,
                 link = link,
                 summary = "",
                 publishedAt = publishedAt,
-                hasPublishedTime = publishedAt > 0L && Regex("\\d{1,2}:\\d{2}").containsMatchIn(dateText)
+                hasPublishedTime = publishedAt > 0L && Regex("\\d{1,2}:\\d{2}").containsMatchIn(effectiveDateText)
             )
             val existing = results[link]
             if (existing == null || (existing.publishedAt <= 0L && item.publishedAt > 0L)) {
@@ -270,11 +286,15 @@ internal object CentralNewsCollector {
         val source = try { java.net.URI(sourceUrl) } catch (_: Exception) { return "" }
         val host = uri.host?.lowercase(Locale.ROOT) ?: return ""
         val sourceHost = source.host?.lowercase(Locale.ROOT) ?: return ""
-        if (uri.scheme !in setOf("http", "https") || host != sourceHost) return ""
         val path = uri.path.orEmpty()
+        val howLifeCrossHostArticle = sourceHost == "howlife.cna.com.tw" &&
+            (host == "www.cna.com.tw" || host == "cna.com.tw") &&
+            path.matches(Regex("^/news/[^/]+/\\d+\\.aspx$"))
+        if (uri.scheme !in setOf("http", "https") || (host != sourceHost && !howLifeCrossHostArticle)) return ""
         if (path.isBlank()) return ""
 
         val allowed = when {
+            howLifeCrossHostArticle -> true
             host == "www.cna.com.tw" -> {
                 path.matches(Regex("^/postwrite/(chi|eng)/\\d+$")) ||
                 path.matches(Regex("^/business/(chinese|english)/\\d+$")) ||
@@ -305,6 +325,13 @@ internal object CentralNewsCollector {
             Regex("\\d{4}年\\d{1,2}月\\d{1,2}日(?:\\s*\\d{1,2}:\\d{2})?")
         )
         return patterns.firstNotNullOfOrNull { it.find(value)?.value }.orEmpty()
+    }
+
+    private fun parseDateFromLink(value: String): Long {
+        val path = try { java.net.URI(value).path.orEmpty() } catch (_: Exception) { return 0L }
+        val dateId = Regex("20\\d{6}").find(path)?.value ?: return 0L
+        val dateText = dateId.substring(0, 4) + "/" + dateId.substring(4, 6) + "/" + dateId.substring(6, 8)
+        return parseFlexibleDate(dateText)
     }
 
     private fun parseFlexibleDate(value: String): Long {
