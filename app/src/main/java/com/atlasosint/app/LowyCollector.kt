@@ -1,14 +1,5 @@
 package com.atlasosint.app
 
-import org.jsoup.Jsoup
-import org.jsoup.nodes.Element
-import java.net.URI
-import java.text.ParsePosition
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
-
 internal data class LowyPublicItem(
     val title: String,
     val link: String,
@@ -17,171 +8,51 @@ internal data class LowyPublicItem(
     val hasPublishedTime: Boolean
 )
 
+/**
+ * Lowy Institute's published Terms of Use prohibit systematic copying/downloading
+ * of site content without permission. Until an authorised feed/API or permission
+ * is available, expose official source links only; do not crawl or mirror articles.
+ */
 internal object LowyCollector {
     private const val BASE = "https://www.lowyinstitute.org"
 
-    // Official public discovery pages and the Institute's public interactive research products.
     val sources = listOf(
-        "Lowy Institute·研究总览" to "$BASE/research",
-        "Lowy Institute·全部出版物" to "$BASE/publications",
-        "Lowy Institute·主题目录" to "$BASE/topics",
-        "Lowy Institute·The Interpreter评论" to "$BASE/the-interpreter",
-        "Lowy Institute·The Interpreter历史档案" to "$BASE/the-interpreter/archive",
-        "Lowy Institute·活动与会议" to "$BASE/events",
-        "Lowy Institute·公开视频" to "$BASE/videos",
-        "Lowy Institute·播客" to "$BASE/podcasts",
-        "Lowy Institute·演讲" to "$BASE/speeches",
-        "Lowy Institute·外部发表作品" to "$BASE/external-publications",
-        "Lowy Institute·研究项目" to "$BASE/research/programs-projects",
-        "Lowy Institute·专家与人员" to "$BASE/people",
-        "Lowy Institute·亚洲实力指数" to "$BASE/asia-power-index",
-        "Lowy Institute·民意调查" to "$BASE/lowy-institute-poll",
-        "Lowy Institute·太平洋援助地图" to "$BASE/pacific-aid-map",
-        "Lowy Institute·东南亚援助地图" to "$BASE/southeast-asia-aid-map",
-        "Lowy Institute·全球外交指数" to "$BASE/global-diplomacy-index",
-        "Lowy Institute·东南亚影响力指数" to "$BASE/southeast-asia-influence-index",
-        "Lowy Institute·亚洲实力指数数据平台" to "https://power.lowyinstitute.org/"
+        "Lowy Institute·官方公开资源入口（仅导航）" to BASE
     )
 
-    private val landingResources = setOf(
-        "/asia-power-index", "/lowy-institute-poll", "/pacific-aid-map",
-        "/southeast-asia-aid-map", "/global-diplomacy-index",
-        "/southeast-asia-influence-index"
+    private val publicResources = listOf(
+        Triple("研究总览与研究项目", "$BASE/research", "外交政策、国防安全、地区地缘政治、国际经济、气候能源与全球治理研究。"),
+        Triple("全部出版物与研究报告", "$BASE/publications", "研究报告、政策简报、分析文章与数据快照的官方目录。"),
+        Triple("国家、地区与议题目录", "$BASE/topics", "国家与地区、冲突战争、国防安全、外交、情报安全、贸易投资等主题入口。"),
+        Triple("The Interpreter 时事评论", "$BASE/the-interpreter", "Lowy 专家及外部作者对国际事件的评论与分析。"),
+        Triple("The Interpreter 历史档案", "$BASE/the-interpreter/archive", "历史评论文章目录。"),
+        Triple("活动、会议与活动回放", "$BASE/events", "公开活动、政策讨论、会议和活动回放。"),
+        Triple("公开视频与访谈", "$BASE/videos", "公开活动录像、专家访谈与研究解读。"),
+        Triple("播客与音频节目", "$BASE/podcasts", "Conversations、Development Futures、Pacific Change Makers 等节目入口。"),
+        Triple("专家演讲", "$BASE/speeches", "Lowy 专家公开演讲及相关材料。"),
+        Triple("外部发表与媒体提及", "$BASE/external-publications", "Lowy 专家在其他媒体发表的文章及公开报道目录。"),
+        Triple("新闻办公室与媒体声明", "$BASE/newsroom", "媒体声明、专家评论联络与新闻发布。"),
+        Triple("研究项目与机构计划", "$BASE/research/programs-projects", "中国与东亚、国际安全、东南亚、太平洋岛国等研究项目。"),
+        Triple("专家与人员目录", "$BASE/people", "研究人员、专家及机构人员公开资料。"),
+        Triple("亚洲实力指数", "$BASE/asia-power-index", "亚洲国家与地区实力、资源、影响力及年度变化研究。"),
+        Triple("亚洲实力指数交互数据平台", "https://power.lowyinstitute.org/", "亚洲实力指数排名、指标、国家比较和历史数据交互平台。"),
+        Triple("Lowy Institute 民意调查", "$BASE/lowy-institute-poll", "澳大利亚公众对外交政策与国际事务的民意调查。"),
+        Triple("太平洋援助地图", "$BASE/pacific-aid-map", "太平洋地区援助与发展资金信息项目。"),
+        Triple("东南亚援助地图", "$BASE/southeast-asia-aid-map", "东南亚地区援助与发展资金信息项目。"),
+        Triple("全球外交指数", "$BASE/global-diplomacy-index", "全球外交网络与各国外交存在情况研究。"),
+        Triple("东南亚影响力指数", "$BASE/southeast-asia-influence-index", "东南亚地区国家影响力相关研究与数据项目。"),
+        Triple("Lowy Institute 使用条款", "$BASE/terms-use", "核对网站内容使用、复制、下载与存储限制。"),
+        Triple("The Interpreter 内容条款", "$BASE/interpreter-terms-use-content-supply-terms", "核对评论栏目单独适用的内容与使用限制。")
     )
 
-    private val allowedHosts = setOf(
-        "lowyinstitute.org", "www.lowyinstitute.org", "power.lowyinstitute.org",
-        "youtube.com", "www.youtube.com", "youtu.be",
-        "open.spotify.com", "podcasts.apple.com", "soundcloud.com"
-    )
-
-    fun fetch(sourceName: String, sourceUrl: String): List<LowyPublicItem> {
-        val results = linkedMapOf<String, LowyPublicItem>()
-        var pageUrl = sourceUrl
-        var pageCount = 0
-
-        while (pageUrl.isNotBlank() && pageCount < 4) {
-            pageCount++
-            val document = Jsoup.connect(pageUrl)
-                .userAgent("ATLAS-OSINT/0.37 Android")
-                .header("Accept", "text/html,application/xhtml+xml")
-                .timeout(18000)
-                .followRedirects(true)
-                .get()
-
-            val sourceUri = URI(pageUrl)
-            val sourcePath = sourceUri.path.orEmpty().trimEnd('/').ifBlank { "/" }
-            if (pageCount == 1 && sourceUri.host == "power.lowyinstitute.org") {
-                val title = document.selectFirst("h1")?.text()?.trim().orEmpty().ifBlank { "Asia Power Index data platform" }
-                val summary = document.selectFirst("meta[name=description]")?.attr("content")?.trim().orEmpty()
-                results[sourceUrl] = LowyPublicItem(title, sourceUrl, summary.take(700), 0L, false)
-            } else if (pageCount == 1 && sourcePath in landingResources) {
-                val title = document.selectFirst("h1")?.text()?.trim().orEmpty()
-                val summary = document.selectFirst("meta[name=description]")?.attr("content")?.trim().orEmpty()
-                if (title.isNotBlank()) {
-                    results[sourceUrl] = LowyPublicItem(title, sourceUrl, summary.take(700), 0L, false)
-                }
-            }
-
-            val anchors = document.select("main a[href], article a[href], [role=main] a[href]")
-                .ifEmpty { document.select("a[href]") }
-            for (anchor in anchors) {
-                val link = normalizeLink(anchor.absUrl("href")) ?: continue
-                if (link == normalizeLink(sourceUrl)) continue
-                val title = anchor.text().replace(Regex("\\s+"), " ").trim()
-                    .ifBlank { anchor.attr("aria-label").trim() }
-                    .ifBlank { anchor.attr("title").trim() }
-                    .ifBlank { anchor.selectFirst("img[alt]")?.attr("alt")?.trim().orEmpty() }
-                if (title.length < 12 || isNavigationOrTaxonomy(link)) continue
-
-                val card = anchor.parents().firstOrNull {
-                    it.tagName() in setOf("article", "li") ||
-                        it.classNames().any { name -> name.contains("card") || name.contains("teaser") || name.contains("result") || name.contains("publication") }
-                } ?: anchor.parent()
-                val cardText = card?.text()?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
-                val dateText = findDateText(cardText)
-                val publishedAt = parseDate(dateText)
-                val summary = cardText
-                    .replace(title, "")
-                    .replace(dateText, "")
-                    .replace(Regex("\\s+"), " ")
-                    .trim()
-                    .take(700)
-
-                val item = LowyPublicItem(title.take(400), link, summary, publishedAt, false)
-                val old = results[link]
-                if (old == null || (old.publishedAt == 0L && item.publishedAt > 0L) ||
-                    (old.summary.isBlank() && item.summary.isNotBlank())) {
-                    results[link] = item
-                }
-            }
-
-            // Follow only an explicit public pagination link, with a strict per-source bound.
-            val next = document.selectFirst("a[rel=next], a[aria-label*=Next], a[aria-label*=next]")
-                ?.absUrl("href")
-                ?.let { normalizeLink(it) }
-                .orEmpty()
-            pageUrl = if (next.isNotBlank() && next != normalizeLink(sourceUrl) && pageCount < 4) next else ""
+    fun fetch(sourceName: String, sourceUrl: String): List<LowyPublicItem> =
+        publicResources.map { (title, link, description) ->
+            LowyPublicItem(
+                title = "Lowy Institute｜$title",
+                link = link,
+                summary = "$description 这是官方导航入口，不代表已自动采集该栏目文章或数据全文。",
+                publishedAt = 0L,
+                hasPublishedTime = false
+            )
         }
-        return results.values.toList()
-    }
-
-    private fun normalizeLink(value: String): String? {
-        if (value.isBlank()) return null
-        val uri = try { URI(value) } catch (_: Exception) { return null }
-        val host = uri.host?.lowercase(Locale.ROOT) ?: return null
-        if (uri.scheme !in setOf("http", "https") || host !in allowedHosts) return null
-        if (uri.path.orEmpty().endsWith(".pdf", ignoreCase = true)) {
-            return uri.toASCIIString().let { if (it.startsWith("http://")) "https://" + it.substringAfter("://") else it }
-        }
-        if (uri.path.orEmpty().isBlank()) return uri.toASCIIString()
-        val clean = URI(
-            "https",
-            null,
-            host,
-            -1,
-            uri.path,
-            uri.query,
-            null
-        ).toASCIIString()
-        return clean
-    }
-
-    private fun isNavigationOrTaxonomy(link: String): Boolean {
-        val uri = try { URI(link) } catch (_: Exception) { return true }
-        val path = uri.path.orEmpty().trimEnd('/').ifBlank { "/" }
-        if (path == "/" || path in landingResources) return true
-        if (path in setOf(
-                "/research", "/publications", "/topics", "/the-interpreter",
-                "/the-interpreter/archive", "/events", "/videos", "/podcasts",
-                "/speeches", "/external-publications", "/research/programs-projects",
-                "/people", "/search", "/about", "/privacy", "/terms"
-            )) return true
-        if (path.startsWith("/topics/") || path.startsWith("/people/") ||
-            path.startsWith("/tag/") || path.startsWith("/category/")) return true
-        return false
-    }
-
-    private fun findDateText(value: String): String {
-        val patterns = listOf(
-            Regex("\\b\\d{1,2}\\s+[A-Za-z]{3,9}\\s+20\\d{2}\\b"),
-            Regex("\\b[A-Za-z]{3,9}\\s+\\d{1,2},?\\s+20\\d{2}\\b"),
-            Regex("\\b20\\d{2}-\\d{2}-\\d{2}\\b")
-        )
-        return patterns.firstNotNullOfOrNull { it.find(value)?.value }.orEmpty()
-    }
-
-    private fun parseDate(value: String): Long {
-        if (value.isBlank()) return 0L
-        val patterns = listOf("d MMMM yyyy", "d MMM yyyy", "MMMM d, yyyy", "MMM d, yyyy", "yyyy-MM-dd")
-        for (pattern in patterns) {
-            val format = SimpleDateFormat(pattern, Locale.ENGLISH).apply {
-                isLenient = false
-                timeZone = TimeZone.getTimeZone("UTC")
-            }
-            val parsed = format.parse(value, ParsePosition(0))
-            if (parsed != null) return parsed.time
-        }
-        return 0L
-    }
 }
