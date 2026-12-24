@@ -155,7 +155,11 @@ class MainActivity : Activity() {
                 NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt)
             }
         }
-        if (source.name.startsWith("CNN·")) {\n            return CnnCollector.fetch(source.name, source.url).map { item ->\n                NewsItem(source.name, item.title, item.link, "", item.publishedAt)\n            }\n        }\n        if (source.url.contains("news.google.com/rss/search")) {
+        if (source.name.startsWith("CNN·")) {
+            return CnnCollector.fetch(source.name, source.url).map { item ->
+                NewsItem(source.name, item.title, item.link, "", item.publishedAt)
+            }
+        }\n        if (source.url.contains("news.google.com/rss/search")) {
             return ReutersCollector.fetch(source.name, source.url).map { item ->
                 NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt)
             }
