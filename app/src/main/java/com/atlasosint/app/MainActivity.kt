@@ -159,7 +159,8 @@ class MainActivity : Activity() {
             return CnnCollector.fetch(source.name, source.url).map { item ->
                 NewsItem(source.name, item.title, item.link, "", item.publishedAt)
             }
-        }\n        if (source.url.contains("news.google.com/rss/search")) {
+        }
+        if (source.url.contains("news.google.com/rss/search")) {
             return ReutersCollector.fetch(source.name, source.url).map { item ->
                 NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt)
             }
