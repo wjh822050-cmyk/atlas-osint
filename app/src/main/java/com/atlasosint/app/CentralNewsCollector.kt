@@ -44,6 +44,8 @@ internal object CentralNewsCollector {
     const val podcastFeed = "https://feed.firstory.me/rss/user/ckr5rwe5o9zaj0812nm4bz3ak"
     val podcastSources = listOf("中央社好POD·全部節目" to podcastFeed)
 
+    const val googleNewsSitemap = "https://www.cna.com.tw/GoogleNewsSitemap_fromRemote_cfp.xml"
+
     val videoIndexPages = listOf(
         "中央通訊社·影音·首頁" to "https://www.cna.com.tw/video",
         "中央通訊社·影音·最新影片" to "https://www.cna.com.tw/video/latest",
@@ -154,7 +156,8 @@ internal object CentralNewsCollector {
     )
 
     val publicIndexUrls = publicIndexPages.map { it.second }
-    val allSources = sources + atomFeeds + podcastSources + videoIndexPages + publicIndexPages
+    val allSources = sources + atomFeeds + podcastSources + videoIndexPages + publicIndexPages +
+        listOf("中央通訊社·全站文章索引（Google News Sitemap）" to googleNewsSitemap)
 
     fun fetchPodcastFeed(sourceName: String, sourceUrl: String): List<CentralNewsItem> {
         val connection = URL(sourceUrl).openConnection() as HttpURLConnection
@@ -339,14 +342,14 @@ internal object CentralNewsCollector {
         return patterns.firstNotNullOfOrNull { it.find(value)?.value }.orEmpty()
     }
 
-    private fun parseDateFromLink(value: String): Long {
+    internal fun parseDateFromLink(value: String): Long {
         val path = try { java.net.URI(value).path.orEmpty() } catch (_: Exception) { return 0L }
         val dateId = Regex("20\\d{6}").find(path)?.value ?: return 0L
         val dateText = dateId.substring(0, 4) + "/" + dateId.substring(4, 6) + "/" + dateId.substring(6, 8)
         return parseFlexibleDate(dateText)
     }
 
-    private fun parseFlexibleDate(value: String): Long {
+    internal fun parseFlexibleDate(value: String): Long {
         if (value.isBlank()) return 0L
         val normalized = value.replace("上午", "AM").replace("下午", "PM")
             .replace(Regex("\\s+"), " ").trim()

@@ -69,4 +69,21 @@ class CentralNewsCollectorTest {
     fun everyRegisteredSourceUrlIsUnique() {
         assertEquals(CentralNewsCollector.allSources.size, CentralNewsCollector.allSources.map { it.second }.distinct().size)
     }
+    @Test
+    fun includesTheOfficialFullNewsSitemapAsOneIndexSource() {
+        assertTrue(CentralNewsCollector.allSources.any { it.second == CentralNewsCollector.googleNewsSitemap })
+        assertEquals(110, CentralNewsCollector.allSources.size)
+    }
+
+    @Test
+    fun acceptsCnaNewsUrlsFromTheOfficialSitemapAndRejectsForeignHosts() {
+        assertEquals("https://www.cna.com.tw/news/aopl/202612240156.aspx",
+            CnaSitemapCollector.normalizeSitemapArticleUrl("https://www.cna.com.tw/news/aopl/202612240156.aspx"))
+        assertEquals("https://www.cna.com.tw/newsworld/article/20261224n008/",
+            CnaSitemapCollector.normalizeSitemapArticleUrl("https://www.cna.com.tw/newsworld/article/20261224n008/"))
+        assertEquals("https://netzero.cna.com.tw/news/202612210291/",
+            CnaSitemapCollector.normalizeSitemapArticleUrl("https://netzero.cna.com.tw/news/202612210291/"))
+        assertEquals("", CnaSitemapCollector.normalizeSitemapArticleUrl("https://example.com/news/aopl/202612240156.aspx"))
+    }
+
 }
