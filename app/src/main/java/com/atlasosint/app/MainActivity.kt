@@ -34,7 +34,7 @@ private data class NewsItem(
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(5)
-    private val configuredFeeds = (MofcomCollector.sources + CentralNewsCollector.sources + ReutersCollector.sources).map { FeedSource(it.first, it.second) }
+    private val configuredFeeds = emptyList<FeedSource>()
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "商务部、中央社与路透社公开信息 · 手动刷新"
+            text = "来源已清空 · 手动刷新机制保留"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("已接入商务部官方栏目、中央社重点栏目，以及路透社世界、商业、市场、科技、法律信息。点击“刷新”手动采集。")
+        addMessage("当前没有配置任何信息来源。刷新功能和采集流水线保留；添加来源后即可手动采集。")
     }
 
     private fun loadFeeds() {
@@ -99,7 +99,7 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         status.text = "来源列表为空 · 无内容可采集"
                         refreshButton.isEnabled = true
-                        if (timeline.childCount == 0) addMessage("商务部来源列表为空。")
+                        if (timeline.childCount == 0) addMessage("来源列表为空。刷新机制已保留，等待重新配置来源。")
                     }
                     return@execute
                 }
