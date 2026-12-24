@@ -139,6 +139,17 @@ internal object CentralNewsCollector {
         "中央社財經訊息平台·徵才" to "https://www.cna.com.tw/business/recruitment",
         "中央社知訊台·中文稿" to "https://www.cna.com.tw/information/",
         "中央社知訊台·英文稿" to "https://www.cna.com.tw/information/english",
+        "中央通訊社·新聞專題·總覽" to "https://www.cna.com.tw/topic/newstopic.aspx",
+        "中央通訊社·新聞專題·媒體識讀" to "https://www.cna.com.tw/topic/newstopic/4374.aspx",
+        "中央通訊社·新聞專題·AI淨零" to "https://www.cna.com.tw/topic/newstopic/4724.aspx",
+        "中央通訊社·新聞專題·特派看世界" to "https://www.cna.com.tw/topic/newstopic/4215.aspx",
+        "中央通訊社·新聞專題·解釋性新聞" to "https://www.cna.com.tw/topic/newstopic/4478.aspx",
+        "中央通訊社·新聞專題·新聞圖表" to "https://www.cna.com.tw/topic/newstopic/4479.aspx",
+        "中央通訊社·新聞專題·好POD" to "https://www.cna.com.tw/topic/newstopic/3603.aspx",
+        "中央通訊社·新聞專題·東協財經" to "https://www.cna.com.tw/topic/newstopic/4804.aspx",
+        "中央通訊社·新聞專題·列表" to "https://www.cna.com.tw/list/newstopic.aspx",
+        "中央通訊社·文化專題·213" to "https://www.cna.com.tw/culture/topic/213",
+        "中央通訊社·文化專題·214" to "https://www.cna.com.tw/culture/topic/214",
         "中央社公開資訊" to "https://www.cna.com.tw/about/open.aspx"
     )
 
@@ -300,6 +311,7 @@ internal object CentralNewsCollector {
                 path.matches(Regex("^/business/(chinese|english)/\\d+$")) ||
                 path.matches(Regex("^/business/recruitment/\\d+$")) ||
                 path.matches(Regex("^/information/(chinese|english)/\\d+$")) ||
+                path.matches(Regex("^/news/[^/]+/\\d{12}\\.aspx$")) ||
                 path.matches(Regex("^/culture/article/[A-Za-z0-9_-]+$")) ||
                 path.matches(Regex("^/(about/open\\.aspx|[^?]+\\.(pdf|docx?|xlsx?))$", RegexOption.IGNORE_CASE))
             }

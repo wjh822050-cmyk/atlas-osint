@@ -38,6 +38,17 @@ class CentralNewsCollectorTest {
         assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://newsworld.com.tw/list/4910/" })
         assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://newsworld.com.tw/list/5023/" })
         assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://www.cna.com.tw/about/open.aspx" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://www.cna.com.tw/topic/newstopic.aspx" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://www.cna.com.tw/topic/newstopic/4374.aspx" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://www.cna.com.tw/topic/newstopic/4724.aspx" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://www.cna.com.tw/topic/newstopic/4215.aspx" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://www.cna.com.tw/topic/newstopic/4478.aspx" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://www.cna.com.tw/topic/newstopic/4479.aspx" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://www.cna.com.tw/topic/newstopic/3603.aspx" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://www.cna.com.tw/topic/newstopic/4804.aspx" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://www.cna.com.tw/list/newstopic.aspx" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://www.cna.com.tw/culture/topic/213" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://www.cna.com.tw/culture/topic/214" })
     }
 
     @Test

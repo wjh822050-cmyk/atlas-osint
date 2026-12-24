@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "中央社全公开目录：RSS、Atom、播客、影音、多语言、全球中央及专题平台 · 手动刷新"
+            text = "中央社全公开目录：RSS、Atom、播客、影音、多语言、全球中央及新闻专题 · 手动刷新"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("中央社公开来源已扩展：全部11类RSS（含娱乐）、中文与日文Atom、中央社好POD、中央社影音、Focus Taiwan四种语言版、净零、好生活、文化+、全球中央及公开讯息平台。仅采集依法可用的标题、日期和原文页链接；不下载文章全文、照片或音视频本体。手动刷新后统一去重并按发布时间排序。")
+        addMessage("中央社公开来源已扩展：全部11类RSS（含娱乐）、中文与日文Atom、中央社好POD、中央社影音、Focus Taiwan四种语言版、净零、好生活、文化+、全球中央、新闻专题、新闻图表、解释性新闻及公开讯息平台。仅采集依法可用的标题、日期和原文页链接；不下载文章全文、照片或音视频本体。手动刷新后统一去重并按发布时间排序。")
     }
 
     private fun loadFeeds() {
@@ -184,7 +184,7 @@ class MainActivity : Activity() {
         connection.requestMethod = "GET"
         connection.connectTimeout = 12000
         connection.readTimeout = 15000
-        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.33 Android")
+        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.34 Android")
         connection.setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
         try {
             connection.inputStream.use { input ->
