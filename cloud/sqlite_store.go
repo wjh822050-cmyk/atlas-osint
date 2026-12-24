@@ -88,7 +88,7 @@ INSERT OR IGNORE INTO articles(id, sort_ns, payload) VALUES(?, ?, ?)
 
 func importLegacyArticles(db *sql.DB, path string) error {
 	var count int64
-	if err := db.QueryRow("SELECT COUNT(*) FROM articles").Scan(&count); err != nil {
+	if err := db.QueryRow("SELECT value FROM app_meta WHERE key='article_count'").Scan(&count); err != nil {
 		return err
 	}
 	if count > 0 {
