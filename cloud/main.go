@@ -672,6 +672,9 @@ func (s *State) triggerRefresh(w http.ResponseWriter, r *http.Request) {
 	}
 	s.refreshRunning = true
 	s.refreshMu.Unlock()
+	s.progressMu.Lock()
+	s.progress = RefreshProgress{Running:true, StartedAt:time.Now().UTC(), UpdatedAt:time.Now().UTC()}
+	s.progressMu.Unlock()
 	go func() {
 		defer func() { s.refreshMu.Lock(); s.refreshRunning = false; s.refreshMu.Unlock() }()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
