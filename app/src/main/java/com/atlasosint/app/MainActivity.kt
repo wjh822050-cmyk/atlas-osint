@@ -96,15 +96,13 @@ class MainActivity : Activity() {
                 val sources = configuredFeeds.distinctBy { it.url }
                 if (sources.isEmpty()) {
                     runOnUiThread {
-                        status.text = "来源列表为空 · 刷新机制正常 · 尚无内容可采集"
+                        status.text = "来源列表为空 · 无内容可采集"
                         refreshButton.isEnabled = true
-                        if (timeline.childCount == 0) {
-                            addMessage("商务部来源已配置。点击“刷新”手动采集最新公开内容。")
-                        }
+                        if (timeline.childCount == 0) addMessage("商务部来源列表为空。")
                     }
                     return@execute
                 }
-                runOnUiThread { status.text = "发现 " + sources.size + " 个订阅源，正在并行采集…" }
+                runOnUiThread { status.text = "发现 " + sources.size + " 个来源，正在并行采集…" }
                 val futures = feedExecutor.invokeAll(sources.map { source ->
                     Callable { source to fetchFeed(source) }
                 })
@@ -114,26 +112,32 @@ class MainActivity : Activity() {
                 futures.forEachIndexed { index, future ->
                     try {
                         val (_, items) = future.get()
-                        successfulSources++
-                        combined.addAll(items)
-                    } catch (_: Exception) {
-                        errors.add(sources[index].name)
+                        if (items.isEmpty()) {
+                            errors.add(sources[index].name + "（0条，未确认采集成功）")
+                        } else {
+                            successfulSources++
+                            combined.addAll(items)
+                        }
+                    } catch (error: Exception) {
+                        errors.add(sources[index].name + "（请求或解析失败）")
                     }
                 }
-                if (successfulSources == 0) throw java.io.IOException("发现 " + sources.size + " 个源，但全部获取失败")
+                if (successfulSources == 0 || combined.isEmpty()) {
+                    throw java.io.IOException("本次没有任何来源采集到文章（" + sources.size + " 个来源均无有效结果）。旧时间线已保留，请检查网络或来源页面结构。")
+                }
                 val items = combined.distinctBy { it.link }.sortedByDescending { it.publishedAt }
                 runOnUiThread {
                     render(items)
                     val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                    val partial = if (errors.isEmpty()) "" else " · " + errors.size + " 个源失败"
-                    status.text = "刷新完成 · " + items.size + " 条 · 成功 " + successfulSources + "/" + sources.size + " 个源 · " + time + partial
+                    val partial = if (errors.isEmpty()) "" else " · " + errors.size + " 个来源无有效结果"
+                    status.text = "刷新完成 · " + items.size + " 条 · 有效来源 " + successfulSources + "/" + sources.size + " · " + time + partial
                     refreshButton.isEnabled = true
                 }
             } catch (error: Exception) {
                 runOnUiThread {
-                    status.text = "获取失败：" + (error.message ?: "网络或来源暂不可用")
+                    status.text = "采集未完成：" + (error.message ?: "网络或来源暂不可用")
                     refreshButton.isEnabled = true
-                    if (timeline.childCount == 0) addMessage("暂时无法获取内容。请检查网络后手动重试。")
+                    if (timeline.childCount == 0) addMessage("本次没有采集到有效文章。请检查网络或来源页面结构后重试。")
                 }
             }
         }
@@ -217,7 +221,7 @@ class MainActivity : Activity() {
     private fun render(items: List<NewsItem>) {
         timeline.removeAllViews()
         if (items.isEmpty()) {
-            addMessage("已连接来源，但暂无可显示条目。")
+            addMessage("本次没有采集到有效文章。")
             return
         }
         items.forEach { item ->
