@@ -13,6 +13,12 @@ ATLAS OSINT is a personal public-information collection foundation.
 
 - CNN has been removed from the configured sources and collection dispatch.
 
+## Lowy Institute public-source directory
+
+- Added official navigation entries for research/publications, topics, The Interpreter and its archive, events, videos, podcasts, speeches, external publications, newsroom, research programs, experts, Asia Power Index and its data platform, Lowy Poll, Pacific/Southeast Asia Aid Maps, Global Diplomacy Index, and Southeast Asia Influence Index.
+- Lowy's published Terms of Use prohibit systematic copying/downloading/storing site content without permission; The Interpreter has additional content terms. Therefore this integration intentionally provides official links only. It does not scrape, mirror, or republish articles, audio/video, or interactive datasets.
+- No official RSS/API endpoint suitable for this collection was verified. Automated article ingestion requires Lowy permission or a clearly authorised feed/API.
+
 ## United Nations public-source integration
 
 - Chinese UN website discovery: news, events, site index, documents, General Assembly, Security Council, ECOSOC, library/research, media resources, official social-media directory, and RSS directory.
