@@ -146,7 +146,11 @@ class MainActivity : Activity() {
                     total = page.optInt("total", total)
                     val sources = status.optInt("sources", 0)
                     val articles = status.optInt("articles", total)
-                    statusView.text = "云端运行中 · $sources 个来源 · $articles 条公开信息"
+                    statusView.text = if (status.optBoolean("refresh_running", false)) {
+                        "后台增量采集中 · $sources 个来源 · $articles 条公开信息"
+                    } else {
+                        "云端运行中 · $sources 个来源 · $articles 条公开信息"
+                    }
                     moreButton.visibility = if (page.optBoolean("has_more", false)) View.VISIBLE else View.GONE
                     loading = false
                 }
