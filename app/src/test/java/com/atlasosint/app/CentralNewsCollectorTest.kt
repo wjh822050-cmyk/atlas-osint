@@ -15,7 +15,16 @@ class CentralNewsCollectorTest {
 
     @Test
     fun includesTheOfficialSiteWideAtomIndex() {
-        assertEquals(12, CentralNewsCollector.allSources.size)
         assertTrue(CentralNewsCollector.allSources.any { it.second == CentralNewsCollector.atomFeed })
+    }
+
+    @Test
+    fun includesAllPublicCnaVideoIndexPagesWithoutMediaUrls() {
+        assertEquals(8, CentralNewsCollector.videoIndexPages.size)
+        assertEquals(20, CentralNewsCollector.allSources.size)
+        assertTrue(CentralNewsCollector.videoIndexUrls.contains("https://www.cna.com.tw/video/latest"))
+        assertTrue(CentralNewsCollector.videoIndexUrls.contains("https://www.cna.com.tw/video/project"))
+        assertTrue(CentralNewsCollector.videoIndexUrls.contains("https://www.cna.com.tw/video/project/238"))
+        assertTrue(CentralNewsCollector.videoIndexPages.none { it.second.contains("/video/search") })
     }
 }

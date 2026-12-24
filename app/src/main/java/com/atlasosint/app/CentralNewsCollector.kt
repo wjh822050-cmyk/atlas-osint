@@ -1,5 +1,6 @@
 package com.atlasosint.app
 
+import org.jsoup.Jsoup
 import org.xmlpull.v1.XmlPullParser
 import java.net.HttpURLConnection
 import java.net.URL
@@ -12,7 +13,8 @@ internal data class CentralNewsItem(
     val title: String,
     val link: String,
     val summary: String,
-    val publishedAt: Long
+    val publishedAt: Long,
+    val hasPublishedTime: Boolean = true
 )
 
 internal object CentralNewsCollector {
@@ -32,11 +34,97 @@ internal object CentralNewsCollector {
         "中央通訊社·娛樂" to "https://feeds.feedburner.com/rsscna/stars"
     )
 
-    // CNA publishes this site-wide Atom index and lists it in robots.txt as a sitemap/feed endpoint.
-    // It contributes recent cross-section items; no article body is fetched from the linked pages.
     const val atomFeed = "https://www.cna.com.tw/atomfeed_cfp.xml"
 
-    val allSources = sources + listOf("中央通訊社·全站即時" to atomFeed)
+    // Public CNA video listing pages. Only card title/date/link metadata is read; media is not downloaded.
+    val videoIndexPages = listOf(
+        "中央通訊社·影音·首頁" to "https://www.cna.com.tw/video",
+        "中央通訊社·影音·最新影片" to "https://www.cna.com.tw/video/latest",
+        "中央通訊社·影音·海外特派" to "https://www.cna.com.tw/video/foreign",
+        "中央通訊社·影音·文化+" to "https://www.cna.com.tw/video/culture",
+        "中央通訊社·影音·新聞節目" to "https://www.cna.com.tw/video/globalview",
+        "中央通訊社·影音·專題" to "https://www.cna.com.tw/video/project",
+        "中央通訊社·影音·午晚間新聞" to "https://www.cna.com.tw/video/project/243",
+        "中央通訊社·影音·直播" to "https://www.cna.com.tw/video/project/238"
+    )
+
+    val videoIndexUrls = videoIndexPages.map { it.second }
+    val allSources = sources +
+        listOf("中央通訊社·全站即時" to atomFeed) +
+        videoIndexPages
+
+    fun fetchVideoIndex(sourceName: String, sourceUrl: String): List<CentralNewsItem> {
+        val document = Jsoup.connect(sourceUrl)
+            .userAgent("ATLAS-OSINT/0.31 Android")
+            .header("Accept", "text/html,application/xhtml+xml")
+            .timeout(18000)
+            .followRedirects(true)
+            .get()
+
+        val results = LinkedHashMap<String, CentralNewsItem>()
+        for (anchor in document.select("a[href]")) {
+            val link = normalizeVideoUrl(anchor.absUrl("href"))
+            if (link.isBlank()) continue
+
+            val title = anchor.selectFirst(".itemTitle, .swiperTitle, h2")
+                ?.text()?.replace(Regex("\\s+"), " ")?.trim()
+                .orEmpty()
+                .ifBlank { anchor.attr("title").trim() }
+            if (title.isBlank()) continue
+
+            val dateText = anchor.selectFirst(".time")?.text()?.trim().orEmpty()
+            val publishedAt = parseVideoDate(dateText)
+            val hasTime = Regex("\\d{1,2}:\\d{2}").containsMatchIn(dateText)
+
+            val item = CentralNewsItem(
+                title = title,
+                link = link,
+                summary = "",
+                publishedAt = publishedAt,
+                hasPublishedTime = hasTime && publishedAt > 0L
+            )
+            val existing = results[link]
+            if (existing == null || (existing.publishedAt <= 0L && item.publishedAt > 0L)) {
+                results[link] = item
+            }
+        }
+        return results.values.toList()
+    }
+
+    private fun normalizeVideoUrl(value: String): String {
+        if (value.isBlank()) return ""
+        val uri = try { java.net.URI(value) } catch (_: Exception) { return "" }
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return ""
+        if (host != "www.cna.com.tw" && host != "cna.com.tw") return ""
+        if (uri.scheme !in setOf("http", "https")) return ""
+        val path = uri.path.orEmpty()
+        if (!Regex("^/video/[^/]+/\\d+/?$").matches(path)) return ""
+        if (path.startsWith("/video/project/")) return ""
+        return "https://www.cna.com.tw" + path.removeSuffix("/")
+    }
+
+    private fun parseVideoDate(value: String): Long {
+        if (value.isBlank()) return 0L
+        val normalized = value
+            .replace("上午", "AM")
+            .replace("下午", "PM")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        val patterns = listOf(
+            "yyyy/MM/dd a hh:mm:ss",
+            "yyyy/MM/dd HH:mm:ss",
+            "yyyy/MM/dd"
+        )
+        for (pattern in patterns) {
+            val format = SimpleDateFormat(pattern, Locale.US).apply {
+                isLenient = false
+                timeZone = TimeZone.getTimeZone("Asia/Taipei")
+            }
+            val parsed = format.parse(normalized, ParsePosition(0))
+            if (parsed != null) return parsed.time
+        }
+        return 0L
+    }
 
     fun fetchAtom(sourceName: String, sourceUrl: String): List<CentralNewsItem> {
         val connection = URL(sourceUrl).openConnection() as HttpURLConnection
@@ -44,7 +132,7 @@ internal object CentralNewsCollector {
         connection.connectTimeout = 12000
         connection.readTimeout = 18000
         connection.instanceFollowRedirects = true
-        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.30 Android")
+        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.31 Android")
         connection.setRequestProperty("Accept", "application/atom+xml, application/xml, text/xml, */*")
         try {
             val responseCode = connection.responseCode
