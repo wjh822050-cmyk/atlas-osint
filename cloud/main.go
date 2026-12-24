@@ -62,12 +62,26 @@ type Article struct {
 	Published time.Time `json:"published,omitempty"`
 	CollectedAt time.Time `json:"collected_at"`
 }
+type RefreshProgress struct {
+	Running bool `json:"running"`
+	Total int `json:"total"`
+	Completed int `json:"completed"`
+	Succeeded int `json:"succeeded"`
+	Failed int `json:"failed"`
+	NewArticles int `json:"new_articles"`
+	CurrentSource string `json:"current_source,omitempty"`
+	StartedAt time.Time `json:"started_at,omitempty"`
+	UpdatedAt time.Time `json:"updated_at,omitempty"`
+}
+
 type State struct {
 	db *sql.DB
 	mu sync.RWMutex
 	collectMu sync.Mutex
 	refreshMu sync.Mutex
 	refreshRunning bool
+	progressMu sync.RWMutex
+	progress RefreshProgress
 	sources map[string]Source
 	articles map[string]Article
 	dataDir string
@@ -131,6 +145,7 @@ func main() {
 	mux.HandleFunc("GET /api/v1/status", s.status)
 	mux.HandleFunc("GET /api/v1/articles", s.listArticles)
 	mux.HandleFunc("POST /api/v1/refresh", s.triggerRefresh)
+	mux.HandleFunc("GET /api/v1/refresh/progress", s.refreshProgress)
 	mux.HandleFunc("GET /api/v1/sources", s.listSources)
 	server := &http.Server{Addr: env("ATLAS_LISTEN_ADDR", ":8080"), Handler: mux, ReadHeaderTimeout: 5*time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -445,10 +460,18 @@ func (s *State) collectWithForce(ctx context.Context, force bool) {
 	}
 	sem := make(chan struct{}, maxWorkers)
 	var wg sync.WaitGroup
+	selected := make([]Source, 0)
 	for _, src := range s.snapshot() {
-		if !shouldCollectSource(src, force, time.Now()) {
-			continue
+		if shouldCollectSource(src, force, time.Now()) {
+			selected = append(selected, src)
 		}
+	}
+	if force {
+		s.progressMu.Lock()
+		s.progress = RefreshProgress{Running:true, Total:len(selected), StartedAt:time.Now().UTC(), UpdatedAt:time.Now().UTC()}
+		s.progressMu.Unlock()
+	}
+	for _, src := range selected {
 		select {
 		case sem <- struct{}{}:
 		case <-ctx.Done():
@@ -461,10 +484,34 @@ func (s *State) collectWithForce(ctx context.Context, force bool) {
 		go func(src Source) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			if force {
+				s.progressMu.Lock()
+				s.progress.CurrentSource = src.URL
+				s.progress.UpdatedAt = time.Now().UTC()
+				s.progressMu.Unlock()
+			}
+			before := s.articleCount()
 			s.collectSource(ctx, src)
+			after := s.articleCount()
+			if force {
+				s.progressMu.Lock()
+				s.progress.Completed++
+				if after > before { s.progress.NewArticles += int(after-before) }
+				latest := s.sources[src.URL]
+				if latest.LastError == "" { s.progress.Succeeded++ } else { s.progress.Failed++ }
+				s.progress.UpdatedAt = time.Now().UTC()
+				s.progressMu.Unlock()
+			}
 		}(src)
 	}
 	wg.Wait()
+	if force {
+		s.progressMu.Lock()
+		s.progress.Running = false
+		s.progress.CurrentSource = ""
+		s.progress.UpdatedAt = time.Now().UTC()
+		s.progressMu.Unlock()
+	}
 	log.Printf("collection complete: %d articles", s.articleCount())
 }
 
@@ -635,6 +682,13 @@ func (s *State) triggerRefresh(w http.ResponseWriter, r *http.Request) {
 	}()
 	w.WriteHeader(http.StatusAccepted)
 	writeJSON(w, map[string]any{"status":"started"})
+}
+
+func (s *State) refreshProgress(w http.ResponseWriter, r *http.Request) {
+	s.progressMu.RLock()
+	p := s.progress
+	s.progressMu.RUnlock()
+	writeJSON(w, p)
 }
 
 func (s *State) status(w http.ResponseWriter, r *http.Request) {
