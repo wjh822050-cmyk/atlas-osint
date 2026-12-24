@@ -150,7 +150,12 @@ class MainActivity : Activity() {
                 NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)
             }
         }
-        if (UNAdvancedCollector.sources.any { it.second == source.url }) {\n            return UNAdvancedCollector.fetch(source.name, source.url).map { item ->\n                NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)\n            }\n        }\n        if (source.url == CentralNewsCollector.googleNewsSitemap) {
+        if (UNAdvancedCollector.sources.any { it.second == source.url }) {
+            return UNAdvancedCollector.fetch(source.name, source.url).map { item ->
+                NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)
+            }
+        }
+        if (source.url == CentralNewsCollector.googleNewsSitemap) {
             return CnaSitemapCollector.fetch(source.name, source.url).map { item ->
                 NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)
             }
