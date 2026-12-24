@@ -34,7 +34,7 @@ private data class NewsItem(
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(5)
-    private val configuredFeeds = (MofcomCollector.sources + CentralNewsCollector.sources).map { FeedSource(it.first, it.second) }
+    private val configuredFeeds = (MofcomCollector.sources + CentralNewsCollector.sources + ReutersCollector.sources).map { FeedSource(it.first, it.second) }
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "商务部与中央社公开信息 · 手动刷新"
+            text = "商务部、中央社与路透社公开信息 · 手动刷新"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("已接入商务部官方栏目，以及中央社国际、两岸、政治、产经、科技栏目。点击“刷新”手动采集。")
+        addMessage("已接入商务部官方栏目、中央社重点栏目，以及路透社世界、商业、市场、科技、法律信息。点击“刷新”手动采集。")
     }
 
     private fun loadFeeds() {
@@ -152,6 +152,11 @@ class MainActivity : Activity() {
         }
         if (source.url.contains("cna.com.tw/list/")) {
             return CentralNewsCollector.fetch(source.name, source.url).map { item ->
+                NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt)
+            }
+        }
+        if (source.url.contains("news.google.com/rss/search")) {
+            return ReutersCollector.fetch(source.name, source.url).map { item ->
                 NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt)
             }
         }
