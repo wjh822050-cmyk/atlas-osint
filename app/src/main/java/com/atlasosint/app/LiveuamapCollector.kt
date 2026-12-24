@@ -109,14 +109,16 @@ internal object LiveuamapCollector {
         .followRedirects(true)
         .get()
 
-    private fun safeUri(value: String): URI? = try {
-        val uri = URI(value)
-        val host = uri.host?.lowercase(Locale.ROOT) ?: return null
-        if (uri.scheme !in setOf("http", "https")) return null
-        if (host != "liveuamap.com" && !host.endsWith(".liveuamap.com")) return null
-        URI("https", null, host, -1, uri.path, uri.query, null)
-    } catch (_: Exception) {
-        null
+    private fun safeUri(value: String): URI? {
+        return try {
+            val uri = URI(value)
+            val host = uri.host?.lowercase(Locale.ROOT) ?: return null
+            if (uri.scheme !in setOf("http", "https")) return null
+            if (host != "liveuamap.com" && !host.endsWith(".liveuamap.com")) return null
+            URI("https", null, host, -1, uri.path, uri.query, null)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun parseEventDate(path: String): Long {
