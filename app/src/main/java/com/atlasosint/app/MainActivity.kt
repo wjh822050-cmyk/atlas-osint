@@ -37,16 +37,8 @@ class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(5)
 
-    // People's Daily RSS channels. Each endpoint is independently fetched and reported.
-    private val feedSources = listOf(
-        FeedSource("人民网·要闻快讯", "https://www.people.com.cn/rss/ywkx.xml"),
-        FeedSource("人民网·时政", "https://www.people.com.cn/rss/politics.xml"),
-        FeedSource("人民网·社会", "https://www.people.com.cn/rss/society.xml"),
-        FeedSource("人民网·法治", "https://www.people.com.cn/rss/legal.xml"),
-        FeedSource("人民网·国际", "https://www.people.com.cn/rss/world.xml"),
-        FeedSource("人民网·台港澳", "https://www.people.com.cn/rss/haixia.xml"),
-        FeedSource("人民网·军事", "https://www.people.com.cn/rss/military.xml")
-    )
+    // Sources cleared; retain the manual refresh pipeline.
+    private val feedSources = emptyList<FeedSource>()
 
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
@@ -73,7 +65,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         sourceRow.addView(TextView(this).apply {
-            text = "人民网 RSS · 7 个栏目"
+            text = "来源未配置"
             textSize = 16f
             setTypeface(null, android.graphics.Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
@@ -85,18 +77,13 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "手动刷新 · RSS 栏目逐一采集 · 按发布时间排序"
+            text = "手动刷新 · 来源已清空 · 刷新机制保留"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
         }
         root.addView(status)
-        root.addView(TextView(this).apply {
-            text = "已接入：要闻快讯、时政、社会、法治、国际、台港澳、军事。\n\n待建立专用采集器（不计入已接入）：\n• 人民网多语种站点及各语言版本\n• 视频、直播、音频及播客\n• 图片、图集、图表和专题页面\n• 各地方频道、垂直子站及专题栏目\n• 公开博客、论坛及可访问的互动内容\n\n待接入方式：公开网页分页采集、站点地图/栏目索引发现、页面结构化数据解析；遇到登录、验证码、访问限制时标记覆盖限制，不绕过。"
-            textSize = 12f
-            alpha = 0.78f
-            setPadding(0, 0, 0, dp(10))
-        })
+
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
@@ -105,13 +92,13 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("人民网 RSS 已配置 7 个栏目。点击刷新开始逐源采集；其他公开内容已列入待接入范围，尚未计为已覆盖。")
+        addMessage("来源列表为空。人民网及其待接入范围已清除；手动刷新机制保留。")
     }
 
     private fun loadFeeds() {
         if (feedSources.isEmpty()) {
             status.text = "没有已配置来源 · 未发起网络请求"
-            addMessage("人民网 RSS 已配置 7 个栏目。正在检查刷新配置。")
+            addMessage("来源列表为空。刷新机制已保留，添加来源后即可手动采集。")
             return
         }
         refreshButton.isEnabled = false
