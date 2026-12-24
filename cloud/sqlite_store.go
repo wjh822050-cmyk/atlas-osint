@@ -46,6 +46,12 @@ CREATE TABLE IF NOT EXISTS articles (
   payload BLOB NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_articles_timeline ON articles(sort_ns DESC, id DESC);
+CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+INSERT OR IGNORE INTO app_meta(key, value) VALUES('article_count', (SELECT COUNT(*) FROM articles));
+CREATE TRIGGER IF NOT EXISTS articles_count_insert AFTER INSERT ON articles
+BEGIN UPDATE app_meta SET value=value+1 WHERE key='article_count'; END;
+CREATE TRIGGER IF NOT EXISTS articles_count_delete AFTER DELETE ON articles
+BEGIN UPDATE app_meta SET value=value-1 WHERE key='article_count'; END;
 `
 	if _, err = db.Exec(schema); err != nil {
 		_ = db.Close()
@@ -62,25 +68,26 @@ func articleSortTime(a Article) int64 {
 	return t.UTC().UnixNano()
 }
 
-func upsertArticle(db *sql.DB, a Article) error {
+func insertArticleIfNew(db *sql.DB, a Article) (bool, error) {
 	if db == nil {
-		return errors.New("article database is not initialized")
+		return false, errors.New("article database is not initialized")
 	}
 	if strings.TrimSpace(a.ID) == "" {
 		a.ID = a.URL
 	}
 	if strings.TrimSpace(a.ID) == "" {
-		return errors.New("article ID is empty")
+		return false, errors.New("article ID is empty")
 	}
 	payload, err := json.Marshal(a)
 	if err != nil {
 		return err
 	}
-	_, err = db.Exec(`
-INSERT INTO articles(id, sort_ns, payload) VALUES(?, ?, ?)
-ON CONFLICT(id) DO UPDATE SET sort_ns=excluded.sort_ns, payload=excluded.payload
+	result, err := db.Exec(`
+INSERT OR IGNORE INTO articles(id, sort_ns, payload) VALUES(?, ?, ?)
 `, a.ID, articleSortTime(a), payload)
-	return err
+	if err != nil { return false, err }
+	rows, err := result.RowsAffected()
+	return rows == 1, err
 }
 
 func importLegacyArticles(db *sql.DB, path string) error {
