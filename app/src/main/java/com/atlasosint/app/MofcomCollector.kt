@@ -19,7 +19,7 @@ internal object MofcomCollector {
         "商务部·公平贸易" to "https://www.mofcom.gov.cn/zcfb/gpmy/index.html",
         "商务部·外国投资管理" to "https://www.mofcom.gov.cn/zcfb/wgtzgl/index.html",
         "商务部·对外经济技术合作" to "https://www.mofcom.gov.cn/zcfb/dwjjjshz/index.html",
-        "商务部·政务公开" to "https://www.mofcom.gov.cn/zwgk/",
+        "商务部·政务公开" to "https://www.mofcom.gov.cn/zfxxgk/index.html",
         "商务部·日常新闻发布" to "https://www.mofcom.gov.cn/xwfb/rcxwfb/index.html",
         "商务部·新闻发言人谈话" to "https://www.mofcom.gov.cn/xwfb/xwfyrth/index.html",
         "商务部·司局负责人发布" to "https://www.mofcom.gov.cn/xwfb/sjfzrfb/index.html",
@@ -27,6 +27,7 @@ internal object MofcomCollector {
         "商务部·专题新闻发布会" to "https://www.mofcom.gov.cn/xwfb/ztxwfbh/index.html",
         "商务数据中心·统计资讯" to "https://data.mofcom.gov.cn/"
     )
+
     private val fullDate = Regex("20\\d{2}[-/.年]\\d{1,2}[-/.月]\\d{1,2}日?")
     private val shortDate = Regex("\\b\\d{1,2}-\\d{1,2}\\b")
 
@@ -39,20 +40,25 @@ internal object MofcomCollector {
         connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.28 Android")
         connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
         try {
+            val responseCode = connection.responseCode
+            if (responseCode !in 200..299) throw java.io.IOException("$sourceName HTTP $responseCode")
             val finalUrl = connection.url.toString()
             connection.inputStream.use { input ->
                 val document = Jsoup.parse(input, null, finalUrl)
                 val results = LinkedHashMap<String, MofcomCollectedItem>()
                 for (anchor in document.select("a[href]")) {
-                    val title = anchor.text().replace(Regex("\\s+"), " ").trim()
+                    val title = (anchor.text().ifBlank { anchor.attr("title") })
+                        .replace(Regex("\\s+"), " ").trim()
                     if (title.length !in 6..180) continue
                     val articleUrl = anchor.absUrl("href").trim()
                     if (!isArticleUrl(articleUrl)) continue
+
                     val context = generateSequence(anchor as Element?) { it.parent() }
-                        .take(6)
-                        .firstOrNull { node -> node.text().length <= 1200 &&
-                            (fullDate.containsMatchIn(node.text()) || shortDate.containsMatchIn(node.text())) }
-                        ?: anchor.parent() ?: anchor
+                        .take(7)
+                        .firstOrNull { node ->
+                            node.text().length <= 2000 &&
+                                (fullDate.containsMatchIn(node.text()) || shortDate.containsMatchIn(node.text()))
+                        } ?: anchor.parent() ?: anchor
                     val contextText = context.text().replace(Regex("\\s+"), " ").trim()
                     val dateText = fullDate.find(contextText)?.value ?: shortDate.find(contextText)?.value.orEmpty()
                     val summary = contextText.replace(title, "").replace(dateText, "")
@@ -74,8 +80,12 @@ internal object MofcomCollector {
         val trustedHost = host == "mofcom.gov.cn" || host.endsWith(".mofcom.gov.cn") ||
             host == "gov.cn" || host.endsWith(".gov.cn") || host == "news.cn" || host.endsWith(".news.cn")
         if (!trustedHost) return false
-        val path = uri.path.orEmpty()
-        return path.contains("/art/") || path.contains("/article/") || path.contains("/xwfbzt/") || path.contains("/live/")
+        val path = uri.path.orEmpty().lowercase(Locale.ROOT)
+        val fileName = path.substringAfterLast('/')
+        if (fileName in setOf("", "index.html", "index.shtml", "list.html", "more.html", "channel.html")) return false
+        return path.contains("/art/") || path.contains("/article/") ||
+            path.contains("/xwfbzt/") || path.contains("/live/") ||
+            (path.endsWith(".html") && !fileName.startsWith("list"))
     }
 
     private fun parseDate(value: String): Long {
