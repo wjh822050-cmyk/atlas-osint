@@ -34,7 +34,7 @@ private data class NewsItem(
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(5)
-    private val configuredFeeds = (ReutersCollector.sources + CnnCollector.sources).map { FeedSource(it.first, it.second) }
+    private val configuredFeeds = (ReutersCollector.sources + CnnCollector.sources + CentralNewsCollector.sources).map { FeedSource(it.first, it.second) }
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "CNN与路透社公开新闻索引 · 手动刷新"
+            text = "中央社官方 RSS、CNN 与路透社公开新闻索引 · 手动刷新"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("已配置CNN与路透社公开新闻索引。手动刷新后按发布时间排序；条目保留新闻链接。")
+        addMessage("已配置中央社官方 RSS、CNN 与路透社公开新闻索引。中央社仅接收官方 RSS 提供的标题、前言和原文链接，并标注来源；手动刷新后按发布时间排序。")
     }
 
     private fun loadFeeds() {
@@ -150,11 +150,6 @@ class MainActivity : Activity() {
                 NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)
             }
         }
-        if (source.url.contains("cna.com.tw/list/")) {
-            return CentralNewsCollector.fetch(source.name, source.url).map { item ->
-                NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt)
-            }
-        }
         if (source.name.startsWith("CNN·")) {
             return CnnCollector.fetch(source.name, source.url).map { item ->
                 NewsItem(source.name, item.title, item.link, "", item.publishedAt)
@@ -193,7 +188,10 @@ class MainActivity : Activity() {
                                 current?.let { fields ->
                                     val title = fields["title"].orEmpty().trim()
                                     val link = normalizeArticleLink(fields["link"].orEmpty().trim())
-                                    if (title.isNotEmpty() && link.isNotEmpty()) {
+                                    val linkHost = Uri.parse(link).host?.lowercase(Locale.ROOT)
+                                    val allowedCnaLink = !source.name.startsWith("中央通訊社") ||
+                                        linkHost == "www.cna.com.tw" || linkHost == "cna.com.tw"
+                                    if (title.isNotEmpty() && link.isNotEmpty() && allowedCnaLink) {
                                         results.add(NewsItem(source.name, title, link, fields["description"].orEmpty(), parseDate(fields["pubdate"].orEmpty())))
                                     }
                                 }
