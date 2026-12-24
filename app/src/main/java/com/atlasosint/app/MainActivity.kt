@@ -33,7 +33,7 @@ private data class NewsItem(
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(5)
-    private val configuredFeeds = emptyList<FeedSource>()
+    private val configuredFeeds = MofcomCollector.sources.map { FeedSource(it.first, it.second) }
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -59,7 +59,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         sourceRow.addView(TextView(this).apply {
-            text = "已配置来源：0 个"
+            text = "商务部来源：" + MofcomCollector.sources.size + " 个"
             textSize = 16f
             setTypeface(null, android.graphics.Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
@@ -71,7 +71,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "来源暂未配置 · 手动刷新机制保留"
+            text = "中国商务部公开信息 · 手动刷新"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -85,7 +85,7 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("目前没有配置公开信息来源。手动刷新机制保留，等待重新确定来源。")
+        addMessage("已接入商务部政策、贸易管理、公平贸易、投资合作、官方发布及统计资讯入口。点击“刷新”手动采集。")
     }
 
     private fun loadFeeds() {
@@ -99,7 +99,7 @@ class MainActivity : Activity() {
                         status.text = "来源列表为空 · 刷新机制正常 · 尚无内容可采集"
                         refreshButton.isEnabled = true
                         if (timeline.childCount == 0) {
-                            addMessage("当前来源列表为空。手动刷新入口、并行采集执行器、RSS 解析、去重和时间排序机制均已保留。")
+                            addMessage("商务部来源已配置。点击“刷新”手动采集最新公开内容。")
                         }
                     }
                     return@execute
@@ -140,6 +140,11 @@ class MainActivity : Activity() {
     }
 
     private fun fetchFeed(source: FeedSource): List<NewsItem> {
+        if (source.url.contains("mofcom.gov.cn/") || source.url.contains("data.mofcom.gov.cn/")) {
+            return MofcomCollector.fetch(source.name, source.url).map { item ->
+                NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt)
+            }
+        }
         val connection = URL(source.url).openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
         connection.connectTimeout = 12000
