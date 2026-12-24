@@ -36,13 +36,10 @@ private data class NewsItem(
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(5)
-    private val feedSources = listOf(
-        FeedSource("Gulf News", "https://gulfnews.com/stories.rss"),
-        FeedSource("人民网·时政", "https://www.people.com.cn/rss/politics.xml"),
-        FeedSource("人民网·国际", "https://www.people.com.cn/rss/world.xml"),
-        FeedSource("人民网·社会", "https://www.people.com.cn/rss/society.xml"),
-        FeedSource("人民网·要闻", "https://www.people.com.cn/rss/ywkx.xml")
-    )
+
+    // All configured sources intentionally cleared. Keep the refresh pipeline ready.
+    private val feedSources = emptyList<FeedSource>()
+
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -68,7 +65,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         sourceRow.addView(TextView(this).apply {
-            text = "Gulf News + 人民网"
+            text = "来源列表为空"
             textSize = 16f
             setTypeface(null, android.graphics.Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
@@ -80,7 +77,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "尚未刷新 · 点击右侧按钮获取最新内容"
+            text = "来源已清空 · 刷新机制保留"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -94,12 +91,17 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("点击「刷新」后获取 Gulf News 和人民网内容；全部条目按发布时间从新到旧排列。")
+        addMessage("当前没有配置任何信息来源。刷新按钮和采集流水线保留；添加来源后即可手动刷新。")
     }
 
     private fun loadFeeds() {
+        if (feedSources.isEmpty()) {
+            status.text = "没有已配置来源 · 未发起网络请求"
+            addMessage("来源列表为空。Gulf News 和人民网均已从当前来源配置中清除。")
+            return
+        }
         refreshButton.isEnabled = false
-        status.text = "正在手动刷新 Gulf News 和人民网…"
+        status.text = "正在手动刷新…"
         executor.execute {
             try {
                 val futures = feedExecutor.invokeAll(feedSources.map { source ->
