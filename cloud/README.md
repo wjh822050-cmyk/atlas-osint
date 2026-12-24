@@ -17,7 +17,7 @@ The service binds to 127.0.0.1:8080 on the host by default. Put a TLS reverse pr
 
 - `GET /healthz` — container health check
 - `GET /api/v1/status` — runtime and ingestion counts
-- `GET /api/v1/articles` — most recently collected items (up to 200)
+- `GET /api/v1/articles?limit=50&cursor=...` — indexed, cursor-paginated timeline (50 items by default; up to 200)\n- `POST /api/v1/refresh` — starts a non-blocking collection run and returns `202 Accepted`
 
 ## Current integrated capabilities
 
