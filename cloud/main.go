@@ -435,22 +435,28 @@ func (s *State) collect(ctx context.Context) {
 	defer s.collectMu.Unlock()
 	maxWorkers := 6
 	if raw := os.Getenv("ATLAS_COLLECTION_CONCURRENCY"); raw != "" {
-		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 && parsed <= 16 { maxWorkers = parsed }
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 && parsed <= 16 {
+			maxWorkers = parsed
+		}
 	}
 	sem := make(chan struct{}, maxWorkers)
 	var wg sync.WaitGroup
 	for _, src := range s.snapshot() {
-		if !src.Enabled || src.NextFetchAt.After(time.Now()) { continue }
+		if !src.Enabled || src.NextFetchAt.After(time.Now()) {
+			continue
+		}
 		select {
 		case sem <- struct{}{}:
 		case <-ctx.Done():
 			break
 		}
-		if ctx.Err() != nil { break }
+		if ctx.Err() != nil {
+			break
+		}
 		wg.Add(1)
 		go func(src Source) {
 			defer wg.Done()
-			defer func(){ <-sem }()
+			defer func() { <-sem }()
 			s.collectSource(ctx, src)
 		}(src)
 	}
@@ -459,53 +465,104 @@ func (s *State) collect(ctx context.Context) {
 }
 
 func (s *State) collectSource(ctx context.Context, src Source) {
-	for _, src := range s.snapshot() {
-		src.LastAttempt=time.Now().UTC()
-		seenPages:=map[string]bool{}
-		pages,itemsAdded:=0,0
-		var firstETag,firstModified string
-		firstStatus:=0
-		var failure error
-		pageURL:=src.URL
-		for pages<10 && pageURL!="" && !seenPages[pageURL] {
-			seenPages[pageURL]=true
-			var body []byte; var contentType string; var headers http.Header; var status int; var err error
-			if pages==0 { body,contentType,headers,status,err=s.fetchSource(ctx,src) } else { body,contentType,headers,status,err=s.fetchWithPolicy(ctx,pageURL,nil) }
-			if pages==0 { firstETag=headers.Get("ETag"); firstModified=headers.Get("Last-Modified"); firstStatus=status }
-			if err!=nil { failure=err; break }
-			pages++
-			nextURL:=""
-			if status!=http.StatusNotModified {
-				for _,article:=range parseWithConnectors(body,contentType,pageURL) {
-					if article.Title=="" || article.URL=="" { continue }
-					if article.ID=="" { article.ID=article.URL }
-					inserted, storeErr := s.saveArticle(article)
-					if storeErr != nil { log.Printf("store article %s: %v", article.URL, storeErr) } else if inserted { itemsAdded++ }
-				}
-				nextURL=nextPageURL(headers,body,pageURL)
-			}
-			if pages==1 {
-				if src.BackfillComplete { pageURL="" } else if src.BackfillURL!="" { pageURL=src.BackfillURL } else { src.BackfillURL=nextURL; pageURL=nextURL; if nextURL=="" {src.BackfillComplete=true} }
-			} else {
-				src.BackfillURL=nextURL
-				if nextURL=="" { src.BackfillComplete=true; pageURL="" } else { pageURL=nextURL }
-			}
-			if status==http.StatusNotModified && pages==1 && src.BackfillURL=="" { src.BackfillComplete=true }
-		}
-		src.LastChecked=time.Now().UTC(); src.PagesFetched=pages; src.ItemsFetched+=itemsAdded; src.HTTPStatus=firstStatus
-		if failure!=nil {
-			src.FailureCount++; src.LastError=failure.Error()
-			backoff:=time.Minute*time.Duration(1<<min(src.FailureCount,8)); if backoff>6*time.Hour {backoff=6*time.Hour}
-			src.NextFetchAt=time.Now().Add(backoff).UTC()
-			log.Printf("collection %s failed (%d): %v",src.URL,src.FailureCount,failure)
+	src.LastAttempt = time.Now().UTC()
+	seenPages := map[string]bool{}
+	pages, itemsAdded := 0, 0
+	var firstETag, firstModified string
+	firstStatus := 0
+	var failure error
+	pageURL := src.URL
+	for pages < 10 && pageURL != "" && !seenPages[pageURL] {
+		seenPages[pageURL] = true
+		var body []byte
+		var contentType string
+		var headers http.Header
+		var status int
+		var err error
+		if pages == 0 {
+			body, contentType, headers, status, err = s.fetchSource(ctx, src)
 		} else {
-			src.LastSuccess=time.Now().UTC(); src.LastError=""; src.FailureCount=0; src.NextFetchAt=time.Now().Add(duration("ATLAS_COLLECTION_INTERVAL",15*time.Minute)).UTC()
-			if firstETag!="" {src.ETag=firstETag}; if firstModified!="" {src.LastModified=firstModified}
+			body, contentType, headers, status, err = s.fetchWithPolicy(ctx, pageURL, nil)
 		}
-		s.updateSource(src)
+		if pages == 0 {
+			firstETag = headers.Get("ETag")
+			firstModified = headers.Get("Last-Modified")
+			firstStatus = status
+		}
+		if err != nil {
+			failure = err
+			break
+		}
+		pages++
+		nextURL := ""
+		if status != http.StatusNotModified {
+			for _, article := range parseWithConnectors(body, contentType, pageURL) {
+				if article.Title == "" || article.URL == "" {
+					continue
+				}
+				if article.ID == "" {
+					article.ID = article.URL
+				}
+				inserted, storeErr := s.saveArticle(article)
+				if storeErr != nil {
+					log.Printf("store article %s: %v", article.URL, storeErr)
+				} else if inserted {
+					itemsAdded++
+				}
+			}
+			nextURL = nextPageURL(headers, body, pageURL)
+		}
+		if pages == 1 {
+			if src.BackfillComplete {
+				pageURL = ""
+			} else if src.BackfillURL != "" {
+				pageURL = src.BackfillURL
+			} else {
+				src.BackfillURL = nextURL
+				pageURL = nextURL
+				if nextURL == "" {
+					src.BackfillComplete = true
+				}
+			}
+		} else {
+			src.BackfillURL = nextURL
+			if nextURL == "" {
+				src.BackfillComplete = true
+				pageURL = ""
+			} else {
+				pageURL = nextURL
+			}
+		}
+		if status == http.StatusNotModified && pages == 1 && src.BackfillURL == "" {
+			src.BackfillComplete = true
+		}
 	}
-	log.Printf("collection complete: %d articles",s.articleCount())
-
+	src.LastChecked = time.Now().UTC()
+	src.PagesFetched = pages
+	src.ItemsFetched += itemsAdded
+	src.HTTPStatus = firstStatus
+	if failure != nil {
+		src.FailureCount++
+		src.LastError = failure.Error()
+		backoff := time.Minute * time.Duration(1<<min(src.FailureCount, 8))
+		if backoff > 6*time.Hour {
+			backoff = 6 * time.Hour
+		}
+		src.NextFetchAt = time.Now().Add(backoff).UTC()
+		log.Printf("collection %s failed (%d): %v", src.URL, src.FailureCount, failure)
+	} else {
+		src.LastSuccess = time.Now().UTC()
+		src.LastError = ""
+		src.FailureCount = 0
+		src.NextFetchAt = time.Now().Add(duration("ATLAS_COLLECTION_INTERVAL", 15*time.Minute)).UTC()
+		if firstETag != "" {
+			src.ETag = firstETag
+		}
+		if firstModified != "" {
+			src.LastModified = firstModified
+		}
+	}
+	s.updateSource(src)
 }
 
 func articleTime(article Article) time.Time {
