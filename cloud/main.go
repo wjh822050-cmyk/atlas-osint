@@ -490,15 +490,12 @@ func (s *State) collectWithForce(ctx context.Context, force bool) {
 				s.progress.UpdatedAt = time.Now().UTC()
 				s.progressMu.Unlock()
 			}
-			before := s.articleCount()
-			s.collectSource(ctx, src)
-			after := s.articleCount()
+			newCount, failed := s.collectSource(ctx, src)
 			if force {
 				s.progressMu.Lock()
 				s.progress.Completed++
-				if after > before { s.progress.NewArticles += int(after-before) }
-				latest := s.sources[src.URL]
-				if latest.LastError == "" { s.progress.Succeeded++ } else { s.progress.Failed++ }
+				s.progress.NewArticles += newCount
+				if failed { s.progress.Failed++ } else { s.progress.Succeeded++ }
 				s.progress.UpdatedAt = time.Now().UTC()
 				s.progressMu.Unlock()
 			}
@@ -519,7 +516,7 @@ func shouldCollectSource(src Source, force bool, now time.Time) bool {
 	return src.Enabled && (force || !src.NextFetchAt.After(now))
 }
 
-func (s *State) collectSource(ctx context.Context, src Source) {
+func (s *State) collectSource(ctx context.Context, src Source) (int, bool) {
 	src.LastAttempt = time.Now().UTC()
 	seenPages := map[string]bool{}
 	pages, itemsAdded := 0, 0
@@ -618,6 +615,7 @@ func (s *State) collectSource(ctx context.Context, src Source) {
 		}
 	}
 	s.updateSource(src)
+	return itemsAdded, failure != nil
 }
 
 func articleTime(article Article) time.Time {
