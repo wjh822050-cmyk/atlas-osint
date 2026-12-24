@@ -20,6 +20,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.Executors
+import java.util.HashSet
 
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
@@ -27,6 +28,8 @@ class MainActivity : Activity() {
     private var cursor = ""
     private var total = 0
     private var loading = false
+    private val articleIds = HashSet<String>()
+    private var refreshPolling = false
     private lateinit var statusView: TextView
     private lateinit var list: LinearLayout
     private lateinit var moreButton: Button
@@ -133,12 +136,13 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (reset) {
                         list.removeAllViews()
+                        articleIds.clear()
                         cursor = ""
                     }
                     if (items != null) {
                         for (i in 0 until items.length()) {
                             val item = items.optJSONObject(i) ?: continue
-                            addArticle(item)
+                            addArticle(item, prepend = false)
                         }
                     }
                     val count = page.optInt("count", 0)
@@ -186,13 +190,59 @@ class MainActivity : Activity() {
                 }
                 runOnUiThread {
                     loading = false
-                    statusView.text = "后台采集已启动，正在更新最新时间线…"
-                    loadPage(reset = true)
+                    statusView.text = "已启动并行刷新，正在获取首批新信息…"
+                    beginRefreshPolling()
                 }
             } catch (error: Exception) {
                 runOnUiThread {
                     loading = false
                     statusView.text = "启动采集失败：${error.message ?: "连接错误"}"
+                }
+            }
+        }
+    }
+    private fun beginRefreshPolling() {
+        if (refreshPolling) return
+        refreshPolling = true
+        handler.postDelayed(refreshPoll, 350)
+    }
+
+    private val refreshPoll = object : Runnable {
+        override fun run() {
+            if (!refreshPolling || cloudBaseUrl.isBlank()) return
+            worker.execute {
+                try {
+                    val progress = getJson("/api/v1/refresh/progress")
+                    val page = getJson("/api/v1/articles?limit=100")
+                    val items = page.optJSONArray("items")
+                    runOnUiThread {
+                        if (items != null) {
+                            for (i in items.length() - 1 downTo 0) {
+                                val item = items.optJSONObject(i) ?: continue
+                                addArticle(item, prepend = true)
+                            }
+                        }
+                        val done = progress.optInt("completed", 0)
+                        val totalSources = progress.optInt("total", 0)
+                        val succeeded = progress.optInt("succeeded", 0)
+                        val failed = progress.optInt("failed", 0)
+                        val pending = (totalSources - done).coerceAtLeast(0)
+                        val added = progress.optInt("new_articles", 0)
+                        val current = progress.optString("current_source", "")
+                        statusView.text = if (progress.optBoolean("running", false)) {
+                            "正在高速并行采集 · $done/$totalSources 个来源完成 · 新增 $added 条 · 失败 $failed · 待处理 $pending" +
+                                if (current.isNotBlank()) "\n当前来源：$current" else ""
+                        } else {
+                            refreshPolling = false
+                            "刷新完成 · 成功 $succeeded 个来源 · 失败 $failed 个来源 · 新增 $added 条；未更新的旧信息继续保留"
+                        }
+                        if (refreshPolling) handler.postDelayed(refreshPoll, 700)
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        statusView.text = "采集继续进行中，进度暂时无法读取：${error.message ?: "连接错误"}"
+                        handler.postDelayed(refreshPoll, 1_500)
+                    }
                 }
             }
         }
@@ -213,7 +263,9 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun addArticle(item: JSONObject) {
+    private fun addArticle(item: JSONObject, prepend: Boolean = false) {
+        val articleId = item.optString("id").ifBlank { item.optString("url") }
+        if (articleId.isNotBlank() && !articleIds.add(articleId)) return
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -253,9 +305,10 @@ class MainActivity : Activity() {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
             }
         }
-        list.addView(card, LinearLayout.LayoutParams(
+        val params = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(8) })
+        ).apply { bottomMargin = dp(8) }
+        if (prepend) list.addView(card, 0, params) else list.addView(card, params)
     }
 
     private fun dp(value: Int): Int =
