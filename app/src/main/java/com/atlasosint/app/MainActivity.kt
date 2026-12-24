@@ -33,7 +33,7 @@ private data class NewsItem(
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(5)
-    private val configuredFeeds = emptyList<FeedSource>()
+    private val configuredFeeds = MofcomCollector.sources.map { FeedSource(it.first, it.second) }
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -140,6 +140,11 @@ class MainActivity : Activity() {
     }
 
     private fun fetchFeed(source: FeedSource): List<NewsItem> {
+        if (source.url.contains("mofcom.gov.cn/")) {
+            return MofcomCollector.fetch(source.name, source.url).map { item ->
+                NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt)
+            }
+        }
         val connection = URL(source.url).openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
         connection.connectTimeout = 12000
