@@ -40,7 +40,7 @@ internal object UNCollector {
 
     // UN News is an official UN-system news product; feeds are public RSS endpoints.
     val rssSources = listOf(
-        "联合国新闻·中文" to "https://news.un.org/feed/subscribe/zh-hans/news/all/rss.xml",
+        "联合国新闻·中文" to "https://news.un.org/feed/subscribe/zh/news/all/rss.xml",
         "联合国新闻·英文" to "https://news.un.org/feed/subscribe/en/news/all/rss.xml",
         "联合国新闻·法文" to "https://news.un.org/feed/subscribe/fr/news/all/rss.xml",
         "联合国新闻·西班牙文" to "https://news.un.org/feed/subscribe/es/news/all/rss.xml",
