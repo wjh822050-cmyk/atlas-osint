@@ -10,7 +10,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-internal data class MofcomCollectedItem(val title: String, val link: String, val summary: String, val publishedAt: Long)
+internal data class MofcomCollectedItem(val title: String, val link: String, val summary: String, val publishedAt: Long, val hasPublishedTime: Boolean)
 
 internal object MofcomCollector {
     val sources = listOf(
@@ -28,7 +28,7 @@ internal object MofcomCollector {
         "商务数据中心·统计资讯" to "https://data.mofcom.gov.cn/"
     )
 
-    private val fullDate = Regex("20\\d{2}[-/.年]\\d{1,2}[-/.月]\\d{1,2}日?")
+    private val fullDate = Regex("20\\d{2}[-/.年]\\d{1,2}[-/.月]\\d{1,2}日?(?:\\s+\\d{1,2}:\\d{2}(?::\\d{2})?)?")
     private val shortDate = Regex("\\b\\d{1,2}-\\d{1,2}\\b")
 
     fun fetch(sourceName: String, sourceUrl: String): List<MofcomCollectedItem> {
@@ -63,7 +63,8 @@ internal object MofcomCollector {
                     val dateText = fullDate.find(contextText)?.value ?: shortDate.find(contextText)?.value.orEmpty()
                     val summary = contextText.replace(title, "").replace(dateText, "")
                         .replace(Regex("\\s+"), " ").trim().take(500)
-                    results[articleUrl] = MofcomCollectedItem(title, articleUrl, summary, parseDate(dateText))
+                    val parsedDate = parseDate(dateText)
+                    results[articleUrl] = MofcomCollectedItem(title, articleUrl, summary, parsedDate.first, parsedDate.second)
                 }
                 return results.values.toList()
             }
@@ -77,8 +78,7 @@ internal object MofcomCollector {
         val uri = try { java.net.URI(value) } catch (_: Exception) { return false }
         val host = uri.host?.lowercase(Locale.ROOT) ?: return false
         if (uri.scheme !in setOf("http", "https")) return false
-        val trustedHost = host == "mofcom.gov.cn" || host.endsWith(".mofcom.gov.cn") ||
-            host == "gov.cn" || host.endsWith(".gov.cn") || host == "news.cn" || host.endsWith(".news.cn")
+        val trustedHost = host == "mofcom.gov.cn" || host.endsWith(".mofcom.gov.cn")
         if (!trustedHost) return false
         val path = uri.path.orEmpty().lowercase(Locale.ROOT)
         val fileName = path.substringAfterLast('/')
@@ -88,22 +88,24 @@ internal object MofcomCollector {
             (path.endsWith(".html") && !fileName.startsWith("list"))
     }
 
-    private fun parseDate(value: String): Long {
-        if (value.isBlank()) return 0L
-        val normalized = when {
-            value.matches(Regex("20\\d{2}-\\d{1,2}-\\d{1,2}")) -> value
-            value.matches(Regex("20\\d{2}\\.\\d{1,2}\\.\\d{1,2}")) -> value.replace('.', '-')
-            value.matches(Regex("20\\d{2}/\\d{1,2}/\\d{1,2}")) -> value.replace('/', '-')
-            value.matches(Regex("20\\d{2}年\\d{1,2}月\\d{1,2}日?")) ->
-                value.replace("年", "-").replace("月", "-").replace("日", "")
-            value.matches(Regex("\\d{1,2}-\\d{1,2}")) ->
-                SimpleDateFormat("yyyy", Locale.ROOT).format(Date()) + "-" + value
-            else -> return 0L
+    private fun parseDate(value: String): Pair<Long, Boolean> {
+        if (value.isBlank()) return 0L to false
+        val hasTime = Regex("\\b\\d{1,2}:\\d{2}(?::\\d{2})?\\b").containsMatchIn(value)
+        val normalized = value.replace("年", "-").replace("月", "-").replace("日", "")
+            .replace('/', '-').replace('.', '-').trim()
+        val patterns = if (hasTime) listOf("yyyy-M-d HH:mm:ss", "yyyy-M-d HH:mm") else listOf("yyyy-M-d")
+        for (pattern in patterns) {
+            val format = SimpleDateFormat(pattern, Locale.ROOT).apply {
+                isLenient = false
+                timeZone = TimeZone.getTimeZone("Asia/Shanghai")
+            }
+            val parsed = format.parse(normalized, ParsePosition(0))
+            if (parsed != null) return parsed.time to hasTime
         }
-        val format = SimpleDateFormat("yyyy-M-d", Locale.ROOT).apply {
-            isLenient = false
-            timeZone = TimeZone.getTimeZone("UTC")
+        if (!hasTime && Regex("\\d{1,2}-\\d{1,2}").matches(normalized)) {
+            val year = SimpleDateFormat("yyyy", Locale.ROOT).format(Date())
+            return parseDate("$year-$normalized")
         }
-        return format.parse(normalized, ParsePosition(0))?.time ?: 0L
+        return 0L to false
     }
 }
