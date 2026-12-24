@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS articles (
 );
 CREATE INDEX IF NOT EXISTS idx_articles_timeline ON articles(sort_ns DESC, id DESC);
 CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
-INSERT OR IGNORE INTO app_meta(key, value) VALUES('article_count', (SELECT COUNT(*) FROM articles));
+INSERT OR IGNORE INTO app_meta(key, value) VALUES('article_count', (SELECT value FROM app_meta WHERE key='article_count'));
 CREATE TRIGGER IF NOT EXISTS articles_count_insert AFTER INSERT ON articles
 BEGIN UPDATE app_meta SET value=value+1 WHERE key='article_count'; END;
 CREATE TRIGGER IF NOT EXISTS articles_count_delete AFTER DELETE ON articles
