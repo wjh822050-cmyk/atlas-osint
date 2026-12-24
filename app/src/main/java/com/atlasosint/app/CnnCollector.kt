@@ -106,6 +106,9 @@ internal object CnnCollector {
                             } else if (fields != null) {
                                 when (tag) {
                                     "title", "link", "pubdate", "source" -> {
+                                        if (tag == "source") {
+                                            fields["source_url"] = parser.getAttributeValue(null, "url").orEmpty()
+                                        }
                                         fields[tag] = parser.nextText().trim()
                                     }
                                     "description" -> skipElement(parser)
@@ -118,7 +121,7 @@ internal object CnnCollector {
                                     val publisher = item["source"].orEmpty().trim()
                                     val rawTitle = item["title"].orEmpty().trim()
                                     val title = rawTitle.replace(Regex("\\s+-\\s+CNN(?:\\s+.*)?$", RegexOption.IGNORE_CASE), "").trim()
-                                    val link = normalizeGoogleNewsLink(item["link"].orEmpty())
+                                    val link = normalizeCnnArticleLink(item["source_url"].orEmpty())
                                     val publishedAt = parseDate(item["pubdate"].orEmpty())
                                     val isCnn = publisher.contains("CNN", ignoreCase = true)
                                     if (isCnn && title.length in 8..300 && link.isNotBlank() && publishedAt > 0L) {
@@ -149,12 +152,12 @@ internal object CnnCollector {
         }
     }
 
-    private fun normalizeGoogleNewsLink(value: String): String {
+    private fun normalizeCnnArticleLink(value: String): String {
         if (value.isBlank()) return ""
         val uri = try { Uri.parse(value) } catch (_: Exception) { return "" }
         val host = uri.host?.lowercase(Locale.ROOT) ?: return ""
-        if (host != "news.google.com" && host != "www.news.google.com") return ""
-        if (!uri.path.orEmpty().startsWith("/rss/articles/")) return ""
+        if (host != "cnn.com" && !host.endsWith(".cnn.com")) return ""
+        if (!uri.scheme.equals("https", ignoreCase = true) && !uri.scheme.equals("http", ignoreCase = true)) return ""
         return uri.buildUpon().scheme("https").build().toString()
     }
 
