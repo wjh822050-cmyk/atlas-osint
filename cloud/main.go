@@ -431,6 +431,10 @@ func nextPageURL(headers http.Header, body []byte, current string) string {
 }
 
 func (s *State) collect(ctx context.Context) {
+	s.collectWithForce(ctx, false)
+}
+
+func (s *State) collectWithForce(ctx context.Context, force bool) {
 	s.collectMu.Lock()
 	defer s.collectMu.Unlock()
 	maxWorkers := 6
@@ -442,7 +446,7 @@ func (s *State) collect(ctx context.Context) {
 	sem := make(chan struct{}, maxWorkers)
 	var wg sync.WaitGroup
 	for _, src := range s.snapshot() {
-		if !src.Enabled || src.NextFetchAt.After(time.Now()) {
+		if !shouldCollectSource(src, force, time.Now()) {
 			continue
 		}
 		select {
@@ -462,6 +466,10 @@ func (s *State) collect(ctx context.Context) {
 	}
 	wg.Wait()
 	log.Printf("collection complete: %d articles", s.articleCount())
+}
+
+func shouldCollectSource(src Source, force bool, now time.Time) bool {
+	return src.Enabled && (force || !src.NextFetchAt.After(now))
 }
 
 func (s *State) collectSource(ctx context.Context, src Source) {
@@ -623,7 +631,7 @@ func (s *State) triggerRefresh(w http.ResponseWriter, r *http.Request) {
 		defer func() { s.refreshMu.Lock(); s.refreshRunning = false; s.refreshMu.Unlock() }()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
-		s.collect(ctx)
+		s.collectWithForce(ctx, true)
 	}()
 	w.WriteHeader(http.StatusAccepted)
 	writeJSON(w, map[string]any{"status":"started"})
