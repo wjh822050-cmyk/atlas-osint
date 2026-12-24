@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"bufio"
 	"encoding/json"
 	"errors"
@@ -62,7 +63,10 @@ type Article struct {
 	CollectedAt time.Time `json:"collected_at"`
 }
 type State struct {
+	db *sql.DB
 	mu sync.RWMutex
+	refreshMu sync.Mutex
+	refreshRunning bool
 	sources map[string]Source
 	articles map[string]Article
 	dataDir string
@@ -102,10 +106,14 @@ type atom struct {
 func main() {
 	dir := env("ATLAS_DATA_DIR", "./data")
 	if err := os.MkdirAll(dir, 0750); err != nil { log.Fatal(err) }
+	db, err := openArticleDB(dir)
+	if err != nil { log.Fatalf("open article database: %v", err) }
+	defer db.Close()
+	if err := importLegacyArticles(db, filepath.Join(dir, "articles.jsonl")); err != nil { log.Fatalf("import legacy articles: %v", err) }
 	queue, err := openPersistentQueue(filepath.Join(dir, "crawler-queue.jsonl"))
 	if err != nil { log.Fatalf("open crawler queue: %v", err) }
 	defer queue.Close()
-	s := &State{sources: map[string]Source{}, articles: map[string]Article{}, dataDir: dir, pageSeen: map[string]bool{}, robots: map[string]robotsPolicy{}, hostNext: map[string]time.Time{}, queue: queue}
+	s := &State{db: db, sources: map[string]Source{}, articles: map[string]Article{}, dataDir: dir, pageSeen: map[string]bool{}, robots: map[string]robotsPolicy{}, hostNext: map[string]time.Time{}, queue: queue}
 	dialer := &net.Dialer{Timeout: duration("ATLAS_DIAL_TIMEOUT", 10*time.Second), KeepAlive: 30*time.Second}
 	s.client = &http.Client{
 		Timeout: duration("ATLAS_HTTP_TIMEOUT", 20*time.Second),
@@ -121,6 +129,7 @@ func main() {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, map[string]string{"status":"ok"}) })
 	mux.HandleFunc("GET /api/v1/status", s.status)
 	mux.HandleFunc("GET /api/v1/articles", s.listArticles)
+	mux.HandleFunc("POST /api/v1/refresh", s.triggerRefresh)
 	mux.HandleFunc("GET /api/v1/sources", s.listSources)
 	server := &http.Server{Addr: env("ATLAS_LISTEN_ADDR", ":8080"), Handler: mux, ReadHeaderTimeout: 5*time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -150,6 +159,7 @@ func duration(k string, fallback time.Duration) time.Duration { if v:=os.Getenv(
 func writeJSON(w http.ResponseWriter, v any) { w.Header().Set("Content-Type","application/json"); _=json.NewEncoder(w).Encode(v) }
 func (s *State) load() error {
 	for name, target := range map[string]any{"sources.jsonl": &s.sources, "articles.jsonl": &s.articles} {
+		if name == "articles.jsonl" && s.db != nil { continue }
 		f, err := os.Open(filepath.Join(s.dataDir, name))
 		if errors.Is(err, os.ErrNotExist) { continue }
 		if err != nil { return err }
@@ -441,11 +451,8 @@ func (s *State) collect(ctx context.Context) {
 				for _,article:=range parseWithConnectors(body,contentType,pageURL) {
 					if article.Title=="" || article.URL=="" { continue }
 					if article.ID=="" { article.ID=article.URL }
-					s.mu.Lock()
-					if _,exists:=s.articles[article.ID]; !exists {
-						s.articles[article.ID]=article; s.persist("articles.jsonl",article); itemsAdded++
-					}
-					s.mu.Unlock()
+					inserted, storeErr := s.saveArticle(article)
+					if storeErr != nil { log.Printf("store article %s: %v", article.URL, storeErr) } else if inserted { itemsAdded++ }
 				}
 				nextURL=nextPageURL(headers,body,pageURL)
 			}
@@ -469,7 +476,7 @@ func (s *State) collect(ctx context.Context) {
 		}
 		s.updateSource(src)
 	}
-	log.Printf("collection complete: %d articles",len(s.articleSnapshot()))
+	log.Printf("collection complete: %d articles",s.articleCount())
 }
 
 func articleTime(article Article) time.Time {
@@ -478,6 +485,11 @@ func articleTime(article Article) time.Time {
 }
 
 func (s *State) articleSnapshot() []Article {
+	if s.db != nil {
+		page, err := listArticlePage(s.db, 200, "")
+		if err != nil { log.Printf("read recent articles: %v", err); return nil }
+		return page.Items
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	out := make([]Article, 0, len(s.articles))
@@ -490,15 +502,63 @@ func (s *State) articleSnapshot() []Article {
 	return out
 }
 
+func (s *State) articleCount() int64 {
+	if s.db != nil {
+		var count int64
+		if err := s.db.QueryRow("SELECT value FROM app_meta WHERE key='article_count'").Scan(&count); err == nil { return count }
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return int64(len(s.articles))
+}
+
+func (s *State) saveArticle(article Article) (bool, error) {
+	if article.ID == "" { article.ID = article.URL }
+	if s.db != nil { return insertArticleIfNew(s.db, article) }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, exists := s.articles[article.ID]; exists { return false, nil }
+	s.articles[article.ID] = article
+	s.persist("articles.jsonl", article)
+	return true, nil
+}
+
+func (s *State) triggerRefresh(w http.ResponseWriter, r *http.Request) {
+	s.refreshMu.Lock()
+	if s.refreshRunning {
+		s.refreshMu.Unlock()
+		w.WriteHeader(http.StatusAccepted)
+		writeJSON(w, map[string]any{"status":"already_running"})
+		return
+	}
+	s.refreshRunning = true
+	s.refreshMu.Unlock()
+	go func() {
+		defer func() { s.refreshMu.Lock(); s.refreshRunning = false; s.refreshMu.Unlock() }()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+		defer cancel()
+		s.collect(ctx)
+	}()
+	w.WriteHeader(http.StatusAccepted)
+	writeJSON(w, map[string]any{"status":"started"})
+}
+
 func (s *State) status(w http.ResponseWriter, r *http.Request) {
 	sources:=s.snapshot(); healthy,failed:=0,0
 	for _,src:=range sources { if src.FailureCount>0 {failed++} else if !src.LastSuccess.IsZero() {healthy++} }
-	writeJSON(w,map[string]any{"service":"ATLAS OSINT Cloud","status":"running","sources":len(sources),"healthy_sources":healthy,"failed_sources":failed,"articles":len(s.articleSnapshot()),"last_checked":time.Now().UTC()})
+	writeJSON(w,map[string]any{"service":"ATLAS OSINT Cloud","status":"running","sources":len(sources),"healthy_sources":healthy,"failed_sources":failed,"articles":s.articleCount(),"last_checked":time.Now().UTC()})
 }
 
 func (s *State) listArticles(w http.ResponseWriter, r *http.Request) {
+	limit,_:=strconv.Atoi(r.URL.Query().Get("limit"))
+	if limit<=0 || limit>200 { limit=50 }
+	if s.db != nil {
+		page, err := listArticlePage(s.db, limit, r.URL.Query().Get("cursor"))
+		if err != nil { http.Error(w, "invalid pagination cursor", http.StatusBadRequest); return }
+		writeJSON(w,map[string]any{"items":page.Items,"count":len(page.Items),"total":page.Total,"has_more":page.HasMore,"next_cursor":page.NextCursor})
+		return
+	}
 	all:=s.articleSnapshot()
-	limit,_:=strconv.Atoi(r.URL.Query().Get("limit")); if limit<=0 || limit>200 {limit=200}
 	offset,_:=strconv.Atoi(r.URL.Query().Get("offset")); if offset<0 {offset=0}; if offset>len(all) {offset=len(all)}
 	end:=offset+limit; if end>len(all) {end=len(all)}
 	writeJSON(w,map[string]any{"items":all[offset:end],"count":end-offset,"total":len(all),"offset":offset,"limit":limit,"has_more":end<len(all),"next_offset":end})
