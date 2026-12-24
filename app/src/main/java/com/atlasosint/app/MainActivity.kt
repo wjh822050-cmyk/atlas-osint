@@ -59,7 +59,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         sourceRow.addView(TextView(this).apply {
-            text = "来源配置：空"
+            text = "商务部来源：" + MofcomCollector.sources.size + " 个"
             textSize = 16f
             setTypeface(null, android.graphics.Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
@@ -71,7 +71,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "全部来源已清除 · 手动刷新功能保留"
+            text = "已接入商务部官方公开信息 · 手动刷新"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -85,7 +85,7 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("当前没有配置任何信息来源。采集与手动刷新框架保留。")
+        addMessage("已接入商务部政策、政务公开、新闻发布及商务统计公开信息。点击“刷新”开始采集。")
     }
 
     private fun loadFeeds() {
