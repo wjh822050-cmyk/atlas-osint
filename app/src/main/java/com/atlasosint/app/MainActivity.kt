@@ -34,7 +34,7 @@ private data class NewsItem(
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(5)
-    private val configuredFeeds = (CentralNewsCollector.allSources + UNCollector.sources + UNCollector.rssSources + UNAdvancedCollector.sources).map { FeedSource(it.first, it.second) }
+    private val configuredFeeds: List<FeedSource> = emptyList()
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -51,7 +51,7 @@ class MainActivity : Activity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "公开信息采集底座 · 手动刷新"
+            text = "来源配置已清空 · 手动刷新机制保留"
             textSize = 15f
             setPadding(0, dp(3), 0, dp(8))
         })
@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "联合国中文站目录 + 九种语言新闻RSS + 数字图书馆OAI + UNdata统计目录 · 手动刷新"
+            text = "当前来源：0 个 · 全部清空；手动刷新机制保留"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("联合国来源已纳入：中文官网全站索引及机构/新闻/文件目录；联合国新闻九种语言公开RSS；数字图书馆OAI-PMH公开记录（最近60天，最多12页）；UNdata SDMX数据流目录。统一手动刷新、去重、按可识别发布时间排序。仅采集无需登录即可访问的公开元数据与原文链接，不绕过访问控制。历史档案全量回溯、所有UN系统机构独立站点及各数据流观测值不等于已全部下载。")
+        addMessage("全部公开信息来源配置已清空。刷新按钮、刷新流程和时间线界面保留；当前没有任何来源会被请求。")
     }
 
     private fun loadFeeds() {
@@ -97,7 +97,7 @@ class MainActivity : Activity() {
                 val sources = configuredFeeds.distinctBy { it.url }
                 if (sources.isEmpty()) {
                     runOnUiThread {
-                        status.text = "来源列表为空 · 无内容可采集"
+                        status.text = "来源已全部清空（0 个）· 刷新机制保留，当前无内容可采集"
                         refreshButton.isEnabled = true
                         if (timeline.childCount == 0) addMessage("来源列表为空。刷新机制已保留，等待重新配置来源。")
                     }
