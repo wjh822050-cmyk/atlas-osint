@@ -34,7 +34,7 @@ private data class NewsItem(
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(5)
-    private val configuredFeeds: List<FeedSource> = emptyList()
+    private val configuredFeeds: List<FeedSource> = CNNCollector.sources.map { FeedSource(it.first, it.second) }
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -51,7 +51,7 @@ class MainActivity : Activity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "来源配置已清空 · 手动刷新机制保留"
+            text = "CNN 全站公开新闻报道 · 手动刷新"
             textSize = 15f
             setPadding(0, dp(3), 0, dp(8))
         })
@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "当前来源：0 个 · 全部清空；手动刷新机制保留"
+            text = "CNN 官方新闻 Sitemap + 首页 · 手动刷新"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("全部公开信息来源配置已清空。刷新按钮、刷新流程和时间线界面保留；当前没有任何来源会被请求。")
+        addMessage("CNN 已接入：官方新闻 Sitemap 与首页最新报道。仅保存公开标题、发布时间和原文链接；全文在 CNN 网站阅读。点击刷新获取最新公开报道。")
     }
 
     private fun loadFeeds() {
@@ -145,6 +145,11 @@ class MainActivity : Activity() {
     }
 
     private fun fetchFeed(source: FeedSource): List<NewsItem> {
+        if (CNNCollector.sources.any { it.second == source.url }) {
+            return CNNCollector.fetch(source.name, source.url).map { item ->
+                NewsItem(source.name, item.title, item.link, "", item.publishedAt, item.hasPublishedTime)
+            }
+        }
         if (UNCollector.sources.any { it.second == source.url }) {
             return UNCollector.fetch(source.name, source.url).map { item ->
                 NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)
