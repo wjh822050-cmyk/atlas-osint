@@ -74,6 +74,48 @@ internal class MofcomCollector {
             "https://data.mofcom.gov.cn/channel/about.shtml",
             "https://price.mofcom.gov.cn/"
         ).forEach { add(Seed("商务数据中心", it)) }
+
+        // Overseas investment / foreign-trade public service platform and
+        // MOFCOM specialist portals discovered from the Ministry's own links.
+        listOf(
+            "https://fec.mofcom.gov.cn/",
+            "https://fec.mofcom.gov.cn/index.shtml",
+            "https://fec.mofcom.gov.cn/channel/sitemap.shtml",
+            "https://fec.mofcom.gov.cn/list/xwdt/szyw/1/cateinfo.html",
+            "https://fec.mofcom.gov.cn/list/xwdt/tpxw/1/cateinfo.html",
+            "https://fec.mofcom.gov.cn/list/xwdt/xwdtqtzx/1/cateinfo.html",
+            "https://fec.mofcom.gov.cn/channel/gbzn.shtml",
+            "https://fec.mofcom.gov.cn/channel/ydyl.shtml",
+            "https://fec.mofcom.gov.cn/channel/zcfg.shtml",
+            "https://fec.mofcom.gov.cn/channel/tzcj.shtml",
+            "https://fec.mofcom.gov.cn/channel/dwmy.shtml",
+            "https://fec.mofcom.gov.cn/channel/tjsj.shtml",
+            "https://fec.mofcom.gov.cn/channel/fxff.shtml",
+            "https://fec.mofcom.gov.cn/channel/crjfw.shtml",
+            "https://fec.mofcom.gov.cn/channel/jrfw.shtml",
+            "https://fec.mofcom.gov.cn/channel/ssfw.shtml",
+            "https://fec.mofcom.gov.cn/channel/flfw.shtml",
+            "https://fec.mofcom.gov.cn/channel/qyxy.shtml",
+            "https://fec.mofcom.gov.cn/channel/kjfw.shtml",
+            "https://fec.mofcom.gov.cn/channel/bzfw.shtml",
+            "https://fec.mofcom.gov.cn/channel/zscq.shtml",
+            "https://fec.mofcom.gov.cn/channel/hybg.shtml",
+            "https://fec.mofcom.gov.cn/channel/zxbs.shtml",
+            "https://fec.mofcom.gov.cn/channel/gfpt.html",
+            "https://www.mofcom.gov.cn/fzlm/zwjsjgyz/index.html",
+            "https://www.mofcom.gov.cn/fzlm/zwjsjgxyfz/index.html",
+            "https://exportcontrol.mofcom.gov.cn/",
+            "https://cacs.mofcom.gov.cn/",
+            "https://hzf.mofcom.gov.cn/",
+            "https://hzs.mofcom.gov.cn/",
+            "https://wms.mofcom.gov.cn/",
+            "https://dzsws.mofcom.gov.cn/",
+            "https://cws.mofcom.gov.cn/",
+            "https://scyxs.mofcom.gov.cn/",
+            "https://yzs.mofcom.gov.cn/",
+            "https://fta.mofcom.gov.cn/",
+            "https://xwfbh.mofcom.gov.cn/front/data"
+        ).forEach { add(Seed("商务部直属及海外综合服务平台", it)) }
     }.distinctBy { it.url }
 
     private val contentMarkers = listOf("/art/", "/article/", "/front/data/detail", "/list/", "/detail", "/news/", "/content/")
@@ -120,7 +162,22 @@ internal class MofcomCollector {
             connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.25 Android")
             connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,*/*")
             if (connection.responseCode !in 200..299) throw IOException("HTTP " + connection.responseCode)
-            val doc = connection.inputStream.use { Jsoup.parse(it, null, seed.url) }
+            val responseText = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            if (seed.url.contains("/front/data/jsonData")) {
+                val payload = org.json.JSONObject(responseText)
+                val data = payload.opt("data")
+                val dataText = when (data) {
+                    is org.json.JSONObject -> data.toString(2)
+                    is org.json.JSONArray -> data.toString(2)
+                    else -> data?.toString().orEmpty()
+                }
+                val hasData = dataText.isNotBlank() && dataText != "\\"\\"" && dataText != "null"
+                val apiItems = if (hasData) listOf(
+                    MofcomItem(seed.label, seed.label, seed.url, dataText.take(1800), 0L)
+                ) else emptyList()
+                return PageResult(apiItems, emptyList(), false)
+            }
+            val doc = Jsoup.parse(responseText, seed.url)
             val bodyText = doc.body()?.text().orEmpty()
             val title = doc.selectFirst("h1, .article-title, .title, title")?.text()?.trim()
                 ?.takeIf { it.length > 4 } ?: doc.title().trim()
@@ -141,7 +198,14 @@ internal class MofcomCollector {
                 val date = dateFrom(context).takeIf { it > 0 } ?: pageDate
                 val category = label(href, seed.label)
                 items.add(MofcomItem(category, text, href, context, date))
-                discovered.putIfAbsent(href, Seed(category, href))
+                if (!isDownloadLink(href)) discovered.putIfAbsent(href, Seed(category, href))
+            }
+            if (seed.url.contains("/front/data/detail")) {
+                val id = Regex("[?&]id=([^&]+)").find(seed.url)?.groupValues?.get(1)
+                if (!id.isNullOrBlank() && (bodyText.contains("API", true) || bodyText.contains("数据接口") || bodyText.contains("XML"))) {
+                    val apiUrl = "https://" + URL(seed.url).host + "/front/data/jsonData?id=" + id
+                    discovered.putIfAbsent(apiUrl, Seed("商务部开放数据 API · " + title, apiUrl))
+                }
             }
             doc.select("table").forEachIndexed { index, table ->
                 val tableText = table.text().replace(Regex("\\s+"), " ").trim()
@@ -163,12 +227,15 @@ internal class MofcomCollector {
             (url.startsWith("https://") || url.startsWith("http://"))
     } catch (_: Exception) { false }
 
+    private fun isDownloadLink(url: String): Boolean = try {
+        val path = URL(url).path.lowercase(Locale.ROOT)
+        listOf(".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".xml", ".zip").any { path.endsWith(it) }
+    } catch (_: Exception) { false }
+
     private fun isContentLink(url: String): Boolean = try {
         val path = URL(url).path.lowercase(Locale.ROOT)
-        !path.endsWith(".pdf") && !path.endsWith(".doc") && !path.endsWith(".docx") &&
-            !path.endsWith(".xls") && !path.endsWith(".xlsx") && !path.endsWith(".zip") &&
-            (contentMarkers.any { path.contains(it) } || path.endsWith(".html") ||
-                path.endsWith(".shtml") || path.contains("/front/data"))
+        isDownloadLink(url) || contentMarkers.any { path.contains(it) } ||
+            path.endsWith(".html") || path.endsWith(".shtml") || path.contains("/front/data")
     } catch (_: Exception) { false }
 
     private fun isContentPage(url: String): Boolean = try {
