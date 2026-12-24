@@ -23,7 +23,17 @@ internal data class MofcomCollectedItem(
  */
 internal object MofcomCollector {
     val sources = listOf(
-        "商务部·政策发布" to "https://www.mofcom.gov.cn/zcfb/index.html",
+        "商务部·政策总览" to "https://www.mofcom.gov.cn/zcfb/index.html",
+        "商务部·部令公告" to "https://www.mofcom.gov.cn/zcfb/blgg/index.html",
+        "商务部·规范性文件" to "https://www.mofcom.gov.cn/zcfb/gfxwj/index.html",
+        "商务部·综合政策" to "https://www.mofcom.gov.cn/zcfb/zhzc/index.html",
+        "商务部·国内贸易管理" to "https://www.mofcom.gov.cn/zcfb/gnmygl/index.html",
+        "商务部·稳外贸稳外资" to "https://www.mofcom.gov.cn/zcfb/wwmwwzzccs/index.html",
+        "商务部·对外贸易管理" to "https://www.mofcom.gov.cn/zcfb/dwmygl/index.html",
+        "商务部·服务贸易" to "https://www.mofcom.gov.cn/zcfb/fwmy/index.html",
+        "商务部·公平贸易" to "https://www.mofcom.gov.cn/zcfb/gpmy/index.html",
+        "商务部·外国投资管理" to "https://www.mofcom.gov.cn/zcfb/wgtzgl/index.html",
+        "商务部·对外经济技术合作" to "https://www.mofcom.gov.cn/zcfb/dwjjjshz/index.html",
         "商务部·政务公开" to "https://www.mofcom.gov.cn/zwgk/",
         "商务部·新闻发布" to "https://www.mofcom.gov.cn/xwfb/",
         "商务数据中心·统计资讯" to "https://data.mofcom.gov.cn/"
