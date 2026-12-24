@@ -21,7 +21,7 @@ internal object MofcomCollector {
         "商务部·对外经济技术合作" to "https://www.mofcom.gov.cn/zcfb/dwjjjshz/index.html",
         "商务部·政务公开" to "https://www.mofcom.gov.cn/zfxxgk/index.html",
         "商务部·日常新闻发布" to "https://www.mofcom.gov.cn/xwfb/rcxwfb/index.html",
-        "商务部·新闻发言人谈话" to "https://www.mofcom.gov.cn/xwfb/xwfyrth/index.html",
+        "商务部·新闻发布总览" to "https://www.mofcom.gov.cn/xwfb/",
         "商务部·司局负责人发布" to "https://www.mofcom.gov.cn/xwfb/sjfzrfb/index.html",
         "商务部·例行新闻发布会" to "https://www.mofcom.gov.cn/xwfb/lxxwfbh/index.html",
         "商务部·专题新闻发布会" to "https://www.mofcom.gov.cn/xwfb/ztxwfbh/index.html",
