@@ -632,7 +632,10 @@ func (s *State) triggerRefresh(w http.ResponseWriter, r *http.Request) {
 func (s *State) status(w http.ResponseWriter, r *http.Request) {
 	sources:=s.snapshot(); healthy,failed:=0,0
 	for _,src:=range sources { if src.FailureCount>0 {failed++} else if !src.LastSuccess.IsZero() {healthy++} }
-	writeJSON(w,map[string]any{"service":"ATLAS OSINT Cloud","status":"running","sources":len(sources),"healthy_sources":healthy,"failed_sources":failed,"articles":s.articleCount(),"last_checked":time.Now().UTC()})
+	s.refreshMu.Lock()
+	refreshing := s.refreshRunning
+	s.refreshMu.Unlock()
+	writeJSON(w,map[string]any{"service":"ATLAS OSINT Cloud","status":"running","refresh_running":refreshing,"sources":len(sources),"healthy_sources":healthy,"failed_sources":failed,"articles":s.articleCount(),"last_checked":time.Now().UTC()})
 }
 
 func (s *State) listArticles(w http.ResponseWriter, r *http.Request) {
