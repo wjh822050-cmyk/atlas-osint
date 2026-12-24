@@ -13,7 +13,7 @@ ATLAS OSINT is a personal public-information collection foundation.
 
 - CNN has been removed from the configured sources and collection dispatch.
 
-## United Nations public-source integration
+## Liveuamap public-source integration\n\n- On manual refresh, read the public Liveuamap homepage and dynamically discover its listed regional and topic pages.\n- Collect visible event-listing metadata (headline/card text, event-page URL, and date parsed from the public event URL) from those pages; deduplicate by story URL and merge into the existing chronological timeline.\n- Attribute records to Liveuamap and link to the original Liveuamap story. No paid API is used. Liveuamap's published Terms of Use permit use of its data and maps with reference to liveuamap.com; third-party social-network images and text remain governed by their original platforms' terms and are not copied.\n- This is a current public-page collection, not a complete historical archive mirror. It does not collect all third-party media or bypass login/access controls.\n\n## United Nations public-source integration
 
 - Chinese UN website discovery: news, events, site index, documents, General Assembly, Security Council, ECOSOC, library/research, media resources, official social-media directory, and RSS directory.
 - UN News: public RSS feeds for Chinese, English, French, Spanish, Russian, Arabic, Portuguese, Swahili, and Hindi editions.
