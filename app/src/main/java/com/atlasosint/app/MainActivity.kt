@@ -252,28 +252,75 @@ class MainActivity : Activity() {
     private fun parseSource(source: Source, body: String): List<Entry> {
         val now = System.currentTimeMillis()
         val out = mutableListOf<Entry>()
-        val doc = Jsoup.parse(body, source.url, org.jsoup.parser.Parser.xmlParser())
         val type = source.type
-        if (type == "RSS/Atom" || type == "自动识别" || type == "XML" || type == "Sitemap") {
-            val nodes = when {
-                type == "Sitemap" || doc.select("sitemap, url").isNotEmpty() -> doc.select("url, sitemap")
-                else -> doc.select("item, entry")
+        val xmlDoc = Jsoup.parse(body, source.url, org.jsoup.parser.Parser.xmlParser())
+
+        fun local(element: org.jsoup.nodes.Element): String =
+            element.tag().localName().lowercase(Locale.ROOT)
+
+        fun firstText(element: org.jsoup.nodes.Element, names: Set<String>): String =
+            element.getAllElements().firstOrNull { it !== element && local(it) in names }
+                ?.text()?.trim().orEmpty()
+
+        fun resolveLink(raw: String): String {
+            val value = raw.trim()
+            if (value.isBlank()) return ""
+            return try { URL(URL(source.url), value).toString() } catch (_: Exception) { "" }
+        }
+
+        // RSS 2.0, RSS 1.0/RDF, Atom, and Sitemap are XML feeds with
+        // different element layouts. Match namespace-local names rather
+        // than relying on a single CSS selector or a particular prefix.
+        if (type in setOf("RSS/Atom", "自动识别", "XML", "Sitemap")) {
+            val all = xmlDoc.getAllElements()
+            val sitemapMode = type == "Sitemap" ||
+                all.any { local(it) == "urlset" || local(it) == "sitemapindex" }
+            val records = if (sitemapMode) {
+                all.filter { local(it) == "url" || local(it) == "sitemap" }
+            } else {
+                all.filter { local(it) == "item" || local(it) == "entry" }
             }
-            nodes.forEach { node ->
-                val title = node.selectFirst("title")?.text()?.trim().orEmpty()
-                val link = node.selectFirst("link")?.let { it.attr("href").ifBlank { it.text() } }
-                    ?: node.selectFirst("loc")?.text().orEmpty()
-                val dateText = node.selectFirst("pubDate, published, updated, date")?.text().orEmpty()
-                if (link.isNotBlank() && (title.isNotBlank() || type == "Sitemap")) {
-                    out.add(Entry(title.ifBlank { link }, URL(URL(source.url), link).toString(), source.name,
-                        parseDate(dateText, now), now))
+
+            records.forEach { node ->
+                val title = firstText(node, setOf("title", "name", "headline"))
+                val summary = firstText(node, setOf("description", "summary", "subtitle"))
+                val linkElement = node.getAllElements().firstOrNull {
+                    it !== node && local(it) == "link"
+                }
+                val rawLink = if (linkElement == null) "" else
+                    linkElement.attr("href").ifBlank { linkElement.text() }
+                val link = if (rawLink.isNotBlank()) resolveLink(rawLink)
+                    else resolveLink(firstText(node, setOf("loc", "url")))
+                val dateText = firstText(node, setOf(
+                    "pubdate", "published", "updated", "date", "created", "issued"
+                ))
+                val finalTitle = title.ifBlank { summary }.ifBlank { link }
+                if (link.startsWith("http") && (finalTitle.isNotBlank() || sitemapMode)) {
+                    out.add(Entry(finalTitle, link, source.name, parseDate(dateText, now), now))
+                }
+            }
+
+            // Some feeds expose links and titles at an RDF/container level;
+            // this fallback also prevents a valid XML response being treated
+            // as an empty parse merely because its item wrapper differs.
+            if (out.isEmpty() && type != "Sitemap") {
+                val titles = all.filter { local(it) == "title" }.map { it.text().trim() }.filter { it.isNotBlank() }
+                val links = all.filter { local(it) == "link" }.map {
+                    resolveLink(it.attr("href").ifBlank { it.text() })
+                }.filter { it.startsWith("http") }
+                links.forEachIndexed { index, link ->
+                    val title = titles.getOrNull(index)?.takeIf { it.isNotBlank() } ?: link
+                    out.add(Entry(title, link, source.name, now, now))
                 }
             }
         }
-        if (type == "JSON/API" || (type == "自动识别" && out.isEmpty() && (body.trimStart().startsWith("{") || body.trimStart().startsWith("[")))) {
+
+        if (type == "JSON/API" || (type == "自动识别" && out.isEmpty() &&
+                (body.trimStart().startsWith("{") || body.trimStart().startsWith("[")))) {
             collectJson(JSONTokenerCompat.parse(body), source, now, out)
         }
-        if (type == "网页" || (type == "自动识别" && out.isEmpty())) {
+        if (type == "网页" || type == "HTML网页" ||
+            (type == "自动识别" && out.isEmpty() && !body.trimStart().startsWith("<"))) {
             Jsoup.parse(body, source.url).select("a[href]").forEach { a ->
                 val href = a.absUrl("href")
                 val title = a.text().trim()
@@ -303,9 +350,8 @@ class MainActivity : Activity() {
             }
         }
         if (type == "KML") {
-            val xml = Jsoup.parse(body, source.url, org.jsoup.parser.Parser.xmlParser())
-            xml.select("Placemark").forEach { mark ->
-                val title = mark.selectFirst("name")?.text()?.trim().orEmpty()
+            xmlDoc.getAllElements().filter { local(it) == "placemark" }.forEach { mark ->
+                val title = firstText(mark, setOf("name"))
                 if (title.isNotBlank()) out.add(Entry(title, source.url + "#place-" + title.hashCode(), source.name, now, now))
             }
         }
