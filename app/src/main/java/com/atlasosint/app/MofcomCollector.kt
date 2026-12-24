@@ -34,9 +34,12 @@ internal object MofcomCollector {
     fun fetch(sourceName: String, sourceUrl: String): List<MofcomCollectedItem> {
         val connection = URL(sourceUrl).openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
+        connection.useCaches = false
         connection.connectTimeout = 12000
         connection.readTimeout = 18000
         connection.instanceFollowRedirects = true
+        connection.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+        connection.setRequestProperty("Pragma", "no-cache")
         connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.28 Android")
         connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
         try {

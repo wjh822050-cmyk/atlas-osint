@@ -62,6 +62,8 @@ internal object UNCollector {
         val document = Jsoup.connect(sourceUrl)
             .userAgent("ATLAS-OSINT/0.37 Android")
             .header("Accept", "text/html,application/xhtml+xml,application/xml")
+            .header("Cache-Control", "no-cache, no-store, max-age=0")
+            .header("Pragma", "no-cache")
             .timeout(22000)
             .maxBodySize(3 * 1024 * 1024)
             .followRedirects(true)

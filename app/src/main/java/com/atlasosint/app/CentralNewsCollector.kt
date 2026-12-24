@@ -162,9 +162,12 @@ internal object CentralNewsCollector {
     fun fetchPodcastFeed(sourceName: String, sourceUrl: String): List<CentralNewsItem> {
         val connection = URL(sourceUrl).openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
+        connection.useCaches = false
         connection.connectTimeout = 15000
         connection.readTimeout = 25000
         connection.instanceFollowRedirects = true
+        connection.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+        connection.setRequestProperty("Pragma", "no-cache")
         connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.32 Android")
         connection.setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
         try {
@@ -241,6 +244,8 @@ internal object CentralNewsCollector {
         val document = Jsoup.connect(sourceUrl)
             .userAgent("ATLAS-OSINT/0.32 Android")
             .header("Accept", "text/html,application/xhtml+xml")
+            .header("Cache-Control", "no-cache, no-store, max-age=0")
+            .header("Pragma", "no-cache")
             .timeout(20000)
             .followRedirects(true)
             .get()
@@ -389,6 +394,8 @@ internal object CentralNewsCollector {
         val document = Jsoup.connect(sourceUrl)
             .userAgent("ATLAS-OSINT/0.32 Android")
             .header("Accept", "text/html,application/xhtml+xml")
+            .header("Cache-Control", "no-cache, no-store, max-age=0")
+            .header("Pragma", "no-cache")
             .timeout(18000)
             .followRedirects(true)
             .get()
@@ -426,9 +433,12 @@ internal object CentralNewsCollector {
     fun fetchAtom(sourceName: String, sourceUrl: String): List<CentralNewsItem> {
         val connection = URL(sourceUrl).openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
+        connection.useCaches = false
         connection.connectTimeout = 12000
         connection.readTimeout = 18000
         connection.instanceFollowRedirects = true
+        connection.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+        connection.setRequestProperty("Pragma", "no-cache")
         connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.32 Android")
         connection.setRequestProperty("Accept", "application/atom+xml, application/xml, text/xml, */*")
         try {

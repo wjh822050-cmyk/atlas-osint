@@ -185,9 +185,12 @@ internal object UNAdvancedCollector {
     private fun requestXml(url: String, accept: String = "application/xml, text/xml, */*"): String {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
+        connection.useCaches = false
         connection.connectTimeout = 15000
         connection.readTimeout = 25000
         connection.instanceFollowRedirects = true
+        connection.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+        connection.setRequestProperty("Pragma", "no-cache")
         connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.37 Android")
         connection.setRequestProperty("Accept", accept)
         try {

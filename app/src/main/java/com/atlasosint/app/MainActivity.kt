@@ -188,9 +188,13 @@ class MainActivity : Activity() {
         val connection = URL(source.url).openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
         connection.connectTimeout = 12000
-        connection.readTimeout = 15000
-        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.37 Android")
-        connection.setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
+        connection.readTimeout = 20000
+        connection.useCaches = false
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.38 Android")
+        connection.setRequestProperty("Accept", "application/atom+xml, application/rss+xml, application/xml, text/xml, */*")
+        connection.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+        connection.setRequestProperty("Pragma", "no-cache")
         try {
             connection.inputStream.use { input ->
                 val parser = android.util.Xml.newPullParser()
@@ -198,29 +202,45 @@ class MainActivity : Activity() {
                 parser.setInput(input, null)
                 val results = mutableListOf<NewsItem>()
                 var current: MutableMap<String, String>? = null
+                var atomEntry = false
                 var event = parser.eventType
                 while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
                     when (event) {
                         org.xmlpull.v1.XmlPullParser.START_TAG -> {
-                            val tag = parser.name.lowercase(Locale.ROOT)
-                            if (tag == "item") current = mutableMapOf()
-                            else if (current != null && tag in setOf("title", "link", "description", "pubdate", "guid")) {
-                                current[tag] = parser.nextText().trim()
+                            val tag = parser.name.substringAfter(':').lowercase(Locale.ROOT)
+                            if (tag == "item" || tag == "entry") {
+                                current = mutableMapOf()
+                                atomEntry = tag == "entry"
+                            } else if (current != null) {
+                                if (tag == "link" && atomEntry) {
+                                    val rel = parser.getAttributeValue(null, "rel")
+                                    val href = parser.getAttributeValue(null, "href").orEmpty().trim()
+                                    if (href.isNotBlank() && (rel.isNullOrBlank() || rel == "alternate")) current["link"] = href
+                                } else if (tag in setOf("title", "link", "description", "summary", "content", "pubdate", "published", "updated", "date", "guid")) {
+                                    val value = parser.nextText().trim()
+                                    if (value.isNotBlank()) current[tag] = value
+                                }
                             }
                         }
                         org.xmlpull.v1.XmlPullParser.END_TAG -> {
-                            if (parser.name.equals("item", ignoreCase = true)) {
+                            val tag = parser.name.substringAfter(':').lowercase(Locale.ROOT)
+                            if (tag == "item" || tag == "entry") {
                                 current?.let { fields ->
                                     val title = fields["title"].orEmpty().trim()
                                     val link = normalizeArticleLink(fields["link"].orEmpty().trim())
                                     val linkHost = Uri.parse(link).host?.lowercase(Locale.ROOT)
                                     val allowedCnaLink = !source.name.startsWith("中央通訊社") ||
                                         linkHost == "www.cna.com.tw" || linkHost == "cna.com.tw"
+                                    val dateValue = listOf("published", "pubdate", "updated", "date").firstNotNullOfOrNull { key ->
+                                        fields[key]?.takeIf { parseDate(it) > 0L }
+                                    }.orEmpty()
+                                    val summary = fields["description"] ?: fields["summary"] ?: fields["content"].orEmpty()
                                     if (title.isNotEmpty() && link.isNotEmpty() && allowedCnaLink) {
-                                        results.add(NewsItem(source.name, title, link, fields["description"].orEmpty(), parseDate(fields["pubdate"].orEmpty())))
+                                        results.add(NewsItem(source.name, title, link, summary, parseDate(dateValue)))
                                     }
                                 }
                                 current = null
+                                atomEntry = false
                             }
                         }
                     }
@@ -245,7 +265,13 @@ class MainActivity : Activity() {
 
     private fun parseDate(value: String): Long {
         if (value.isBlank()) return 0L
-        val patterns = listOf("EEE, dd MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm:ss Z", "EEE, dd MMM yyyy HH:mm Z", "yyyy-MM-dd'T'HH:mm:ssXXX")
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ssZ",
+            "EEE, dd MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm:ss Z",
+            "EEE, dd MMM yyyy HH:mm Z", "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd HH:mm", "yyyy-MM-dd", "yyyy/MM/dd HH:mm:ss", "yyyy/MM/dd"
+        )
         for (pattern in patterns) {
             val format = SimpleDateFormat(pattern, Locale.US).apply {
                 isLenient = false
