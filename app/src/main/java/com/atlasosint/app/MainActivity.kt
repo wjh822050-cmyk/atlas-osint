@@ -71,18 +71,6 @@ class MainActivity : Activity() {
         }
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
-        root.addView(Button(this).apply {
-            text = "BBC.com 官方网站 · 手动阅读"
-            setOnClickListener {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.bbc.com/news")))
-            }
-        })
-        root.addView(Button(this).apply {
-            text = "CNN 官方网站 · 手动阅读"
-            setOnClickListener {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://edition.cnn.com/")))
-            }
-        })
         status = TextView(this).apply {
             text = "路透社公开索引 · 手动刷新"
             textSize = 12f
