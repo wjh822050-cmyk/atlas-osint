@@ -282,6 +282,46 @@ class MainActivity : Activity() {
                 }
             }
         }
+        if (type == "JSONL/NDJSON") {
+            body.lineSequence().filter { it.isNotBlank() }.forEach { line ->
+                try { collectJson(JSONTokenerCompat.parse(line), source, now, out) } catch (_: Exception) { }
+            }
+        }
+        if (type == "CSV/TSV") {
+            val rows = body.lineSequence().filter { it.isNotBlank() }.toList()
+            if (rows.size > 1) {
+                val delimiter = if (rows.first().contains("\t")) "\t" else ","
+                val headers = rows.first().split(delimiter).map { it.trim().trim('"').lowercase(Locale.ROOT) }
+                val titleIndex = headers.indexOfFirst { it in setOf("title", "name", "headline", "标题", "名称") }
+                val linkIndex = headers.indexOfFirst { it in setOf("url", "link", "uri", "链接", "网址") }
+                if (titleIndex >= 0 && linkIndex >= 0) rows.drop(1).forEach { row ->
+                    val cells = row.split(delimiter).map { it.trim().trim('"') }
+                    val title = cells.getOrNull(titleIndex).orEmpty()
+                    val link = cells.getOrNull(linkIndex).orEmpty()
+                    if (title.isNotBlank() && link.startsWith("http")) out.add(Entry(title, link, source.name, now, now))
+                }
+            }
+        }
+        if (type == "KML") {
+            val xml = Jsoup.parse(body, source.url, org.jsoup.parser.Parser.xmlParser())
+            xml.select("Placemark").forEach { mark ->
+                val title = mark.selectFirst("name")?.text()?.trim().orEmpty()
+                if (title.isNotBlank()) out.add(Entry(title, source.url + "#place-" + title.hashCode(), source.name, now, now))
+            }
+        }
+        if (type == "iCalendar/ICS") {
+            body.split("BEGIN:VEVENT").drop(1).forEach { block ->
+                val title = block.lineSequence().firstOrNull { it.startsWith("SUMMARY:") }?.substringAfter(":")?.trim().orEmpty()
+                val link = block.lineSequence().firstOrNull { it.startsWith("URL:") }?.substringAfter(":")?.trim().orEmpty()
+                if (title.isNotBlank()) out.add(Entry(title, link.ifBlank { source.url + "#event-" + title.hashCode() }, source.name, now, now))
+            }
+        }
+        if (type == "纯文本") {
+            Regex("https?://[^\\s<>\\\"]+").findAll(body).forEach { match ->
+                val link = match.value.trimEnd('.', ',')
+                out.add(Entry(link, link, source.name, now, now))
+            }
+        }
         return out.distinctBy { it.url }.take(500)
     }
 
