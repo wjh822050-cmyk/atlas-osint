@@ -4,11 +4,12 @@ ATLAS OSINT is being rebuilt as a personal public-information collection platfor
 
 ## Current app function
 
-- Gulf News is connected through its RSS endpoint: https://gulfnews.com/stories.rss
-- Latest entries are sorted by publication time (newest first) in one vertically scrolling timeline.
-- Tap an entry to open the original Gulf News article.
+- People's Daily RSS channels are discovered from its official OPML directory, with fallback feeds.
+- MOFCOM public-information feeds are added through the documented RSSHub government route: news releases, policy releases, policy interpretation, statistics, international trade/economy, and overseas reporting.
+- MOFCOM RSS items link to the original MOFCOM article where the upstream feed supplies that link.
+- All collected entries are deduplicated and sorted by publication time (newest first) in one vertically scrolling timeline.
 - Refresh is manual; network access runs off the UI thread.
-- The app currently has one connected source. This is a first working source/timeline slice, not yet the broad automated collection engine.
+- MOFCOM's separate open-data catalog (131 datasets / 48 data interfaces at the time of the latest checked catalog) and Business Data Center are official additional data surfaces, but are not yet ingested as structured datasets by this RSS timeline. They must not be described as fully integrated until their catalog pagination, downloadable files, and data interfaces are implemented and verified.
 
 ## Build
 
