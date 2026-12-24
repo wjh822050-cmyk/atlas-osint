@@ -34,7 +34,7 @@ private data class NewsItem(
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(5)
-    private val configuredFeeds = (CentralNewsCollector.allSources + UNCollector.sources + UNCollector.rssSources + UNAdvancedCollector.sources).map { FeedSource(it.first, it.second) }
+    private val configuredFeeds = (CnnCollector.sources + CentralNewsCollector.allSources + UNCollector.sources + UNCollector.rssSources + UNAdvancedCollector.sources).map { FeedSource(it.first, it.second) }
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "联合国中文站目录 + 九种语言新闻RSS + 数字图书馆OAI + UNdata统计目录 · 手动刷新"
+            text = "CNN国际版公开新闻索引 + 联合国多语种公开来源 + Digital Library + UNdata · 手动刷新"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("联合国来源已纳入：中文官网全站索引及机构/新闻/文件目录；联合国新闻九种语言公开RSS；数字图书馆OAI-PMH公开记录（最近60天，最多12页）；UNdata SDMX数据流目录。统一手动刷新、去重、按可识别发布时间排序。仅采集无需登录即可访问的公开元数据与原文链接，不绕过访问控制。历史档案全量回溯、所有UN系统机构独立站点及各数据流观测值不等于已全部下载。")
+        addMessage("CNN国际版：通过公开新闻索引查询近7天各主要栏目，只保留标题、发布时间和新闻索引入口，不抓取CNN文章正文、图片或视频。联合国来源：中文官网目录、九种语言新闻RSS、Digital Library OAI-PMH（最近60天、最多12页）及UNdata SDMX数据流目录。统一手动刷新、去重、按发布时间排序；不绕过登录、付费墙或访问限制。此接入不代表CNN全部历史内容或多媒体已完整收录。")
     }
 
     private fun loadFeeds() {
@@ -145,6 +145,11 @@ class MainActivity : Activity() {
     }
 
     private fun fetchFeed(source: FeedSource): List<NewsItem> {
+        if (CnnCollector.sources.any { it.second == source.url }) {
+            return CnnCollector.fetch(source.name, source.url).map { item ->
+                NewsItem(source.name, item.title, item.link, "", item.publishedAt)
+            }
+        }
         if (UNCollector.sources.any { it.second == source.url }) {
             return UNCollector.fetch(source.name, source.url).map { item ->
                 NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)
