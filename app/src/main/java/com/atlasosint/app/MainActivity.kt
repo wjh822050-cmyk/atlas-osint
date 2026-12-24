@@ -144,7 +144,12 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun fetchFeed(source: FeedSource): List<NewsItem> {\n        if (source.url == LiveuamapCollector.HOME_URL) {\n            return LiveuamapCollector.fetchAll().map { item ->\n                NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)\n            }\n        }
+    private fun fetchFeed(source: FeedSource): List<NewsItem> {
+        if (source.url == LiveuamapCollector.HOME_URL) {
+            return LiveuamapCollector.fetchAll().map { item ->
+                NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)
+            }
+        }
         if (UNCollector.sources.any { it.second == source.url }) {
             return UNCollector.fetch(source.name, source.url).map { item ->
                 NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)
