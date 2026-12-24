@@ -266,7 +266,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        if (type == "JSON/API" || (type == "自动识别" && out.isEmpty() && body.trimStart().startsWith("{").or body.trimStart().startsWith("["))) {
+        if (type == "JSON/API" || (type == "自动识别" && out.isEmpty() && (body.trimStart().startsWith("{") || body.trimStart().startsWith("[")))) {
             collectJson(JSONTokenerCompat.parse(body), source, now, out)
         }
         if (type == "网页" || (type == "自动识别" && out.isEmpty())) {
