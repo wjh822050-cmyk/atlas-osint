@@ -80,7 +80,7 @@ func insertArticleIfNew(db *sql.DB, a Article) (bool, error) {
 	}
 	payload, err := json.Marshal(a)
 	if err != nil {
-		return err
+		return false, err
 	}
 	result, err := db.Exec(`
 INSERT OR IGNORE INTO articles(id, sort_ns, payload) VALUES(?, ?, ?)
@@ -178,7 +178,7 @@ func listArticlePage(db *sql.DB, limit int, cursor string) (articlePage, error) 
 		limit = 50
 	}
 	page := articlePage{Items: make([]Article, 0, limit)}
-	if err := db.QueryRow("SELECT COUNT(*) FROM articles").Scan(&page.Total); err != nil {
+	if err := db.QueryRow("SELECT value FROM app_meta WHERE key='article_count'").Scan(&page.Total); err != nil {
 		return page, err
 	}
 
