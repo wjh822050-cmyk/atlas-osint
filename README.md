@@ -13,12 +13,11 @@ ATLAS OSINT is a personal public-information collection foundation.
 
 - CNN has been removed from the configured sources and collection dispatch.
 
-## Lowy Institute public-source integration
+## Lowy Institute public-source directory
 
-- Official discovery pages: research overview and publications, topics, The Interpreter and its archive, events, videos, podcasts, speeches, external publications, research programs/projects, and experts/people.
-- Public interactive research products: Asia Power Index, Lowy Institute Poll, Pacific Aid Map, Southeast Asia Aid Map, Global Diplomacy Index, Southeast Asia Influence Index, and the separate Asia Power Index data platform.
-- Collection extracts public listing metadata (title, available date, visible card summary, and original URL), follows explicit next-page links with a bounded page count, and keeps media as links rather than downloading audio/video.
-- This is a first-pass public index collector, not a complete mirror of all historical pages or all interactive data points. It does not bypass login, paywalls, robots restrictions, or content terms; full-text republication is not performed.
+- Added official navigation entries for research/publications, topics, The Interpreter and its archive, events, videos, podcasts, speeches, external publications, newsroom, research programs, experts, Asia Power Index and its data platform, Lowy Poll, Pacific/Southeast Asia Aid Maps, Global Diplomacy Index, and Southeast Asia Influence Index.
+- Lowy's published Terms of Use prohibit systematic copying/downloading/storing site content without permission; The Interpreter has additional content terms. Therefore this integration intentionally provides official links only. It does not scrape, mirror, or republish articles, audio/video, or interactive datasets.
+- No official RSS/API endpoint suitable for this collection was verified. Automated article ingestion requires Lowy permission or a clearly authorised feed/API.
 
 ## United Nations public-source integration
 
