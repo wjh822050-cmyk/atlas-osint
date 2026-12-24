@@ -16,53 +16,46 @@ internal object UNAdvancedCollector {
     const val UNDATA_SOURCE = "联合国统计数据库·SDMX数据目录"
     const val UNDATA_URL = "https://data.un.org/ws/rest/dataflow/"
 
-    val sources = listOf(
-        OAI_SOURCE to OAI_URL,
-        UNDATA_SOURCE to UNDATA_URL
-    )
+    val sources = listOf(OAI_SOURCE to OAI_URL, UNDATA_SOURCE to UNDATA_URL)
 
-    fun fetch(sourceName: String, sourceUrl: String): List<UNPublicItem> {
-        return when (sourceUrl) {
-            OAI_URL -> fetchDigitalLibrary()
-            UNDATA_URL -> fetchUNDataCatalog()
-            else -> emptyList()
-        }
+    fun fetch(sourceName: String, sourceUrl: String): List<UNPublicItem> = when (sourceUrl) {
+        OAI_URL -> fetchDigitalLibrary()
+        UNDATA_URL -> fetchUNDataCatalog()
+        else -> emptyList()
     }
 
     /**
-     * Uses the Digital Library's documented OAI-PMH endpoint.
-     * Identify is queried first; only the openly advertised oai_dc format is used.
-     * Incremental window is deliberately bounded to avoid an uncontrolled full-archive crawl.
+     * The Digital Library documents this OAI-PMH endpoint. Check its advertised
+     * metadata formats before harvesting; do not assume an unsupported prefix.
+     * A bounded recent window avoids an uncontrolled full historical archive crawl.
      */
     private fun fetchDigitalLibrary(): List<UNPublicItem> {
-        val identify = requestXml("$OAI_URL?verb=Identify")
+        val formatsXml = requestXml("$OAI_URL?verb=ListMetadataFormats")
         val prefixes = mutableSetOf<String>()
-        val identifyParser = parser(identify)
-        var event = identifyParser.eventType
+        val formatsParser = parser(formatsXml)
+        var event = formatsParser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
-            if (event == XmlPullParser.START_TAG && localName(identifyParser.name) == "metadataPrefix") {
-                prefixes.add(identifyParser.nextText().trim())
+            if (event == XmlPullParser.START_TAG && localName(formatsParser.name) == "metadataPrefix") {
+                prefixes.add(formatsParser.nextText().trim())
             }
-            event = identifyParser.next()
+            event = formatsParser.next()
         }
         if ("oai_dc" !in prefixes) {
-            throw java.io.IOException("数字图书馆 OAI-PMH 未公布 oai_dc 元数据格式；已停止采集，避免猜测接口。")
+            throw java.io.IOException("数字图书馆未公布 oai_dc 元数据格式；已停止采集，避免猜测接口。")
         }
 
-        val from = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")
-        }.format(Date(System.currentTimeMillis() - 60L * 24L * 60L * 60L * 1000L))
-        val until = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }.format(Date())
-
+        }
+        val from = dateFormat.format(Date(System.currentTimeMillis() - 60L * 24L * 60L * 60L * 1000L))
+        val until = dateFormat.format(Date())
         val results = linkedMapOf<String, UNPublicItem>()
         var nextUrl = "$OAI_URL?verb=ListRecords&metadataPrefix=oai_dc&from=$from&until=$until"
         var page = 0
+
         while (nextUrl.isNotBlank() && page < 12) {
             page++
-            val xml = requestXml(nextUrl)
-            val p = parser(xml)
+            val p = parser(requestXml(nextUrl))
             var inRecord = false
             var title = ""
             var recordIdentifier = ""
@@ -72,6 +65,7 @@ internal object UNAdvancedCollector {
             var resumptionToken = ""
             var currentElement = ""
             event = p.eventType
+
             while (event != XmlPullParser.END_DOCUMENT) {
                 when (event) {
                     XmlPullParser.START_TAG -> {
@@ -112,12 +106,11 @@ internal object UNAdvancedCollector {
                                 else -> ""
                             }
                             if (title.length >= 5 && link.isNotBlank()) {
-                                val publishedAt = CentralNewsCollector.parseFlexibleDate(dateText)
                                 results[link] = UNPublicItem(
                                     title = title.take(400),
                                     link = link,
                                     summary = description.take(700),
-                                    publishedAt = publishedAt,
+                                    publishedAt = CentralNewsCollector.parseFlexibleDate(dateText),
                                     hasPublishedTime = false
                                 )
                             }
@@ -134,11 +127,7 @@ internal object UNAdvancedCollector {
         return results.values.toList()
     }
 
-    /**
-     * Reads the official UNdata SDMX dataflow registry as a catalogue of discoverable
-     * statistical datasets. It does not pretend that every dataflow's observations have
-     * been downloaded: each dataset needs its own DSD and dimension key.
-     */
+    /** Catalogue the SDMX dataflows; each dataflow's observations require its own DSD/key. */
     private fun fetchUNDataCatalog(): List<UNPublicItem> {
         val xml = requestXml(UNDATA_URL, "application/vnd.sdmx.structure+xml;version=2.1, application/xml")
         val p = parser(xml)
@@ -148,6 +137,7 @@ internal object UNAdvancedCollector {
         var dataflowName = ""
         var currentElement = ""
         var event = p.eventType
+
         while (event != XmlPullParser.END_DOCUMENT) {
             when (event) {
                 XmlPullParser.START_TAG -> {
@@ -167,7 +157,7 @@ internal object UNAdvancedCollector {
                 }
                 XmlPullParser.END_TAG -> {
                     val tag = localName(p.name)
-                    if (inDataflow && tag == "Dataflow") {
+                    if (inDataflow && tag.equals("Dataflow", ignoreCase = true)) {
                         if (dataflowId.isNotBlank() && dataflowName.isNotBlank()) {
                             val link = "https://data.un.org/ws/rest/dataflow/${encode(dataflowId)}"
                             results[link] = UNPublicItem(
@@ -205,15 +195,11 @@ internal object UNAdvancedCollector {
         }
     }
 
-    private fun parser(xml: String): XmlPullParser {
-        return Xml.newPullParser().apply {
-            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-            setInput(xml.reader())
-        }
+    private fun parser(xml: String): XmlPullParser = Xml.newPullParser().apply {
+        setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        setInput(xml.reader())
     }
 
     private fun localName(name: String): String = name.substringAfter(':')
-
-    private fun encode(value: String): String =
-        URLEncoder.encode(value, "UTF-8")
+    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 }
