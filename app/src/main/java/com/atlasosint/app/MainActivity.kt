@@ -128,7 +128,7 @@ class MainActivity : Activity() {
         }
         val type = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("自动识别", "RSS/Atom", "JSON/API", "XML", "网页", "Sitemap", "公开文件"))
+                listOf("自动识别", "RSS/Atom", "JSON/API", "JSONL/NDJSON", "XML", "HTML网页", "Sitemap", "CSV/TSV", "GeoJSON", "KML", "iCalendar/ICS", "纯文本", "公开文件链接"))
         }
         box.addView(name); box.addView(url); box.addView(type)
         AlertDialog.Builder(this).setTitle("接入公开信息来源").setView(box)
@@ -205,7 +205,7 @@ class MainActivity : Activity() {
                         added += fresh.size
                     }
                     handler.post {
-                        sourceViews[source.url]?.text = "完成 · 新增 ${found.size} 条候选"
+                        sourceViews[source.url]?.text = "采集成功 · 解析 ${found.size} 条"
                         renderTimeline()
                     }
                 } catch (e: Exception) {
@@ -240,8 +240,12 @@ class MainActivity : Activity() {
         try {
             val code = connection.responseCode
             if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            val contentType = connection.contentType.orEmpty()
             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            return parseSource(source, body)
+            if (body.isBlank()) throw IllegalStateException("HTTP $code，但响应正文为空")
+            val parsed = parseSource(source, body)
+            if (parsed.isEmpty()) throw IllegalStateException("HTTP $code；正文 ${body.length} 字符；类型 $contentType；解析结果为零，请检查格式与字段")
+            return parsed
         } finally { connection.disconnect() }
     }
 
