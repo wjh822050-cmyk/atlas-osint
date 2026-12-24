@@ -34,7 +34,7 @@ private data class NewsItem(
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(5)
-    private val configuredFeeds = (CnnCollector.sources + CentralNewsCollector.allSources).map { FeedSource(it.first, it.second) }
+    private val configuredFeeds = (CnnCollector.sources + CentralNewsCollector.allSources + UNCollector.sources + UNCollector.rssSources + UNAdvancedCollector.sources).map { FeedSource(it.first, it.second) }
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "中央社全公开目录：RSS、Atom、995条新闻Sitemap、播客、影音、多语言及专题 · 手动刷新"
+            text = "联合国中文站目录 + 九种语言新闻RSS + 数字图书馆OAI + UNdata统计目录 · 手动刷新"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("中央社公开来源已扩展：全部11类RSS（含娱乐）、中文与日文Atom、全站995条新闻Sitemap索引、中央社好POD、中央社影音、Focus Taiwan四种语言版、净零、好生活、文化+、全球中央、新闻专题及公开讯息平台。Sitemap只读取文章网页头部元数据，不提取正文；不下载照片或音视频本体。手动刷新后统一去重并按发布时间排序。")
+        addMessage("联合国来源已纳入：中文官网全站索引及机构/新闻/文件目录；联合国新闻九种语言公开RSS；数字图书馆OAI-PMH公开记录（最近60天，最多12页）；UNdata SDMX数据流目录。统一手动刷新、去重、按可识别发布时间排序。仅采集无需登录即可访问的公开元数据与原文链接，不绕过访问控制。历史档案全量回溯、所有UN系统机构独立站点及各数据流观测值不等于已全部下载。")
     }
 
     private fun loadFeeds() {
@@ -145,6 +145,16 @@ class MainActivity : Activity() {
     }
 
     private fun fetchFeed(source: FeedSource): List<NewsItem> {
+        if (UNCollector.sources.any { it.second == source.url }) {
+            return UNCollector.fetch(source.name, source.url).map { item ->
+                NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)
+            }
+        }
+        if (UNAdvancedCollector.sources.any { it.second == source.url }) {
+            return UNAdvancedCollector.fetch(source.name, source.url).map { item ->
+                NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)
+            }
+        }
         if (source.url == CentralNewsCollector.googleNewsSitemap) {
             return CnaSitemapCollector.fetch(source.name, source.url).map { item ->
                 NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)
@@ -184,7 +194,7 @@ class MainActivity : Activity() {
         connection.requestMethod = "GET"
         connection.connectTimeout = 12000
         connection.readTimeout = 15000
-        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.35 Android")
+        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.37 Android")
         connection.setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
         try {
             connection.inputStream.use { input ->
