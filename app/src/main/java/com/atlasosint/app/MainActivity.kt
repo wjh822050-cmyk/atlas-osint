@@ -42,7 +42,7 @@ class MainActivity : Activity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "公开信息时间线"
+            text = "按发布时间排序 · 手动刷新"
             textSize = 15f
             setPadding(0, dp(3), 0, dp(8))
         })
@@ -63,7 +63,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "正在获取最新内容…"
+            text = "尚未刷新 · 点击右侧按钮获取最新内容"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -77,18 +77,18 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        loadFeed()
+        addMessage("点击「刷新」后获取 Gulf News；内容按发布时间从新到旧排列。")
     }
 
     private fun loadFeed() {
         refreshButton.isEnabled = false
-        status.text = "正在更新 Gulf News…"
+        status.text = "正在手动刷新 Gulf News…"
         executor.execute {
             try {
                 val items = fetchFeed()
                 runOnUiThread {
                     render(items)
-                    status.text = "Gulf News · ${items.size} 条 · 更新于 " +
+                    status.text = "手动刷新完成 · ${items.size} 条 · " +
                         SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
                     refreshButton.isEnabled = true
                 }
