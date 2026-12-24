@@ -100,14 +100,16 @@ internal object UNCollector {
         return results.values.toList()
     }
 
-    private fun normalize(value: String): String? = try {
-        val uri = URI(value)
-        val host = uri.host?.lowercase(Locale.ROOT) ?: return null
-        if (uri.scheme !in setOf("http", "https") || host !in allowedHosts) return null
-        if (uri.path.isNullOrBlank()) return null
-        URI("https", null, host, -1, uri.path, uri.query, null).toASCIIString()
-    } catch (_: Exception) {
-        null
+    private fun normalize(value: String): String? {
+        return try {
+            val uri = URI(value)
+            val host = uri.host?.lowercase(Locale.ROOT) ?: return null
+            if (uri.scheme !in setOf("http", "https") || host !in allowedHosts) return null
+            if (uri.path.isNullOrBlank()) return null
+            URI("https", null, host, -1, uri.path, uri.query, null).toASCIIString()
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun isLikelyPublicRecord(link: String): Boolean {
