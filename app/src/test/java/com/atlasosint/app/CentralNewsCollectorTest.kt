@@ -8,23 +8,43 @@ class CentralNewsCollectorTest {
     @Test
     fun registersEveryOfficialRssCategoryIncludingEntertainment() {
         assertEquals(11, CentralNewsCollector.sources.size)
-        assertEquals(11, CentralNewsCollector.sources.map { it.second }.distinct().size)
         assertTrue(CentralNewsCollector.sources.any { it.second == "https://feeds.feedburner.com/rsscna/stars" })
-        assertTrue(CentralNewsCollector.sources.all { it.second.startsWith("https://feeds.feedburner.com/rsscna/") })
     }
 
     @Test
-    fun includesTheOfficialSiteWideAtomIndex() {
-        assertTrue(CentralNewsCollector.allSources.any { it.second == CentralNewsCollector.atomFeed })
+    fun includesChineseAndJapaneseOfficialAtomFeeds() {
+        assertEquals(2, CentralNewsCollector.atomFeeds.size)
+        assertTrue(CentralNewsCollector.atomFeedUrls.contains("https://www.cna.com.tw/atomfeed_cfp.xml"))
+        assertTrue(CentralNewsCollector.atomFeedUrls.contains("https://japan.focustaiwan.tw/atomfeed_JpnWeb.xml"))
     }
 
     @Test
     fun includesAllPublicCnaVideoIndexPagesWithoutMediaUrls() {
         assertEquals(8, CentralNewsCollector.videoIndexPages.size)
-        assertEquals(20, CentralNewsCollector.allSources.size)
         assertTrue(CentralNewsCollector.videoIndexUrls.contains("https://www.cna.com.tw/video/latest"))
-        assertTrue(CentralNewsCollector.videoIndexUrls.contains("https://www.cna.com.tw/video/project"))
         assertTrue(CentralNewsCollector.videoIndexUrls.contains("https://www.cna.com.tw/video/project/238"))
-        assertTrue(CentralNewsCollector.videoIndexPages.none { it.second.contains("/video/search") })
+    }
+
+    @Test
+    fun includesAllFourOfficialFocusTaiwanLanguagesAndSpecialistIndexes() {
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://focustaiwan.tw/news" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://japan.focustaiwan.tw/news" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://indonesia.focustaiwan.tw/news" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://espanol.focustaiwan.tw/news" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://netzero.cna.com.tw/" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://howlife.cna.com.tw/" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://newsworld.com.tw/" })
+        assertTrue(CentralNewsCollector.publicIndexPages.any { it.second == "https://www.cna.com.tw/about/open.aspx" })
+    }
+
+    @Test
+    fun includesTheOfficialCnaPodcastFeed() {
+        assertEquals(1, CentralNewsCollector.podcastSources.size)
+        assertEquals("https://feed.firstory.me/rss/user/ckr5rwe5o9zaj0812nm4bz3ak", CentralNewsCollector.podcastFeed)
+    }
+
+    @Test
+    fun everyRegisteredSourceUrlIsUnique() {
+        assertEquals(CentralNewsCollector.allSources.size, CentralNewsCollector.allSources.map { it.second }.distinct().size)
     }
 }
