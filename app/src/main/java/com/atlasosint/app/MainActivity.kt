@@ -18,12 +18,13 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
-    private var offset = 0
+    private var cursor = ""
     private var total = 0
     private var loading = false
     private lateinit var statusView: TextView
@@ -92,7 +93,7 @@ class MainActivity : Activity() {
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(Button(this).apply {
             text = "刷新"
-            setOnClickListener { loadPage(reset = true) }
+            setOnClickListener { refreshAll() }
         })
         moreButton = Button(this).apply {
             text = "加载更早信息"
@@ -122,16 +123,17 @@ class MainActivity : Activity() {
         }
         loading = true
         statusView.text = "正在同步公开信息…"
-        val pageOffset = if (reset) 0 else offset
+        val pageCursor = if (reset) "" else cursor
         worker.execute {
             try {
                 val status = getJson("/api/v1/status")
-                val page = getJson("/api/v1/articles?limit=50&offset=$pageOffset")
+                val pagePath = if (pageCursor.isBlank()) "/api/v1/articles?limit=50" else "/api/v1/articles?limit=50&cursor=${URLEncoder.encode(pageCursor, "UTF-8")}"
+                val page = getJson(pagePath)
                 val items = page.optJSONArray("items")
                 runOnUiThread {
                     if (reset) {
                         list.removeAllViews()
-                        offset = 0
+                        cursor = ""
                     }
                     if (items != null) {
                         for (i in 0 until items.length()) {
@@ -140,7 +142,7 @@ class MainActivity : Activity() {
                         }
                     }
                     val count = page.optInt("count", 0)
-                    offset = page.optInt("next_offset", pageOffset + count)
+                    cursor = page.optString("next_cursor", "")
                     total = page.optInt("total", total)
                     val sources = status.optInt("sources", 0)
                     val articles = status.optInt("articles", total)
@@ -157,6 +159,40 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun refreshAll() {
+        if (cloudBaseUrl.isBlank() || !cloudBaseUrl.startsWith("https://", ignoreCase = true)) {
+            loadPage(reset = true)
+            return
+        }
+        if (loading) return
+        loading = true
+        statusView.text = "正在启动后台增量采集…"
+        worker.execute {
+            try {
+                val connection = URL("$cloudBaseUrl/api/v1/refresh").openConnection() as HttpURLConnection
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 8_000
+                connection.readTimeout = 15_000
+                connection.setRequestProperty("Accept", "application/json")
+                try {
+                    val code = connection.responseCode
+                    if (code !in 200..299) throw IOException("HTTP $code")
+                } finally {
+                    connection.disconnect()
+                }
+                runOnUiThread {
+                    loading = false
+                    statusView.text = "后台采集已启动，正在更新最新时间线…"
+                    loadPage(reset = true)
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    loading = false
+                    statusView.text = "启动采集失败：${error.message ?: "连接错误"}"
+                }
+            }
+        }
+    }
     private fun getJson(path: String): JSONObject {
         val connection = URL(cloudBaseUrl + path).openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
