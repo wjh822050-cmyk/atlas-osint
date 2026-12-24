@@ -34,7 +34,7 @@ private data class NewsItem(
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(5)
-    private val configuredFeeds = ReutersCollector.sources.map { FeedSource(it.first, it.second) }
+    private val configuredFeeds = (ReutersCollector.sources + CnnCollector.sources).map { FeedSource(it.first, it.second) }
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "路透社公开索引 · 手动刷新"
+            text = "CNN与路透社公开新闻索引 · 手动刷新"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("已配置路透社公开内容索引。手动刷新后按发布时间排序；条目保留原文链接。")
+        addMessage("已配置CNN与路透社公开新闻索引。手动刷新后按发布时间排序；条目保留新闻链接。")
     }
 
     private fun loadFeeds() {
@@ -155,7 +155,7 @@ class MainActivity : Activity() {
                 NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt)
             }
         }
-        if (source.url.contains("news.google.com/rss/search")) {
+        if (source.name.startsWith("CNN·")) {\n            return CnnCollector.fetch(source.name, source.url).map { item ->\n                NewsItem(source.name, item.title, item.link, "", item.publishedAt)\n            }\n        }\n        if (source.url.contains("news.google.com/rss/search")) {
             return ReutersCollector.fetch(source.name, source.url).map { item ->
                 NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt)
             }
