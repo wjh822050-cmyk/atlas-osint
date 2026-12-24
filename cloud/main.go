@@ -65,6 +65,7 @@ type Article struct {
 type State struct {
 	db *sql.DB
 	mu sync.RWMutex
+	collectMu sync.Mutex
 	refreshMu sync.Mutex
 	refreshRunning bool
 	sources map[string]Source
@@ -430,8 +431,35 @@ func nextPageURL(headers http.Header, body []byte, current string) string {
 }
 
 func (s *State) collect(ctx context.Context) {
+	s.collectMu.Lock()
+	defer s.collectMu.Unlock()
+	maxWorkers := 6
+	if raw := os.Getenv("ATLAS_COLLECTION_CONCURRENCY"); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 && parsed <= 16 { maxWorkers = parsed }
+	}
+	sem := make(chan struct{}, maxWorkers)
+	var wg sync.WaitGroup
 	for _, src := range s.snapshot() {
 		if !src.Enabled || src.NextFetchAt.After(time.Now()) { continue }
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			break
+		}
+		if ctx.Err() != nil { break }
+		wg.Add(1)
+		go func(src Source) {
+			defer wg.Done()
+			defer func(){ <-sem }()
+			s.collectSource(ctx, src)
+		}(src)
+	}
+	wg.Wait()
+	log.Printf("collection complete: %d articles", s.articleCount())
+}
+
+func (s *State) collectSource(ctx context.Context, src Source) {
+	for _, src := range s.snapshot() {
 		src.LastAttempt=time.Now().UTC()
 		seenPages:=map[string]bool{}
 		pages,itemsAdded:=0,0
@@ -477,6 +505,7 @@ func (s *State) collect(ctx context.Context) {
 		s.updateSource(src)
 	}
 	log.Printf("collection complete: %d articles",s.articleCount())
+
 }
 
 func articleTime(article Article) time.Time {
