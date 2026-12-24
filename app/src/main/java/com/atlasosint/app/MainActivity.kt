@@ -77,7 +77,7 @@ class MainActivity : Activity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "人民网公开内容 · 按发布时间排序 · 手动刷新"
+            text = "人民网及中国商务部公开信息 · 按发布时间排序 · 手动刷新"
             textSize = 15f
             setPadding(0, dp(3), 0, dp(8))
         })
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         sourceRow.addView(TextView(this).apply {
-            text = "人民网 RSS 目录自动发现"
+            text = "人民网 RSS + 商务部公开栏目"
             textSize = 16f
             setTypeface(null, android.graphics.Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
@@ -98,7 +98,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "手动刷新 · 等待读取人民网官方订阅目录"
+            text = "手动刷新 · 读取人民网目录并采集商务部公开栏目"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
