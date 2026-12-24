@@ -37,8 +37,18 @@ class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(5)
 
-    // Sources cleared; retain the manual refresh pipeline.
-    private val feedSources = emptyList<FeedSource>()
+    private val opmlUrl = "https://www.people.com.cn/rss/opml.xml"
+    private val fallbackFeeds = listOf(
+        FeedSource("人民网·要闻快讯", "https://www.people.com.cn/rss/ywkx.xml"),
+        FeedSource("人民网·时政", "https://www.people.com.cn/rss/politics.xml"),
+        FeedSource("人民网·社会", "https://www.people.com.cn/rss/society.xml"),
+        FeedSource("人民网·观点", "https://www.people.com.cn/rss/opinion.xml"),
+        FeedSource("人民网·国际", "https://www.people.com.cn/rss/world.xml"),
+        FeedSource("人民网·军事", "https://www.people.com.cn/rss/military.xml"),
+        FeedSource("人民网·法治", "https://www.people.com.cn/rss/legal.xml"),
+        FeedSource("人民网·海峡两岸", "https://www.people.com.cn/rss/haixia.xml"),
+        FeedSource("人民网·环保", "https://www.people.com.cn/rss/env.xml")
+    )
 
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
@@ -56,7 +66,7 @@ class MainActivity : Activity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "按发布时间排序 · 手动刷新"
+            text = "人民网公开内容 · 按发布时间排序 · 手动刷新"
             textSize = 15f
             setPadding(0, dp(3), 0, dp(8))
         })
@@ -65,7 +75,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         sourceRow.addView(TextView(this).apply {
-            text = "来源未配置"
+            text = "人民网 RSS 目录自动发现"
             textSize = 16f
             setTypeface(null, android.graphics.Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
@@ -77,7 +87,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "手动刷新 · 来源已清空 · 刷新机制保留"
+            text = "手动刷新 · 等待读取人民网官方订阅目录"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -92,52 +102,99 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("来源列表为空。人民网及其待接入范围已清除；手动刷新机制保留。")
+        addMessage("点击“刷新”后，先读取人民网官方 RSS/OPML 目录，自动发现可用频道并采集订阅内容。")
     }
 
     private fun loadFeeds() {
-        if (feedSources.isEmpty()) {
-            status.text = "没有已配置来源 · 未发起网络请求"
-            addMessage("来源列表为空。刷新机制已保留，添加来源后即可手动采集。")
-            return
-        }
         refreshButton.isEnabled = false
-        status.text = "正在手动刷新…"
+        status.text = "正在读取人民网订阅目录…"
         executor.execute {
             try {
-                val futures = feedExecutor.invokeAll(feedSources.map { source ->
+                val discovered = try { discoverFeeds() } catch (_: Exception) { emptyList<FeedSource>() }
+                val sources = (discovered.ifEmpty { fallbackFeeds }).distinctBy { it.url }
+                if (sources.isEmpty()) throw IOException("未发现可用订阅源")
+                runOnUiThread { status.text = "发现 " + sources.size + " 个订阅源，正在并行采集…" }
+
+                val futures = feedExecutor.invokeAll(sources.map { source ->
                     Callable { source to fetchFeed(source) }
                 })
                 val combined = mutableListOf<NewsItem>()
                 val errors = mutableListOf<String>()
                 var successfulSources = 0
-                futures.forEach { future ->
+                futures.forEachIndexed { index, future ->
                     try {
                         val (_, items) = future.get()
                         successfulSources++
                         combined.addAll(items)
-                    } catch (error: Exception) {
-                        errors.add(error.cause?.message ?: error.message ?: "来源暂不可用")
+                    } catch (_: Exception) {
+                        errors.add(sources[index].name)
                     }
                 }
-                if (successfulSources == 0) {
-                    throw IOException(errors.firstOrNull() ?: "所有来源暂不可用")
-                }
+                if (successfulSources == 0) throw IOException("发现 " + sources.size + " 个源，但全部获取失败")
                 val items = combined.distinctBy { it.link }.sortedByDescending { it.publishedAt }
                 runOnUiThread {
                     render(items)
                     val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                    val partial = if (errors.isEmpty()) "" else " · ${errors.size} 个来源暂不可用"
-                    status.text = "手动刷新完成 · ${items.size} 条 · 成功来源 ${successfulSources}/${feedSources.size} · ${time}${partial}"
+                    val partial = if (errors.isEmpty()) "" else " · " + errors.size + " 个源失败"
+                    status.text = "刷新完成 · " + items.size + " 条 · 成功 " + successfulSources + "/" + sources.size + " 个源 · " + time + partial
                     refreshButton.isEnabled = true
                 }
             } catch (error: Exception) {
                 runOnUiThread {
-                    status.text = "获取失败：${error.message ?: "网络或来源暂不可用"}"
+                    status.text = "获取失败：" + (error.message ?: "网络或来源暂不可用")
                     refreshButton.isEnabled = true
-                    if (timeline.childCount == 0) addMessage("暂时无法获取内容。请检查网络后重试。")
+                    if (timeline.childCount == 0) addMessage("暂时无法获取人民网内容。请检查网络后手动重试。")
                 }
             }
+        }
+    }
+
+    private fun discoverFeeds(): List<FeedSource> {
+        val connection = URL(opmlUrl).openConnection() as HttpURLConnection
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 12000
+        connection.readTimeout = 18000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.24 Android")
+        connection.setRequestProperty("Accept", "application/xml, text/xml, */*")
+        try {
+            connection.inputStream.use { input ->
+                val parser = Xml.newPullParser()
+                parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+                parser.setInput(input, null)
+                val feeds = mutableListOf<FeedSource>()
+                var event = parser.eventType
+                while (event != XmlPullParser.END_DOCUMENT) {
+                    if (event == XmlPullParser.START_TAG && parser.name.equals("outline", true)) {
+                        val rawUrl = parser.getAttributeValue(null, "xmlUrl").orEmpty().trim()
+                        if (rawUrl.isNotEmpty()) {
+                            val normalized = normalizeFeedUrl(rawUrl)
+                            if (normalized.isNotEmpty()) {
+                                val title = parser.getAttributeValue(null, "title")
+                                    ?: parser.getAttributeValue(null, "text")
+                                    ?: "频道"
+                                feeds.add(FeedSource("人民网·" + title, normalized))
+                            }
+                        }
+                    }
+                    event = parser.next()
+                }
+                return feeds.distinctBy { it.url }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun normalizeFeedUrl(value: String): String {
+        return try {
+            val uri = Uri.parse(value)
+            val host = uri.host ?: return ""
+            if (!host.equals("people.com.cn", true) && !host.endsWith(".people.com.cn", true)) return ""
+            if (!uri.path.orEmpty().endsWith(".xml", true)) return ""
+            uri.buildUpon().scheme("https").build().toString()
+        } catch (_: Exception) {
+            ""
         }
     }
 
@@ -146,7 +203,7 @@ class MainActivity : Activity() {
         connection.requestMethod = "GET"
         connection.connectTimeout = 12000
         connection.readTimeout = 15000
-        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.22 Android")
+        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.24 Android")
         connection.setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
         try {
             connection.inputStream.use { input ->
