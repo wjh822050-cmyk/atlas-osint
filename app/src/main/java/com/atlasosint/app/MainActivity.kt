@@ -50,6 +50,17 @@ class MainActivity : Activity() {
         FeedSource("人民网·环保", "https://www.people.com.cn/rss/env.xml")
     )
 
+    // MOFCOM public-information feeds via the documented RSSHub government route.
+    // The original articles remain on official mofcom.gov.cn pages.
+    private val mofcomFeeds = listOf(
+        FeedSource("商务部·新闻发布", "https://rsshub.app/gov/mofcom/article/xwfb"),
+        FeedSource("商务部·政策发布", "https://rsshub.app/gov/mofcom/article/b"),
+        FeedSource("商务部·政策解读", "https://rsshub.app/gov/mofcom/article/zcjd"),
+        FeedSource("商务部·统计信息", "https://rsshub.app/gov/mofcom/article/tj"),
+        FeedSource("商务部·国际经贸", "https://rsshub.app/gov/mofcom/article/ae"),
+        FeedSource("商务部·驻外报道", "https://rsshub.app/gov/mofcom/article/zwbd")
+    )
+
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -111,7 +122,7 @@ class MainActivity : Activity() {
         executor.execute {
             try {
                 val discovered = try { discoverFeeds() } catch (_: Exception) { emptyList<FeedSource>() }
-                val sources = (discovered.ifEmpty { fallbackFeeds }).distinctBy { it.url }
+                val sources = (discovered + fallbackFeeds + mofcomFeeds).distinctBy { it.url }
                 if (sources.isEmpty()) throw IOException("未发现可用订阅源")
                 runOnUiThread { status.text = "发现 " + sources.size + " 个订阅源，正在并行采集…" }
 
@@ -190,7 +201,11 @@ class MainActivity : Activity() {
         return try {
             val uri = Uri.parse(value)
             val host = uri.host ?: return ""
-            if (!host.equals("people.com.cn", true) && !host.endsWith(".people.com.cn", true)) return ""
+            val allowedHost = host.equals("people.com.cn", true) ||
+                host.endsWith(".people.com.cn", true) ||
+                host.equals("mofcom.gov.cn", true) ||
+                host.endsWith(".mofcom.gov.cn", true)
+            if (!allowedHost) return ""
             if (!uri.path.orEmpty().endsWith(".xml", true)) return ""
             uri.buildUpon().scheme("https").build().toString()
         } catch (_: Exception) {
@@ -257,7 +272,8 @@ class MainActivity : Activity() {
         val uri = Uri.parse(value)
         if (uri.scheme.equals("https", ignoreCase = true)) return value
         if (uri.scheme.equals("http", ignoreCase = true) &&
-            uri.host?.endsWith("people.com.cn", ignoreCase = true) == true
+            (uri.host?.endsWith("people.com.cn", ignoreCase = true) == true ||
+                uri.host?.endsWith("mofcom.gov.cn", ignoreCase = true) == true)
         ) {
             return uri.buildUpon().scheme("https").build().toString()
         }
