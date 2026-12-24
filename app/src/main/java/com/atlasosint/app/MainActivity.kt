@@ -34,7 +34,7 @@ private data class NewsItem(
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(5)
-    private val configuredFeeds = emptyList<FeedSource>()
+    private val configuredFeeds = ReutersCollector.sources.map { FeedSource(it.first, it.second) }
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "来源已清空 · 手动刷新机制保留"
+            text = "路透社公开索引 · 手动刷新"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("当前没有配置任何信息来源。刷新功能和采集流水线保留；添加来源后即可手动采集。")
+        addMessage("已配置路透社公开内容索引。手动刷新后按发布时间排序；条目保留原文链接。")
     }
 
     private fun loadFeeds() {
