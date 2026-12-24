@@ -27,7 +27,8 @@ private data class NewsItem(
     val title: String,
     val link: String,
     val summary: String,
-    val publishedAt: Long
+    val publishedAt: Long,
+    val hasPublishedTime: Boolean = true
 )
 
 class MainActivity : Activity() {
@@ -146,7 +147,7 @@ class MainActivity : Activity() {
     private fun fetchFeed(source: FeedSource): List<NewsItem> {
         if (source.url.contains("mofcom.gov.cn/") || source.url.contains("data.mofcom.gov.cn/")) {
             return MofcomCollector.fetch(source.name, source.url).map { item ->
-                NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt)
+                NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)
             }
         }
         val connection = URL(source.url).openConnection() as HttpURLConnection
@@ -233,7 +234,7 @@ class MainActivity : Activity() {
                 setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.link))) }
             }
             card.addView(TextView(this).apply {
-                text = if (item.publishedAt > 0) SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(item.publishedAt)) else "发布时间未知"
+                text = if (item.publishedAt > 0) SimpleDateFormat(if (item.hasPublishedTime) "yyyy-MM-dd HH:mm" else "yyyy-MM-dd", Locale.getDefault()).format(Date(item.publishedAt)) else "发布时间未知"
                 textSize = 11f
                 alpha = 0.65f
             })
