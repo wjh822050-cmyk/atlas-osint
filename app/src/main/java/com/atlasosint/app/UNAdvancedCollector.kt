@@ -134,6 +134,8 @@ internal object UNAdvancedCollector {
         val results = linkedMapOf<String, UNPublicItem>()
         var inDataflow = false
         var dataflowId = ""
+        var agencyId = ""
+        var dataflowVersion = ""
         var dataflowName = ""
         var currentElement = ""
         var event = p.eventType
@@ -145,6 +147,8 @@ internal object UNAdvancedCollector {
                     if (tag.equals("Dataflow", ignoreCase = true)) {
                         inDataflow = true
                         dataflowId = p.getAttributeValue(null, "id").orEmpty()
+                        agencyId = p.getAttributeValue(null, "agencyID").orEmpty()
+                        dataflowVersion = p.getAttributeValue(null, "version").orEmpty()
                         dataflowName = ""
                     } else if (inDataflow && tag == "Name") {
                         currentElement = "Name"
@@ -158,8 +162,8 @@ internal object UNAdvancedCollector {
                 XmlPullParser.END_TAG -> {
                     val tag = localName(p.name)
                     if (inDataflow && tag.equals("Dataflow", ignoreCase = true)) {
-                        if (dataflowId.isNotBlank() && dataflowName.isNotBlank()) {
-                            val link = "https://data.un.org/ws/rest/dataflow/${encode(dataflowId)}"
+                        if (dataflowId.isNotBlank() && agencyId.isNotBlank() && dataflowVersion.isNotBlank() && dataflowName.isNotBlank()) {
+                            val link = "https://data.un.org/ws/rest/dataflow/${encode(agencyId)}/${encode(dataflowId)}/${encode(dataflowVersion)}"
                             results[link] = UNPublicItem(
                                 title = "UNdata 数据集：$dataflowName",
                                 link = link,
