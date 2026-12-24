@@ -39,23 +39,19 @@ func openArticleDB(dataDir string) (*sql.DB, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	schema := `
-CREATE TABLE IF NOT EXISTS articles (
-  id TEXT PRIMARY KEY,
-  sort_ns INTEGER NOT NULL,
-  payload BLOB NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_articles_timeline ON articles(sort_ns DESC, id DESC);
-CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
-INSERT OR IGNORE INTO app_meta(key, value) VALUES('article_count', (SELECT value FROM app_meta WHERE key='article_count'));
-CREATE TRIGGER IF NOT EXISTS articles_count_insert AFTER INSERT ON articles
-BEGIN UPDATE app_meta SET value=value+1 WHERE key='article_count'; END;
-CREATE TRIGGER IF NOT EXISTS articles_count_delete AFTER DELETE ON articles
-BEGIN UPDATE app_meta SET value=value-1 WHERE key='article_count'; END;
-`
-	if _, err = db.Exec(schema); err != nil {
-		_ = db.Close()
-		return nil, err
+	schema := []string{
+		"CREATE TABLE IF NOT EXISTS articles (id TEXT PRIMARY KEY, sort_ns INTEGER NOT NULL, payload BLOB NOT NULL)",
+		"CREATE INDEX IF NOT EXISTS idx_articles_timeline ON articles(sort_ns DESC, id DESC)",
+		"CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL)",
+		"INSERT OR IGNORE INTO app_meta(key, value) VALUES('article_count', (SELECT COUNT(*) FROM articles))",
+		"CREATE TRIGGER IF NOT EXISTS articles_count_insert AFTER INSERT ON articles BEGIN UPDATE app_meta SET value=value+1 WHERE key='article_count'; END",
+		"CREATE TRIGGER IF NOT EXISTS articles_count_delete AFTER DELETE ON articles BEGIN UPDATE app_meta SET value=value-1 WHERE key='article_count'; END",
+	}
+	for _, statement := range schema {
+		if _, err = db.Exec(statement); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
 	}
 	return db, nil
 }
