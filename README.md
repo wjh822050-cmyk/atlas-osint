@@ -9,9 +9,12 @@ ATLAS OSINT is a personal public-information collection foundation.
 - The collector extracts listing-page article titles, dates, summaries, and original links. The statistics portal is currently treated as an information-listing entry; its underlying statistical tables are not yet ingested as structured datasets.
 - Results are deduplicated by article URL and sorted by publication time.
 
-## Source exclusions
+## CNN international edition
 
-- CNN has been removed from the configured sources and collection dispatch.
+- CNN international edition headlines are discovered through public Google News RSS search feeds restricted to `site:edition.cnn.com`, covering the full edition and major topic/region sections.
+- Queries use a rolling seven-day window; results are deduplicated and sorted by publication time during the app's manual refresh.
+- Only headline, publication timestamp, and the Google News article link are retained. The app does not crawl CNN pages or copy article text, images, video, or audio.
+- CNN's legacy `rss.cnn.com` feeds are not used because they have stopped receiving current stories. This is not a full historical archive or a complete mirror of all CNN multimedia and other public services.
 
 ## United Nations public-source integration
 
