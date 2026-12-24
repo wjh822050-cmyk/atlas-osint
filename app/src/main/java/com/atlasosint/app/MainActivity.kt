@@ -11,33 +11,14 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import java.net.HttpURLConnection
-import java.net.URL
-import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
-import java.util.concurrent.Callable
 import java.util.concurrent.Executors
-
-private data class FeedSource(val name: String, val url: String)
-private data class NewsItem(
-    val source: String,
-    val title: String,
-    val link: String,
-    val summary: String,
-    val publishedAt: Long
-)
 
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
-    private val feedExecutor = Executors.newFixedThreadPool(5)
-
-    // Intentionally empty: all source registrations have been cleared.
-    // Keep this list as the single registration point for future sources.
-    private val configuredFeeds = emptyList<FeedSource>()
-
+    private val collector = MofcomCollector()
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -54,34 +35,33 @@ class MainActivity : Activity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "公开信息采集底座 · 手动刷新"
-            textSize = 15f
+            text = "中国商务部公开信息 · 官方网站直接采集 · 按时间排序 · 手动刷新"
+            textSize = 14f
             setPadding(0, dp(3), 0, dp(8))
         })
-        val sourceRow = LinearLayout(this).apply {
+        val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        sourceRow.addView(TextView(this).apply {
-            text = "来源配置：空"
+        row.addView(TextView(this).apply {
+            text = "商务部全站公开来源"
             textSize = 16f
             setTypeface(null, android.graphics.Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
         refreshButton = Button(this).apply {
             text = "刷新"
-            setOnClickListener { loadFeeds() }
+            setOnClickListener { loadMofcom() }
         }
-        sourceRow.addView(refreshButton)
-        root.addView(sourceRow)
+        row.addView(refreshButton)
+        root.addView(row)
         status = TextView(this).apply {
-            text = "全部来源已清除 · 手动刷新功能保留"
+            text = "已配置商务部政务公开、开放数据平台、商务数据中心及官方直属站点"
             textSize = 12f
-            alpha = 0.7f
+            alpha = 0.72f
             setPadding(0, dp(2), 0, dp(8))
         }
         root.addView(status)
-
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
@@ -90,146 +70,36 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("当前没有配置任何信息来源。采集与手动刷新框架保留。")
+        addMessage("点击刷新，直接采集商务部官方公开栏目、开放数据目录、商务统计页面及可发现的官方文章链接。")
     }
 
-    private fun loadFeeds() {
+    private fun loadMofcom() {
         refreshButton.isEnabled = false
-        status.text = "正在检查来源配置…"
+        status.text = "正在扫描商务部官方公开站点与数据目录…"
         executor.execute {
             try {
-                val sources = configuredFeeds.distinctBy { it.url }
-                if (sources.isEmpty()) {
-                    runOnUiThread {
-                        status.text = "来源列表为空 · 刷新机制正常 · 尚无内容可采集"
-                        refreshButton.isEnabled = true
-                        if (timeline.childCount == 0) {
-                            addMessage("全部来源已清除。手动刷新入口、并行采集执行器、RSS 解析、去重和时间排序代码均予以保留。")
-                        }
-                    }
-                    return@execute
-                }
-
-                runOnUiThread { status.text = "发现 " + sources.size + " 个订阅源，正在并行采集…" }
-                val futures = feedExecutor.invokeAll(sources.map { source ->
-                    Callable { source to fetchFeed(source) }
-                })
-                val combined = mutableListOf<NewsItem>()
-                val errors = mutableListOf<String>()
-                var successfulSources = 0
-                futures.forEachIndexed { index, future ->
-                    try {
-                        val (_, items) = future.get()
-                        successfulSources++
-                        combined.addAll(items)
-                    } catch (_: Exception) {
-                        errors.add(sources[index].name)
-                    }
-                }
-                if (successfulSources == 0) throw java.io.IOException("发现 " + sources.size + " 个源，但全部获取失败")
-                val items = combined.distinctBy { it.link }.sortedByDescending { it.publishedAt }
+                val result = collector.collect()
                 runOnUiThread {
-                    render(items)
+                    render(result.items)
                     val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                    val partial = if (errors.isEmpty()) "" else " · " + errors.size + " 个源失败"
-                    status.text = "刷新完成 · " + items.size + " 条 · 成功 " + successfulSources + "/" + sources.size + " 个源 · " + time + partial
+                    status.text = "扫描完成 · " + result.visitedPages + " 个页面 · " +
+                        result.items.size + " 条内容/数据记录 · " + result.failedPages +
+                        " 个页面失败 · " + time
                     refreshButton.isEnabled = true
                 }
             } catch (error: Exception) {
                 runOnUiThread {
-                    status.text = "获取失败：" + (error.message ?: "网络或来源暂不可用")
+                    status.text = "采集失败：" + (error.message ?: "网络或来源暂不可用")
                     refreshButton.isEnabled = true
-                    if (timeline.childCount == 0) addMessage("暂时无法获取内容。请检查网络后手动重试。")
                 }
             }
         }
     }
 
-    private fun fetchFeed(source: FeedSource): List<NewsItem> {
-        val connection = URL(source.url).openConnection() as HttpURLConnection
-        connection.requestMethod = "GET"
-        connection.connectTimeout = 12000
-        connection.readTimeout = 15000
-        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.24 Android")
-        connection.setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
-        try {
-            connection.inputStream.use { input ->
-                val parser = android.util.Xml.newPullParser()
-                parser.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-                parser.setInput(input, null)
-                val results = mutableListOf<NewsItem>()
-                var current: MutableMap<String, String>? = null
-                var event = parser.eventType
-                while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-                    when (event) {
-                        org.xmlpull.v1.XmlPullParser.START_TAG -> {
-                            val tag = parser.name.lowercase(Locale.ROOT)
-                            if (tag == "item") current = mutableMapOf()
-                            else if (current != null && tag in setOf("title", "link", "description", "pubdate", "guid")) {
-                                current[tag] = parser.nextText().trim()
-                            }
-                        }
-                        org.xmlpull.v1.XmlPullParser.END_TAG -> {
-                            if (parser.name.equals("item", ignoreCase = true)) {
-                                current?.let { fields ->
-                                    val title = fields["title"].orEmpty().trim()
-                                    val link = normalizeArticleLink(fields["link"].orEmpty().trim())
-                                    if (title.isNotEmpty() && link.isNotEmpty()) {
-                                        results.add(NewsItem(
-                                            source.name,
-                                            title,
-                                            link,
-                                            fields["description"].orEmpty(),
-                                            parseDate(fields["pubdate"].orEmpty())
-                                        ))
-                                    }
-                                }
-                                current = null
-                            }
-                        }
-                    }
-                    event = parser.next()
-                }
-                return results.distinctBy { it.link }
-            }
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun normalizeArticleLink(value: String): String {
-        if (value.isBlank()) return ""
-        val uri = Uri.parse(value)
-        if (uri.scheme.equals("https", ignoreCase = true)) return value
-        if (uri.scheme.equals("http", ignoreCase = true) && !uri.host.isNullOrBlank()) {
-            return uri.buildUpon().scheme("https").build().toString()
-        }
-        return ""
-    }
-
-    private fun parseDate(value: String): Long {
-        if (value.isBlank()) return 0L
-        val patterns = listOf(
-            "EEE, dd MMM yyyy HH:mm:ss Z",
-            "EEE, d MMM yyyy HH:mm:ss Z",
-            "EEE, dd MMM yyyy HH:mm Z",
-            "yyyy-MM-dd'T'HH:mm:ssXXX"
-        )
-        for (pattern in patterns) {
-            val format = SimpleDateFormat(pattern, Locale.US).apply {
-                isLenient = false
-                timeZone = TimeZone.getTimeZone("UTC")
-            }
-            val parsed = format.parse(value, ParsePosition(0))
-            if (parsed != null) return parsed.time
-        }
-        return 0L
-    }
-
-    private fun render(items: List<NewsItem>) {
+    private fun render(items: List<MofcomItem>) {
         timeline.removeAllViews()
         if (items.isEmpty()) {
-            addMessage("已连接来源，但暂无可显示条目。")
+            addMessage("本次没有提取到可展示内容。失败页面和空结果不会伪装成采集成功。")
             return
         }
         items.forEach { item ->
@@ -243,7 +113,7 @@ class MainActivity : Activity() {
             card.addView(TextView(this).apply {
                 text = if (item.publishedAt > 0)
                     SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(item.publishedAt))
-                else "发布时间未知"
+                else "发布时间未识别"
                 textSize = 11f
                 alpha = 0.65f
             })
@@ -253,24 +123,21 @@ class MainActivity : Activity() {
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setPadding(0, dp(4), 0, dp(3))
             })
-            val plainSummary = item.summary
-                .replace(Regex("<script[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), "")
-                .take(700)
-            if (plainSummary.isNotBlank()) {
+            if (item.summary.isNotBlank()) {
                 card.addView(TextView(this).apply {
                     text = if (android.os.Build.VERSION.SDK_INT >= 24)
-                        Html.fromHtml(plainSummary, Html.FROM_HTML_MODE_COMPACT)
+                        Html.fromHtml(item.summary, Html.FROM_HTML_MODE_COMPACT)
                     else {
                         @Suppress("DEPRECATION")
-                        Html.fromHtml(plainSummary)
+                        Html.fromHtml(item.summary)
                     }
                     textSize = 13f
                     alpha = 0.82f
-                    maxLines = 4
+                    maxLines = 5
                 })
             }
             card.addView(TextView(this).apply {
-                text = "${item.source}  ·  打开原文"
+                text = item.source + " · 打开官方原文/数据页"
                 textSize = 11f
                 alpha = 0.65f
                 setPadding(0, dp(5), 0, 0)
@@ -294,7 +161,6 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         executor.shutdownNow()
-        feedExecutor.shutdownNow()
         super.onDestroy()
     }
 
