@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "政府、国际组织、研究机构与公开数据资源 · 手动刷新"
+            text = "公开来源目录与合法可用内容 · 手动刷新"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("公开来源已接入：联合国公开目录、新闻RSS、数字图书馆OAI-PMH、UNdata目录，以及Lowy Institute研究、评论、活动、影音、播客和公开互动数据资源。统一手动刷新、去重、按可识别发布时间排序。仅采集无需登录即可访问的公开元数据、摘要与原文链接；不绕过访问控制。各来源历史归档、动态数据集及媒体全文并非全部镜像。")
+        addMessage("公开来源已接入：联合国公开目录、新闻RSS、数字图书馆OAI-PMH、UNdata目录，以及Lowy Institute官方研究、评论、活动、影音、播客和数据项目导航入口。Lowy当前仅提供官方链接目录；未获许可前不系统抓取或存储其文章内容。统一手动刷新、去重、按可识别发布时间排序。")
     }
 
     private fun loadFeeds() {
