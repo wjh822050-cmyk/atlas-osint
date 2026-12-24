@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import org.xmlpull.v1.XmlPullParser
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.ParsePosition
@@ -20,12 +21,28 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
-private data class NewsItem(val title: String, val link: String, val summary: String, val publishedAt: Long)
+private data class FeedSource(val name: String, val url: String)
+private data class NewsItem(
+    val source: String,
+    val title: String,
+    val link: String,
+    val summary: String,
+    val publishedAt: Long
+)
 
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
+    private val feedExecutor = Executors.newFixedThreadPool(5)
+    private val feedSources = listOf(
+        FeedSource("Gulf News", "https://gulfnews.com/stories.rss"),
+        FeedSource("人民网·时政", "https://www.people.com.cn/rss/politics.xml"),
+        FeedSource("人民网·国际", "https://www.people.com.cn/rss/world.xml"),
+        FeedSource("人民网·社会", "https://www.people.com.cn/rss/society.xml"),
+        FeedSource("人民网·要闻", "https://www.people.com.cn/rss/ywkx.xml")
+    )
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -51,14 +68,14 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         sourceRow.addView(TextView(this).apply {
-            text = "Gulf News · 阿联酋 / 海湾地区"
+            text = "Gulf News + 人民网"
             textSize = 16f
             setTypeface(null, android.graphics.Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
         refreshButton = Button(this).apply {
             text = "刷新"
-            setOnClickListener { loadFeed() }
+            setOnClickListener { loadFeeds() }
         }
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
@@ -77,19 +94,38 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("点击「刷新」后获取 Gulf News；内容按发布时间从新到旧排列。")
+        addMessage("点击「刷新」后获取 Gulf News 和人民网内容；全部条目按发布时间从新到旧排列。")
     }
 
-    private fun loadFeed() {
+    private fun loadFeeds() {
         refreshButton.isEnabled = false
-        status.text = "正在手动刷新 Gulf News…"
+        status.text = "正在手动刷新 Gulf News 和人民网…"
         executor.execute {
             try {
-                val items = fetchFeed()
+                val futures = feedExecutor.invokeAll(feedSources.map { source ->
+                    Callable { source to fetchFeed(source) }
+                })
+                val combined = mutableListOf<NewsItem>()
+                val errors = mutableListOf<String>()
+                var successfulSources = 0
+                futures.forEach { future ->
+                    try {
+                        val (_, items) = future.get()
+                        successfulSources++
+                        combined.addAll(items)
+                    } catch (error: Exception) {
+                        errors.add(error.cause?.message ?: error.message ?: "来源暂不可用")
+                    }
+                }
+                if (successfulSources == 0) {
+                    throw IOException(errors.firstOrNull() ?: "所有来源暂不可用")
+                }
+                val items = combined.distinctBy { it.link }.sortedByDescending { it.publishedAt }
                 runOnUiThread {
                     render(items)
-                    status.text = "手动刷新完成 · ${items.size} 条 · " +
-                        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+                    val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+                    val partial = if (errors.isEmpty()) "" else " · ${errors.size} 个来源暂不可用"
+                    status.text = "手动刷新完成 · ${items.size} 条 · 成功来源 ${successfulSources}/${feedSources.size} · ${time}${partial}"
                     refreshButton.isEnabled = true
                 }
             } catch (error: Exception) {
@@ -102,11 +138,11 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun fetchFeed(): List<NewsItem> {
-        val connection = URL("https://gulfnews.com/stories.rss").openConnection() as HttpURLConnection
+    private fun fetchFeed(source: FeedSource): List<NewsItem> {
+        val connection = URL(source.url).openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
-        connection.connectTimeout = 15000
-        connection.readTimeout = 20000
+        connection.connectTimeout = 12000
+        connection.readTimeout = 15000
         connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.22 Android")
         connection.setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
         try {
@@ -130,10 +166,17 @@ class MainActivity : Activity() {
                             if (parser.name.equals("item", ignoreCase = true)) {
                                 current?.let { fields ->
                                     val title = fields["title"].orEmpty().trim()
-                                    val link = fields["link"].orEmpty().trim()
-                                    if (title.isNotEmpty() && link.startsWith("https://")) {
-                                        results.add(NewsItem(title, link, fields["description"].orEmpty(),
-                                            parseDate(fields["pubdate"].orEmpty())))
+                                    val link = normalizeArticleLink(fields["link"].orEmpty().trim())
+                                    if (title.isNotEmpty() && link.isNotEmpty()) {
+                                        results.add(
+                                            NewsItem(
+                                                source.name,
+                                                title,
+                                                link,
+                                                fields["description"].orEmpty(),
+                                                parseDate(fields["pubdate"].orEmpty())
+                                            )
+                                        )
                                     }
                                 }
                                 current = null
@@ -142,17 +185,33 @@ class MainActivity : Activity() {
                     }
                     event = parser.next()
                 }
-                return results.distinctBy { it.link }.sortedByDescending { it.publishedAt }
+                return results.distinctBy { it.link }
             }
         } finally {
             connection.disconnect()
         }
     }
 
+    private fun normalizeArticleLink(value: String): String {
+        if (value.isBlank()) return ""
+        val uri = Uri.parse(value)
+        if (uri.scheme.equals("https", ignoreCase = true)) return value
+        if (uri.scheme.equals("http", ignoreCase = true) &&
+            uri.host?.endsWith("people.com.cn", ignoreCase = true) == true
+        ) {
+            return uri.buildUpon().scheme("https").build().toString()
+        }
+        return ""
+    }
+
     private fun parseDate(value: String): Long {
         if (value.isBlank()) return 0L
-        val patterns = listOf("EEE, dd MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm:ss Z",
-            "EEE, dd MMM yyyy HH:mm Z", "yyyy-MM-dd'T'HH:mm:ssXXX")
+        val patterns = listOf(
+            "EEE, dd MMM yyyy HH:mm:ss Z",
+            "EEE, d MMM yyyy HH:mm:ss Z",
+            "EEE, dd MMM yyyy HH:mm Z",
+            "yyyy-MM-dd'T'HH:mm:ssXXX"
+        )
         for (pattern in patterns) {
             val format = SimpleDateFormat(pattern, Locale.US).apply {
                 isLenient = false
@@ -208,7 +267,7 @@ class MainActivity : Activity() {
                 })
             }
             card.addView(TextView(this).apply {
-                text = "Gulf News  ·  打开原文"
+                text = "${item.source}  ·  打开原文"
                 textSize = 11f
                 alpha = 0.65f
                 setPadding(0, dp(5), 0, 0)
@@ -232,6 +291,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         executor.shutdownNow()
+        feedExecutor.shutdownNow()
         super.onDestroy()
     }
 
