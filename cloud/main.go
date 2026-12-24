@@ -118,7 +118,7 @@ func main() {
 	dialer := &net.Dialer{Timeout: duration("ATLAS_DIAL_TIMEOUT", 10*time.Second), KeepAlive: 30*time.Second}
 	s.client = &http.Client{
 		Timeout: duration("ATLAS_HTTP_TIMEOUT", 20*time.Second),
-		Transport: &http.Transport{Proxy: nil, DialContext: safeDialContext(dialer)},
+		Transport: &http.Transport{Proxy: nil, DialContext: safeDialContext(dialer), MaxIdleConns: 200, MaxIdleConnsPerHost: 10, MaxConnsPerHost: 100},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 { return errors.New("redirect limit") }
 			return validatePublicURL(req.URL)
@@ -437,9 +437,9 @@ func (s *State) collect(ctx context.Context) {
 func (s *State) collectWithForce(ctx context.Context, force bool) {
 	s.collectMu.Lock()
 	defer s.collectMu.Unlock()
-	maxWorkers := 6
+	maxWorkers := 100
 	if raw := os.Getenv("ATLAS_COLLECTION_CONCURRENCY"); raw != "" {
-		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 && parsed <= 16 {
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 && parsed <= 100 {
 			maxWorkers = parsed
 		}
 	}
