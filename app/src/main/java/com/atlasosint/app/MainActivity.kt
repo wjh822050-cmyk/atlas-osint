@@ -207,7 +207,7 @@ class MainActivity : Activity() {
         handler.postDelayed(refreshPoll, 350)
     }
 
-    private val refreshPoll = object : Runnable {
+    private val refreshPoll: Runnable = object : Runnable {
         override fun run() {
             if (!refreshPolling || cloudBaseUrl.isBlank()) return
             worker.execute {
