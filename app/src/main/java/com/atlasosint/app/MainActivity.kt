@@ -34,7 +34,7 @@ private data class NewsItem(
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val feedExecutor = Executors.newFixedThreadPool(5)
-    private val configuredFeeds = MofcomCollector.sources.map { FeedSource(it.first, it.second) }
+    private val configuredFeeds = (MofcomCollector.sources + CentralNewsCollector.sources).map { FeedSource(it.first, it.second) }
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
@@ -60,7 +60,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         sourceRow.addView(TextView(this).apply {
-            text = "商务部来源：" + MofcomCollector.sources.size + " 个"
+            text = "公开信息来源：" + configuredFeeds.size + " 个"
             textSize = 16f
             setTypeface(null, android.graphics.Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "中国商务部公开信息 · 手动刷新"
+            text = "商务部与中央社公开信息 · 手动刷新"
             textSize = 12f
             alpha = 0.7f
             setPadding(0, dp(2), 0, dp(8))
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("已接入商务部政策、贸易管理、公平贸易、投资合作、官方发布及统计资讯入口。点击“刷新”手动采集。")
+        addMessage("已接入商务部官方栏目，以及中央社国际、两岸、政治、产经、科技栏目。点击“刷新”手动采集。")
     }
 
     private fun loadFeeds() {
@@ -148,6 +148,11 @@ class MainActivity : Activity() {
         if (source.url.contains("mofcom.gov.cn/") || source.url.contains("data.mofcom.gov.cn/")) {
             return MofcomCollector.fetch(source.name, source.url).map { item ->
                 NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt, item.hasPublishedTime)
+            }
+        }
+        if (source.url.contains("cna.com.tw/list/")) {
+            return CentralNewsCollector.fetch(source.name, source.url).map { item ->
+                NewsItem(source.name, item.title, item.link, item.summary, item.publishedAt)
             }
         }
         val connection = URL(source.url).openConnection() as HttpURLConnection
