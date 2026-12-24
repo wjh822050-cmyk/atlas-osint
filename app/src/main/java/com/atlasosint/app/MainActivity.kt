@@ -1,50 +1,239 @@
 package com.atlasosint.app
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
-import android.graphics.Typeface
+import android.text.Html
+import android.util.Xml
 import android.view.Gravity
+import android.view.View
+import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import org.xmlpull.v1.XmlPullParser
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.ParsePosition
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.Executors
+
+private data class NewsItem(val title: String, val link: String, val summary: String, val publishedAt: Long)
 
 class MainActivity : Activity() {
+    private val executor = Executors.newSingleThreadExecutor()
+    private lateinit var timeline: LinearLayout
+    private lateinit var status: TextView
+    private lateinit var refreshButton: Button
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // Remove data owned by the retired feed and investigation features.
-        getSharedPreferences("atlas_ntd_timeline", MODE_PRIVATE).edit().clear().apply()
-        deleteDatabase("atlas_research.db")
-
-        val content = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(24), dp(24), dp(24), dp(24))
+            setPadding(dp(16), dp(12), dp(16), dp(8))
         }
-
-        content.addView(TextView(this).apply {
+        root.addView(TextView(this).apply {
             text = "ATLAS OSINT"
-            textSize = 26f
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER
+            textSize = 23f
+            setTypeface(null, android.graphics.Typeface.BOLD)
         })
-
-        content.addView(TextView(this).apply {
-            text = "全球公开信息平台"
+        root.addView(TextView(this).apply {
+            text = "公开信息时间线"
+            textSize = 15f
+            setPadding(0, dp(3), 0, dp(8))
+        })
+        val sourceRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        sourceRow.addView(TextView(this).apply {
+            text = "Gulf News · 阿联酋 / 海湾地区"
             textSize = 16f
-            gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, dp(8))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-
-        content.addView(TextView(this).apply {
-            text = "基础空壳"
-            textSize = 13f
-            alpha = 0.6f
-            gravity = Gravity.CENTER
-        })
-
-        setContentView(content)
+        refreshButton = Button(this).apply {
+            text = "刷新"
+            setOnClickListener { loadFeed() }
+        }
+        sourceRow.addView(refreshButton)
+        root.addView(sourceRow)
+        status = TextView(this).apply {
+            text = "正在获取最新内容…"
+            textSize = 12f
+            alpha = 0.7f
+            setPadding(0, dp(2), 0, dp(8))
+        }
+        root.addView(status)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+        }
+        timeline = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(timeline)
+        root.addView(scroll)
+        setContentView(root)
+        loadFeed()
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun loadFeed() {
+        refreshButton.isEnabled = false
+        status.text = "正在更新 Gulf News…"
+        executor.execute {
+            try {
+                val items = fetchFeed()
+                runOnUiThread {
+                    render(items)
+                    status.text = "Gulf News · ${items.size} 条 · 更新于 " +
+                        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+                    refreshButton.isEnabled = true
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    status.text = "获取失败：${error.message ?: "网络或来源暂不可用"}"
+                    refreshButton.isEnabled = true
+                    if (timeline.childCount == 0) addMessage("暂时无法获取内容。请检查网络后重试。")
+                }
+            }
+        }
+    }
+
+    private fun fetchFeed(): List<NewsItem> {
+        val connection = URL("https://gulfnews.com/stories.rss").openConnection() as HttpURLConnection
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 15000
+        connection.readTimeout = 20000
+        connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.22 Android")
+        connection.setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
+        try {
+            connection.inputStream.use { input ->
+                val parser = Xml.newPullParser()
+                parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+                parser.setInput(input, null)
+                val results = mutableListOf<NewsItem>()
+                var current: MutableMap<String, String>? = null
+                var event = parser.eventType
+                while (event != XmlPullParser.END_DOCUMENT) {
+                    when (event) {
+                        XmlPullParser.START_TAG -> {
+                            val tag = parser.name.lowercase(Locale.ROOT)
+                            if (tag == "item") current = mutableMapOf()
+                            else if (current != null && tag in setOf("title", "link", "description", "pubdate", "guid")) {
+                                current[tag] = parser.nextText().trim()
+                            }
+                        }
+                        XmlPullParser.END_TAG -> {
+                            if (parser.name.equals("item", ignoreCase = true)) {
+                                current?.let { fields ->
+                                    val title = fields["title"].orEmpty().trim()
+                                    val link = fields["link"].orEmpty().trim()
+                                    if (title.isNotEmpty() && link.startsWith("https://")) {
+                                        results.add(NewsItem(title, link, fields["description"].orEmpty(),
+                                            parseDate(fields["pubdate"].orEmpty())))
+                                    }
+                                }
+                                current = null
+                            }
+                        }
+                    }
+                    event = parser.next()
+                }
+                return results.distinctBy { it.link }.sortedByDescending { it.publishedAt }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun parseDate(value: String): Long {
+        if (value.isBlank()) return 0L
+        val patterns = listOf("EEE, dd MMM yyyy HH:mm:ss Z", "EEE, d MMM yyyy HH:mm:ss Z",
+            "EEE, dd MMM yyyy HH:mm Z", "yyyy-MM-dd'T'HH:mm:ssXXX")
+        for (pattern in patterns) {
+            val format = SimpleDateFormat(pattern, Locale.US).apply {
+                isLenient = false
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            val parsed = format.parse(value, ParsePosition(0))
+            if (parsed != null) return parsed.time
+        }
+        return 0L
+    }
+
+    private fun render(items: List<NewsItem>) {
+        timeline.removeAllViews()
+        if (items.isEmpty()) {
+            addMessage("来源已连接，但 RSS 暂无可显示条目。")
+            return
+        }
+        items.forEach { item ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(2), dp(10), dp(2), dp(12))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.link))) }
+            }
+            card.addView(TextView(this).apply {
+                text = if (item.publishedAt > 0)
+                    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(item.publishedAt))
+                else "发布时间未知"
+                textSize = 11f
+                alpha = 0.65f
+            })
+            card.addView(TextView(this).apply {
+                text = item.title
+                textSize = 16f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(0, dp(4), 0, dp(3))
+            })
+            val plainSummary = item.summary
+                .replace(Regex("<script[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), "")
+                .take(700)
+            if (plainSummary.isNotBlank()) {
+                card.addView(TextView(this).apply {
+                    text = if (android.os.Build.VERSION.SDK_INT >= 24)
+                        Html.fromHtml(plainSummary, Html.FROM_HTML_MODE_COMPACT)
+                    else {
+                        @Suppress("DEPRECATION")
+                        Html.fromHtml(plainSummary)
+                    }
+                    textSize = 13f
+                    alpha = 0.82f
+                    maxLines = 4
+                })
+            }
+            card.addView(TextView(this).apply {
+                text = "Gulf News  ·  打开原文"
+                textSize = 11f
+                alpha = 0.65f
+                setPadding(0, dp(5), 0, 0)
+            })
+            timeline.addView(card)
+            timeline.addView(View(this).apply {
+                setBackgroundColor(0x22000000)
+                layoutParams = LinearLayout.LayoutParams(-1, dp(1))
+            })
+        }
+    }
+
+    private fun addMessage(message: String) {
+        timeline.removeAllViews()
+        timeline.addView(TextView(this).apply {
+            text = message
+            textSize = 14f
+            setPadding(0, dp(20), 0, dp(20))
+        })
+    }
+
+    override fun onDestroy() {
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }

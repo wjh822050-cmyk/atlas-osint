@@ -1,17 +1,14 @@
 # ATLAS OSINT
 
-ATLAS OSINT is currently an intentionally minimal Android application shell.
+ATLAS OSINT is being rebuilt as a personal public-information collection platform.
 
-## Current state
+## Current app function
 
-- Displays only the app identity and a minimal placeholder screen.
-- No source subscriptions or collection.
-- No RSS, X, NTD, background refresh, or manual refresh.
-- No investigation tasks, rating, analysis, or feed timeline.
-- Retired feed preferences and the obsolete investigation database are cleared on launch.
-- Android build and APK artifact workflow are retained.
-
-This shell is the clean starting point for designing and implementing the personal, broad-coverage public-information platform in separate, testable stages.
+- Gulf News is connected through its RSS endpoint: https://gulfnews.com/stories.rss
+- Latest entries are sorted by publication time (newest first) in one vertically scrolling timeline.
+- Tap an entry to open the original Gulf News article.
+- Refresh is manual; network access runs off the UI thread.
+- The app currently has one connected source. This is a first working source/timeline slice, not yet the broad automated collection engine.
 
 ## Build
 
