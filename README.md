@@ -9,6 +9,10 @@ ATLAS OSINT is a personal public-information collection foundation.
 - The collector extracts listing-page article titles, dates, summaries, and original links. The statistics portal is currently treated as an information-listing entry; its underlying statistical tables are not yet ingested as structured datasets.
 - Results are deduplicated by article URL and sorted by publication time.
 
+## Source exclusions
+
+- CNN has been removed from the configured sources and collection dispatch.
+
 ## United Nations public-source integration
 
 - Chinese UN website discovery: news, events, site index, documents, General Assembly, Security Council, ECOSOC, library/research, media resources, official social-media directory, and RSS directory.
