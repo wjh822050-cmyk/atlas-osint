@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import java.net.HttpURLConnection
@@ -19,6 +20,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
 
 private data class FeedSource(val name: String, val url: String)
@@ -32,12 +34,17 @@ private data class NewsItem(
 )
 
 class MainActivity : Activity() {
-    private val executor = Executors.newSingleThreadExecutor()
-    private val feedExecutor = Executors.newFixedThreadPool(5)
-    private val configuredFeeds = (CentralNewsCollector.allSources + UNCollector.sources + UNCollector.rssSources + UNAdvancedCollector.sources).map { FeedSource(it.first, it.second) }
+    private val refreshCoordinator = Executors.newSingleThreadExecutor()
+    private val configuredFeeds = (CentralNewsCollector.allSources + UNCollector.sources + UNCollector.rssSources + UNAdvancedCollector.sources)
+        .map { FeedSource(it.first, it.second) }
+        .distinctBy { it.url }
+    private val feedExecutor = Executors.newFixedThreadPool(minOf(12, configuredFeeds.size.coerceAtLeast(1)))
     private lateinit var timeline: LinearLayout
     private lateinit var status: TextView
     private lateinit var refreshButton: Button
+    private lateinit var progressBar: ProgressBar
+    private val displayedLinks = mutableSetOf<String>()
+    private var hasDisplayedArticles = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,12 +79,19 @@ class MainActivity : Activity() {
         sourceRow.addView(refreshButton)
         root.addView(sourceRow)
         status = TextView(this).apply {
-            text = "联合国中文站目录 + 九种语言新闻RSS + 数字图书馆OAI + UNdata统计目录 · 手动刷新"
+            text = "就绪 · 点击刷新开始并行采集"
             textSize = 12f
-            alpha = 0.7f
-            setPadding(0, dp(2), 0, dp(8))
+            alpha = 0.8f
+            setPadding(0, dp(2), 0, dp(4))
         }
         root.addView(status)
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = false
+            max = configuredFeeds.size.coerceAtLeast(1)
+            progress = 0
+            visibility = View.GONE
+        }
+        root.addView(progressBar, LinearLayout.LayoutParams(-1, dp(4)))
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
@@ -86,62 +100,153 @@ class MainActivity : Activity() {
         scroll.addView(timeline)
         root.addView(scroll)
         setContentView(root)
-        addMessage("联合国来源已纳入：中文官网全站索引及机构/新闻/文件目录；联合国新闻九种语言公开RSS；数字图书馆OAI-PMH公开记录（最近60天，最多12页）；UNdata SDMX数据流目录。统一手动刷新、去重、按可识别发布时间排序。仅采集无需登录即可访问的公开元数据与原文链接，不绕过访问控制。历史档案全量回溯、所有UN系统机构独立站点及各数据流观测值不等于已全部下载。")
+        addMessage("已配置 ${configuredFeeds.size} 个公开信息来源。点击刷新后并行采集；每个来源完成即更新进度并展示新内容，历史内容保留在下方。")
     }
 
     private fun loadFeeds() {
+        if (!refreshButton.isEnabled) return
+        val sources = configuredFeeds
+        if (sources.isEmpty()) {
+            status.text = "来源列表为空 · 无内容可采集"
+            return
+        }
+
         refreshButton.isEnabled = false
-        status.text = "正在检查来源配置…"
-        executor.execute {
-            try {
-                val sources = configuredFeeds.distinctBy { it.url }
-                if (sources.isEmpty()) {
-                    runOnUiThread {
-                        status.text = "来源列表为空 · 无内容可采集"
-                        refreshButton.isEnabled = true
-                        if (timeline.childCount == 0) addMessage("来源列表为空。刷新机制已保留，等待重新配置来源。")
-                    }
-                    return@execute
-                }
-                runOnUiThread { status.text = "发现 " + sources.size + " 个来源，正在并行采集…" }
-                val futures = feedExecutor.invokeAll(sources.map { source ->
-                    Callable { source to fetchFeed(source) }
-                })
-                val combined = mutableListOf<NewsItem>()
-                val errors = mutableListOf<String>()
-                var successfulSources = 0
-                futures.forEachIndexed { index, future ->
-                    try {
-                        val (_, items) = future.get()
-                        if (items.isEmpty()) {
-                            errors.add(sources[index].name + "（0条，未确认采集成功）")
-                        } else {
-                            successfulSources++
-                            combined.addAll(items)
+        progressBar.visibility = View.VISIBLE
+        progressBar.max = sources.size
+        progressBar.progress = 0
+        status.text = "正在启动刷新 · 0/${sources.size} 个来源"
+
+        refreshCoordinator.execute {
+            val completion = ExecutorCompletionService<Pair<FeedSource, List<NewsItem>>>(feedExecutor)
+            sources.forEach { source ->
+                completion.submit(Callable { source to fetchFeed(source) })
+            }
+
+            var completed = 0
+            var successfulSources = 0
+            var failedSources = 0
+            var emptySources = 0
+            var newItemsCount = 0
+
+            while (completed < sources.size) {
+                try {
+                    val (source, items) = completion.take().get()
+                    completed++
+                    successfulSources++
+                    if (items.isEmpty()) {
+                        emptySources++
+                    } else {
+                        val uniqueItems = items.distinctBy { it.link }
+                            .sortedByDescending { it.publishedAt }
+                        val added = runOnUiThreadAndWait {
+                            addNewItems(uniqueItems)
                         }
-                    } catch (error: Exception) {
-                        errors.add(sources[index].name + "（请求或解析失败）")
+                        newItemsCount += added
+                    }
+                    val sourceStatus = if (items.isEmpty()) "${source.name}：0 条" else "${source.name}：获取 ${items.size} 条"
+                    runOnUiThread {
+                        progressBar.progress = completed
+                        status.text = "刷新中 · $completed/${sources.size} 个来源 · 新增 $newItemsCount 条\n刚完成：$sourceStatus"
+                    }
+                } catch (error: Exception) {
+                    completed++
+                    failedSources++
+                    val failedCount = failedSources
+                    runOnUiThread {
+                        progressBar.progress = completed
+                        status.text = "刷新中 · $completed/${sources.size} 个来源 · 新增 $newItemsCount 条 · 失败 $failedCount 个"
                     }
                 }
-                if (successfulSources == 0 || combined.isEmpty()) {
-                    throw java.io.IOException("本次没有任何来源采集到文章（" + sources.size + " 个来源均无有效结果）。旧时间线已保留，请检查网络或来源页面结构。")
-                }
-                val items = combined.distinctBy { it.link }.sortedByDescending { it.publishedAt }
-                runOnUiThread {
-                    render(items)
-                    val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-                    val partial = if (errors.isEmpty()) "" else " · " + errors.size + " 个来源无有效结果"
-                    status.text = "刷新完成 · " + items.size + " 条 · 有效来源 " + successfulSources + "/" + sources.size + " · " + time + partial
-                    refreshButton.isEnabled = true
-                }
-            } catch (error: Exception) {
-                runOnUiThread {
-                    status.text = "采集未完成：" + (error.message ?: "网络或来源暂不可用")
-                    refreshButton.isEnabled = true
-                    if (timeline.childCount == 0) addMessage("本次没有采集到有效文章。请检查网络或来源页面结构后重试。")
+            }
+
+            runOnUiThread {
+                progressBar.progress = sources.size
+                refreshButton.isEnabled = true
+                val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+                status.text = when {
+                    successfulSources == 0 -> "刷新失败 · $failedSources/${sources.size} 个来源失败 · 历史内容已保留 · $time"
+                    else -> "刷新完成 · 新增 $newItemsCount 条 · 成功 $successfulSources/${sources.size} 个来源 · 空结果 $emptySources · 失败 $failedSources · $time"
                 }
             }
         }
+    }
+
+    // Wait only for the short UI insertion, so the coordinator can keep consuming completed sources.
+    private fun runOnUiThreadAndWait(action: () -> Int): Int {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return action()
+        val result = java.util.concurrent.atomic.AtomicInteger(0)
+        val latch = java.util.concurrent.CountDownLatch(1)
+        runOnUiThread {
+            try {
+                result.set(action())
+            } finally {
+                latch.countDown()
+            }
+        }
+        latch.await()
+        return result.get()
+    }
+
+    private fun addNewItems(items: List<NewsItem>): Int {
+        if (items.isEmpty()) return 0
+        if (!hasDisplayedArticles) {
+            timeline.removeAllViews()
+            hasDisplayedArticles = true
+        }
+        var added = 0
+        // Insert oldest first so the newest item remains at the top.
+        items.asReversed().forEach { item ->
+            if (item.link.isBlank() || !displayedLinks.add(item.link)) return@forEach
+            val card = createArticleCard(item)
+            timeline.addView(card, 0)
+            timeline.addView(View(this).apply {
+                setBackgroundColor(0x22000000)
+                layoutParams = LinearLayout.LayoutParams(-1, dp(1))
+            }, 1)
+            added++
+        }
+        return added
+    }
+
+    private fun createArticleCard(item: NewsItem): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(10), dp(2), dp(12))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.link))) }
+        }
+        card.addView(TextView(this).apply {
+            text = if (item.publishedAt > 0) SimpleDateFormat(if (item.hasPublishedTime) "yyyy-MM-dd HH:mm" else "yyyy-MM-dd", Locale.getDefault()).format(Date(item.publishedAt)) else "发布时间未知"
+            textSize = 11f
+            alpha = 0.65f
+        })
+        card.addView(TextView(this).apply {
+            text = item.title
+            textSize = 16f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(4), 0, dp(3))
+        })
+        val plainSummary = item.summary.replace(Regex("<script[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), "").take(700)
+        if (plainSummary.isNotBlank()) {
+            card.addView(TextView(this).apply {
+                text = if (android.os.Build.VERSION.SDK_INT >= 24) Html.fromHtml(plainSummary, Html.FROM_HTML_MODE_COMPACT) else {
+                    @Suppress("DEPRECATION")
+                    Html.fromHtml(plainSummary)
+                }
+                textSize = 13f
+                alpha = 0.82f
+                maxLines = 4
+            })
+        }
+        card.addView(TextView(this).apply {
+            text = "${item.source}  ·  打开原文"
+            textSize = 11f
+            alpha = 0.65f
+            setPadding(0, dp(5), 0, 0)
+        })
+        return card
     }
 
     private fun fetchFeed(source: FeedSource): List<NewsItem> {
@@ -257,57 +362,6 @@ class MainActivity : Activity() {
         return 0L
     }
 
-    private fun render(items: List<NewsItem>) {
-        timeline.removeAllViews()
-        if (items.isEmpty()) {
-            addMessage("本次没有采集到有效文章。")
-            return
-        }
-        items.forEach { item ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(2), dp(10), dp(2), dp(12))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.link))) }
-            }
-            card.addView(TextView(this).apply {
-                text = if (item.publishedAt > 0) SimpleDateFormat(if (item.hasPublishedTime) "yyyy-MM-dd HH:mm" else "yyyy-MM-dd", Locale.getDefault()).format(Date(item.publishedAt)) else "发布时间未知"
-                textSize = 11f
-                alpha = 0.65f
-            })
-            card.addView(TextView(this).apply {
-                text = item.title
-                textSize = 16f
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                setPadding(0, dp(4), 0, dp(3))
-            })
-            val plainSummary = item.summary.replace(Regex("<script[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), "").take(700)
-            if (plainSummary.isNotBlank()) {
-                card.addView(TextView(this).apply {
-                    text = if (android.os.Build.VERSION.SDK_INT >= 24) Html.fromHtml(plainSummary, Html.FROM_HTML_MODE_COMPACT) else {
-                        @Suppress("DEPRECATION")
-                        Html.fromHtml(plainSummary)
-                    }
-                    textSize = 13f
-                    alpha = 0.82f
-                    maxLines = 4
-                })
-            }
-            card.addView(TextView(this).apply {
-                text = "${item.source}  ·  打开原文"
-                textSize = 11f
-                alpha = 0.65f
-                setPadding(0, dp(5), 0, 0)
-            })
-            timeline.addView(card)
-            timeline.addView(View(this).apply {
-                setBackgroundColor(0x22000000)
-                layoutParams = LinearLayout.LayoutParams(-1, dp(1))
-            })
-        }
-    }
-
     private fun addMessage(message: String) {
         timeline.removeAllViews()
         timeline.addView(TextView(this).apply {
@@ -318,7 +372,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        executor.shutdownNow()
+        refreshCoordinator.shutdownNow()
         feedExecutor.shutdownNow()
         super.onDestroy()
     }
