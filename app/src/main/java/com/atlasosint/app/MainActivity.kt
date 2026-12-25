@@ -21,6 +21,14 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipInputStream
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -146,7 +154,7 @@ class MainActivity : Activity() {
         }
         val method = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS"))
+                listOf("GET", "POST", "HEAD", "OPTIONS"))
         }
         val headers = EditText(this).apply {
             hint = "请求头（可选，每行一个：Authorization: Bearer …）"
@@ -280,8 +288,8 @@ class MainActivity : Activity() {
                 }
             }
             if (source.body.isNotBlank()) {
-                if (requestMethod !in setOf("POST", "PUT", "DELETE")) {
-                    throw IllegalArgumentException("请求正文仅支持 POST、PUT、DELETE；请调整 HTTP 方法")
+                if (requestMethod != "POST") {
+                    throw IllegalArgumentException("请求正文仅支持 POST；请调整 HTTP 方法")
                 }
                 if (getRequestProperty("Content-Type").isNullOrBlank()) {
                     setRequestProperty("Content-Type", if (source.type == "SOAP/XML API") "text/xml; charset=utf-8" else "application/json; charset=utf-8")
@@ -298,6 +306,13 @@ class MainActivity : Activity() {
             if (code !in 200..299) {
                 val detail = try { connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(240) }.orEmpty() } catch (_: Exception) { "" }
                 throw IllegalStateException("HTTP " + code + if (detail.isNotBlank()) " · " + detail else "")
+            }
+            if (source.method == "HEAD" || source.method == "OPTIONS") {
+                val metadata = "HTTP " + code + " · " + contentType +
+                    " · Allow: " + connection.getHeaderField("Allow").orEmpty() +
+                    " · Last-Modified: " + connection.getHeaderField("Last-Modified").orEmpty()
+                val now = System.currentTimeMillis()
+                return listOf(Entry(source.name + " · " + source.method, source.url, source.name, now, now, metadata))
             }
             val fileName = URL(source.url).path.substringAfterLast('/').ifBlank { source.name }
             val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
@@ -892,9 +907,48 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun localSecretKey(): SecretKey {
+        val alias = "atlas_osint_source_secrets"
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = store.getKey(alias, null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun protectSecret(value: String): String {
+        if (value.isBlank()) return ""
+        return try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, localSecretKey())
+            val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+            val combined = cipher.iv + encrypted
+            "enc:" + Base64.encodeToString(combined, Base64.NO_WRAP)
+        } catch (_: Exception) { value }
+    }
+
+    private fun unprotectSecret(value: String): String {
+        if (!value.startsWith("enc:")) return value
+        return try {
+            val combined = Base64.decode(value.removePrefix("enc:"), Base64.NO_WRAP)
+            val iv = combined.copyOfRange(0, 12)
+            val encrypted = combined.copyOfRange(12, combined.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, localSecretKey(), GCMParameterSpec(128, iv))
+            String(cipher.doFinal(encrypted), Charsets.UTF_8)
+        } catch (_: Exception) { "" }
+    }
+
     private fun saveState() {
         val sourceArray = JSONArray()
-        sources.forEach { sourceArray.put(JSONObject().put("name", it.name).put("url", it.url).put("type", it.type).put("enabled", it.enabled).put("method", it.method).put("headers", it.headers).put("body", it.body)) }
+        sources.forEach { sourceArray.put(JSONObject().put("name", it.name).put("url", it.url).put("type", it.type).put("enabled", it.enabled).put("method", it.method).put("headers", protectSecret(it.headers)).put("body", protectSecret(it.body))) }
         val entryArray = JSONArray()
         entries.forEach { entryArray.put(JSONObject().put("title", it.title).put("url", it.url).put("source", it.source).put("published", it.published).put("collected", it.collected).put("summary", it.summary)) }
         getSharedPreferences("atlas_store", MODE_PRIVATE).edit()
@@ -907,7 +961,7 @@ class MainActivity : Activity() {
             val a = JSONArray(prefs.getString("sources", "[]"))
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)
-                sources.add(Source(o.optString("name"), o.optString("url"), o.optString("type"), o.optBoolean("enabled", true), o.optString("method", "GET"), o.optString("headers", ""), o.optString("body", "")))
+                sources.add(Source(o.optString("name"), o.optString("url"), o.optString("type"), o.optBoolean("enabled", true), o.optString("method", "GET"), unprotectSecret(o.optString("headers", "")), unprotectSecret(o.optString("body", ""))))
             }
             val e = JSONArray(prefs.getString("entries", "[]"))
             for (i in 0 until e.length()) {
