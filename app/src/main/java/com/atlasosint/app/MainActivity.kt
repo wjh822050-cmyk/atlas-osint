@@ -36,16 +36,16 @@ class MainActivity : Activity() {
     private var list: LinearLayout? = null
     private val terms = listOf("taiwan", "taiwan strait", "cross-strait", "strait", "pla", "china", "chinese", "military", "defen", "coast guard", "maritime", "indo-pacific", "exercise", "drill", "aircraft", "navy", "vessel", "ship", "security", "台海", "台湾", "台灣", "两岸", "中共", "解放军", "国防", "國防", "海警", "军演", "軍演", "军机", "軍機", "军舰", "軍艦", "海峡", "海峽", "防衛", "东海", "南海")
     private val sources = listOf(
-        Source("台湾国防部·共军动态结构化数据", listOf(Feed("CSV", "https://taiwanstraitwatch.org/data/daily.csv"), Feed("HTML", "https://www.mnd.gov.tw/"))),
+        Source("台湾国防部·共军动态结构化数据", listOf(Feed("CSV", "https://taiwanstraitwatch.org/data/daily.csv"), Feed("HTML", "https://www.mnd.gov.tw/newslist"))),
         Source("台湾海巡署", listOf(Feed("RSS", "https://www.cga.gov.tw/GipOpen/wSite/rss?ctNode=650&mp=999"), Feed("HTML", "https://www.cga.gov.tw/"))),
-        Source("中国国防部", listOf(Feed("HTML", "https://www.mod.gov.cn/"))),
-        Source("国务院台湾事务办公室", listOf(Feed("HTML", "https://www.gwytb.gov.cn/"))),
+        Source("中国国防部", listOf(Feed("HTML", "https://www.mod.gov.cn/gfbw/jsxd/rdjj_214095/index.html"), Feed("HTML", "https://www.mod.gov.cn/"))),
+        Source("国务院台湾事务办公室", listOf(Feed("HTML", "https://www.gwytb.gov.cn/xwdt/xwfb/wyly/"), Feed("HTML", "https://www.gwytb.gov.cn/"))),
         Source("中国海警局", listOf(Feed("HTML", "https://www.ccg.gov.cn/"))),
         Source("日本防卫省", listOf(Feed("RSS", "https://www.mod.go.jp/j/rss/news.xml"), Feed("HTML", "https://www.mod.go.jp/j/press/"))),
         Source("美国国防部", listOf(Feed("RSS", "https://www.defense.gov/news/rss/"), Feed("HTML", "https://www.defense.gov/News/"))),
         Source("Reuters 路透社", listOf(Feed("HTML", "https://www.reuters.com/world/asia-pacific/"))),
         Source("美联社 AP", listOf(Feed("HTML", "https://apnews.com/hub/taiwan"))),
-        Source("中央社 CNA", listOf(Feed("HTML", "https://www.cna.com.tw/"))),
+        Source("中央社 CNA", listOf(Feed("RSS", "https://feeds.feedburner.com/rsscna/mainland"), Feed("RSS", "https://feeds.feedburner.com/rsscna/intworld"), Feed("HTML", "https://www.cna.com.tw/"))),
         Source("CSIS ChinaPower", listOf(Feed("HTML", "https://chinapower.csis.org/"))),
         Source("Taiwan Security Monitor", listOf(Feed("HTML", "https://tsm.schar.gmu.edu/")))
     )
