@@ -260,8 +260,10 @@ class MainActivity : Activity() {
         for (script in doc.select("script[type=application/ld+json]")) {
             val raw = script.data().ifBlank { script.html() }
             try {
-                if (raw.trimStart().startsWith("[")) collectJson(JSONArray(raw), src, page, out.values.toMutableList())
-                else collectJson(JSONObject(raw), src, page, out.values.toMutableList())
+                val structured = mutableListOf<Story>()
+                if (raw.trimStart().startsWith("[")) collectJson(JSONArray(raw), src, page, structured)
+                else collectJson(JSONObject(raw), src, page, structured)
+                structured.forEach { out[key(it)] = it }
             } catch (_: Exception) { }
         }
 
@@ -281,7 +283,7 @@ class MainActivity : Activity() {
         return out.values.toList()
     }
 
-        private fun clean(s:String) = Jsoup.parse(s).text().replace(Regex("""\\s+"""), " ").trim()
+        private fun clean(s:String) = Jsoup.parse(s).text().replace(Regex("""\s+"""), " ").trim()
     private fun relevant(s:String):Boolean {
         val v = s.lowercase()
         val strongTerms = listOf(
@@ -305,7 +307,7 @@ class MainActivity : Activity() {
 
     private fun render() {
         val box=list?:return;box.removeAllViews()
-        if(stories.isEmpty())box.addView(txt("暂无匹配消息。刷新结束后会显示每个来源的成功数量或失败原因。",14f,0xFF687386.toInt()))
+        if(stories.isEmpty())box.addView(txt("暂无匹配消息。请查看上方各来源的失败原因。",14f,0xFF687386.toInt()))
         stories.values.sortedByDescending { dateEpoch(it.date) }.take(300).forEach { s ->
             val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(0,9,0,9) }
             card.addView(txt(s.title,16f));if(s.summary.isNotBlank())card.addView(txt(s.summary,13f,0xFF596579.toInt()))
