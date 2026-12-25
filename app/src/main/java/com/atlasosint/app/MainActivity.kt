@@ -244,8 +244,10 @@ class MainActivity : Activity() {
             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             if (body.isBlank()) throw IllegalStateException("HTTP $code，但响应正文为空")
             val parsed = parseSource(source, body)
-            if (parsed.isEmpty()) throw IllegalStateException("HTTP $code；正文 ${body.length} 字符；类型 $contentType；解析结果为零，请检查格式与字段")
-            return parsed
+            val discovered = if (source.type == "自动识别") discoverLinkedSources(source, body, contentType) else emptyList()
+            val combined = (parsed + discovered).distinctBy { it.url }.take(1500)
+            if (combined.isEmpty()) throw IllegalStateException("HTTP $code；正文 ${body.length} 字符；类型 $contentType；未发现可识别记录或公开订阅入口")
+            return combined
         } finally { connection.disconnect() }
     }
 
@@ -319,9 +321,15 @@ class MainActivity : Activity() {
                 (body.trimStart().startsWith("{") || body.trimStart().startsWith("[")))) {
             collectJson(JSONTokenerCompat.parse(body), source, now, out)
         }
-        if (type == "网页" || type == "HTML网页" ||
-            (type == "自动识别" && out.isEmpty() && !body.trimStart().startsWith("<"))) {
-            Jsoup.parse(body, source.url).select("a[href]").forEach { a ->
+        if (type == "网页" || type == "HTML网页" || type == "自动识别") {
+            val htmlDoc = Jsoup.parse(body, source.url)
+            htmlDoc.select("script[type=application/ld+json]").forEach { script ->
+                val json = script.data().ifBlank { script.html() }.trim()
+                if (json.startsWith("{") || json.startsWith("[")) {
+                    try { collectJson(JSONTokenerCompat.parse(json), source, now, out) } catch (_: Exception) { }
+                }
+            }
+            htmlDoc.select("a[href]").forEach { a ->
                 val href = a.absUrl("href")
                 val title = a.text().trim()
                 if (href.startsWith("http") && title.length > 12 && href != source.url) {
@@ -371,12 +379,108 @@ class MainActivity : Activity() {
         return out.distinctBy { it.url }.take(500)
     }
 
+    /**
+     * Discover public feeds and sitemaps advertised by a user-supplied website.
+     * Discovery is deliberately bounded: at most 8 extra endpoints per site,
+     * same-site/subdomain URLs only, and no authentication or access-control bypass.
+     */
+    private fun discoverLinkedSources(source: Source, body: String, contentType: String): List<Entry> {
+        if (!contentType.contains("html", ignoreCase = true) &&
+            !body.contains("<html", ignoreCase = true) &&
+            !body.contains("<!doctype html", ignoreCase = true)) return emptyList()
+
+        val page = Jsoup.parse(body, source.url)
+        val rootHost = try { URL(source.url).host.lowercase(Locale.ROOT) } catch (_: Exception) { return emptyList() }
+        val candidates = linkedMapOf<String, String>()
+
+        fun addCandidate(raw: String, kind: String) {
+            val value = raw.trim()
+            if (value.isBlank()) return
+            try {
+                val url = URL(URL(source.url), value)
+                val host = url.host.lowercase(Locale.ROOT)
+                if (url.protocol !in setOf("http", "https")) return
+                if (host != rootHost && !host.endsWith(".$rootHost")) return
+                if (host == "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return
+                if (url.path.lowercase(Locale.ROOT).endsWith(".pdf")) return
+                candidates.putIfAbsent(url.toString(), kind)
+            } catch (_: Exception) { }
+        }
+
+        page.select("link[href]").forEach { link ->
+            val rel = link.attr("rel").lowercase(Locale.ROOT)
+            val mime = link.attr("type").lowercase(Locale.ROOT)
+            if (rel.contains("alternate") &&
+                (mime.contains("rss") || mime.contains("atom") || mime.contains("xml") || mime.contains("json"))) {
+                addCandidate(link.attr("href"), "自动识别")
+            }
+        }
+        page.select("a[href]").forEach { link ->
+            val href = link.attr("href")
+            val path = href.substringBefore("?").lowercase(Locale.ROOT)
+            if (path.contains("rss") || path.contains("atom") || path.contains("feed") ||
+                path.contains("sitemap")) {
+                addCandidate(href, if (path.contains("sitemap")) "Sitemap" else "自动识别")
+            }
+        }
+
+        listOf("/sitemap.xml", "/sitemap_index.xml", "/rss", "/feed", "/feed.xml").forEach {
+            addCandidate(it, if (it.contains("sitemap")) "Sitemap" else "自动识别")
+        }
+        val robotsUrl = try { URL(URL(source.url), "/robots.txt").toString() } catch (_: Exception) { "" }
+        if (robotsUrl.isNotBlank()) {
+            try {
+                val robotsConnection = URL(robotsUrl).openConnection() as HttpURLConnection
+                robotsConnection.connectTimeout = 4000
+                robotsConnection.readTimeout = 5000
+                robotsConnection.instanceFollowRedirects = true
+                robotsConnection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.40")
+                val robots = try {
+                    if (robotsConnection.responseCode in 200..299)
+                        robotsConnection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().take(200000) }
+                    else ""
+                } finally { robotsConnection.disconnect() }
+                Regex("(?im)^\\s*Sitemap:\\s*(https?://\\S+)").findAll(robots).forEach {
+                    addCandidate(it.groupValues[1], "Sitemap")
+                }
+            } catch (_: Exception) { }
+        }
+
+        val discovered = mutableListOf<Entry>()
+        candidates.entries.take(8).forEach { candidate ->
+            var connection: HttpURLConnection? = null
+            try {
+                connection = URL(candidate.key).openConnection() as HttpURLConnection
+                connection.connectTimeout = 5000
+                connection.readTimeout = 7000
+                connection.instanceFollowRedirects = true
+                connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.40 (public-source-discovery)")
+                connection.setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, application/json, text/xml, */*")
+                if (connection.responseCode in 200..299) {
+                    val text = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().take(1500000) }
+                    if (text.isNotBlank()) {
+                        val discoveredSource = source.copy(
+                            name = source.name + " · 自动发现",
+                            url = candidate.key,
+                            type = candidate.value
+                        )
+                        discovered.addAll(parseSource(discoveredSource, text))
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                connection?.disconnect()
+            }
+        }
+        return discovered.distinctBy { it.url }.take(1000)
+    }
+
     private fun collectJson(value: Any?, source: Source, now: Long, out: MutableList<Entry>) {
         when (value) {
             is JSONArray -> for (i in 0 until value.length()) collectJson(value.opt(i), source, now, out)
             is JSONObject -> {
-                val title = value.optString("title").ifBlank { value.optString("name") }
-                val link = value.optString("url").ifBlank { value.optString("link") }
+                val title = value.optString("title").ifBlank { value.optString("headline") }.ifBlank { value.optString("name") }
+                val link = value.optString("url").ifBlank { value.optString("link") }.ifBlank { value.optString("@id") }
                 if (title.isNotBlank() && link.startsWith("http")) out.add(Entry(title, link, source.name, now, now))
                 val keys = value.keys()
                 while (keys.hasNext()) collectJson(value.opt(keys.next()), source, now, out)
