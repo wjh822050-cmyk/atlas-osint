@@ -19,7 +19,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-private data class Source(val name: String, val url: String, val type: String, val enabled: Boolean = true)
+private data class Source(val name: String, val url: String, val type: String, val enabled: Boolean = true, val method: String = "GET", val headers: String = "", val body: String = "")
 private data class Entry(val title: String, val url: String, val source: String, val published: Long, val collected: Long)
 
 class MainActivity : Activity() {
@@ -128,16 +128,32 @@ class MainActivity : Activity() {
         }
         val type = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("自动识别", "RSS/Atom", "JSON/API", "JSONL/NDJSON", "XML", "HTML网页", "Sitemap", "CSV/TSV", "GeoJSON", "KML", "iCalendar/ICS", "纯文本", "公开文件链接"))
+                listOf("自动识别", "网站/HTML", "RSS/Atom", "REST/JSON API", "GraphQL API", "OData/JSON API", "SOAP/XML API", "JSON/API", "JSONL/NDJSON", "XML", "Sitemap", "CSV/TSV", "GeoJSON", "KML", "iCalendar/ICS", "SSE事件流", "纯文本", "公开文件链接"))
+        }
+        val method = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS"))
+        }
+        val headers = EditText(this).apply {
+            hint = "请求头（可选，每行一个：Authorization: Bearer …）"
+            minLines = 2
+            maxLines = 4
+        }
+        val body = EditText(this).apply {
+            hint = "请求正文（可选；GraphQL/POST JSON/XML 请求体）"
+            minLines = 3
+            maxLines = 6
         }
         box.addView(name); box.addView(url); box.addView(type)
+        box.addView(label("HTTP 方法", 12f, true)); box.addView(method)
+        box.addView(headers); box.addView(body)
         AlertDialog.Builder(this).setTitle("接入公开信息来源").setView(box)
             .setPositiveButton("保存") { _, _ ->
                 val n = name.text.toString().trim().ifBlank { url.text.toString().trim() }
                 val u = url.text.toString().trim()
                 if (u.startsWith("https://") || u.startsWith("http://")) {
                     if (sources.none { it.url == u }) {
-                        sources.add(Source(n, u, type.selectedItem.toString()))
+                        sources.add(Source(n, u, type.selectedItem.toString(), method = method.selectedItem.toString(), headers = headers.text.toString().trim(), body = body.text.toString()))
                         saveState(); renderSources()
                         statusText.text = "来源已保存：$n"
                     } else statusText.text = "该来源 URL 已存在"
@@ -234,17 +250,44 @@ class MainActivity : Activity() {
             connectTimeout = 12000
             readTimeout = 20000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT/0.39 (public-source-collector)")
-            setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/json, application/xml, text/xml, text/html, */*")
+            requestMethod = source.method.uppercase(Locale.ROOT)
+            setRequestProperty("User-Agent", "ATLAS-OSINT/0.40 (public-source-collector)")
+            setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/json, application/xml, text/xml, text/html, text/event-stream, */*")
+            source.headers.lineSequence().filter { it.isNotBlank() }.forEach { line ->
+                val split = line.indexOf(':')
+                if (split > 0) {
+                    val key = line.substring(0, split).trim()
+                    val value = line.substring(split + 1).trim()
+                    if (key.isNotBlank() && value.isNotBlank() &&
+                        key.lowercase(Locale.ROOT) !in setOf("host", "content-length", "connection")) {
+                        setRequestProperty(key, value)
+                    }
+                }
+            }
+            if (source.body.isNotBlank()) {
+                if (requestMethod !in setOf("POST", "PUT", "DELETE")) {
+                    throw IllegalArgumentException("请求正文仅支持 POST、PUT、DELETE；请调整 HTTP 方法")
+                }
+                if (getRequestProperty("Content-Type").isNullOrBlank()) {
+                    setRequestProperty("Content-Type", if (source.type == "SOAP/XML API") "text/xml; charset=utf-8" else "application/json; charset=utf-8")
+                }
+                doOutput = true
+            }
         }
         try {
+            if (source.body.isNotBlank()) {
+                connection.outputStream.use { it.write(source.body.toByteArray(Charsets.UTF_8)) }
+            }
             val code = connection.responseCode
-            if (code !in 200..299) throw IllegalStateException("HTTP $code")
             val contentType = connection.contentType.orEmpty()
+            if (code !in 200..299) {
+                val detail = try { connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(240) }.orEmpty() } catch (_: Exception) { "" }
+                throw IllegalStateException("HTTP " + code + if (detail.isNotBlank()) " · " + detail else "")
+            }
             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             if (body.isBlank()) throw IllegalStateException("HTTP $code，但响应正文为空")
             val parsed = parseSource(source, body)
-            val discovered = if (source.type == "自动识别") discoverLinkedSources(source, body, contentType) else emptyList()
+            val discovered = if (source.type == "自动识别" || source.type == "网站/HTML") discoverLinkedSources(source, body, contentType) else emptyList()
             val combined = (parsed + discovered).distinctBy { it.url }.take(1500)
             if (combined.isEmpty()) throw IllegalStateException("HTTP $code；正文 ${body.length} 字符；类型 $contentType；未发现可识别记录或公开订阅入口")
             return combined
@@ -273,7 +316,7 @@ class MainActivity : Activity() {
         // RSS 2.0, RSS 1.0/RDF, Atom, and Sitemap are XML feeds with
         // different element layouts. Match namespace-local names rather
         // than relying on a single CSS selector or a particular prefix.
-        if (type in setOf("RSS/Atom", "自动识别", "XML", "Sitemap")) {
+        if (type in setOf("RSS/Atom", "自动识别", "XML", "SOAP/XML API", "Sitemap")) {
             val all = xmlDoc.getAllElements()
             val sitemapMode = type == "Sitemap" ||
                 all.any { local(it) == "urlset" || local(it) == "sitemapindex" }
@@ -317,11 +360,11 @@ class MainActivity : Activity() {
             }
         }
 
-        if (type == "JSON/API" || (type == "自动识别" && out.isEmpty() &&
+        if (type in setOf("JSON/API", "REST/JSON API", "GraphQL API", "OData/JSON API") || (type == "自动识别" && out.isEmpty() &&
                 (body.trimStart().startsWith("{") || body.trimStart().startsWith("[")))) {
             collectJson(JSONTokenerCompat.parse(body), source, now, out)
         }
-        if (type == "网页" || type == "HTML网页" || type == "自动识别") {
+        if (type == "网页" || type == "HTML网页" || type == "网站/HTML" || type == "自动识别") {
             val htmlDoc = Jsoup.parse(body, source.url)
             htmlDoc.select("script[type=application/ld+json]").forEach { script ->
                 val json = script.data().ifBlank { script.html() }.trim()
@@ -334,6 +377,22 @@ class MainActivity : Activity() {
                 val title = a.text().trim()
                 if (href.startsWith("http") && title.length > 12 && href != source.url) {
                     out.add(Entry(title, href, source.name, now, now))
+                }
+            }
+        }
+        if (type == "SSE事件流") {
+            body.split(Regex("\\r?\\n\\r?\\n")).forEach { event ->
+                val data = event.lineSequence().filter { it.startsWith("data:") }
+                    .joinToString("\\n") { it.substringAfter(":").trim() }
+                val title = event.lineSequence().firstOrNull { it.startsWith("event:") }
+                    ?.substringAfter(":")?.trim().orEmpty()
+                val id = event.lineSequence().firstOrNull { it.startsWith("id:") }
+                    ?.substringAfter(":")?.trim().orEmpty()
+                val content = data.ifBlank { id }
+                if (content.isNotBlank() && content != "[DONE]") {
+                    val parsed = try { JSONTokenerCompat.parse(content) } catch (_: Exception) { null }
+                    if (parsed != null) collectJson(parsed, source, now, out)
+                    else out.add(Entry(title.ifBlank { content.take(160) }, source.url, source.name, now, now))
                 }
             }
         }
@@ -526,7 +585,7 @@ class MainActivity : Activity() {
 
     private fun saveState() {
         val sourceArray = JSONArray()
-        sources.forEach { sourceArray.put(JSONObject().put("name", it.name).put("url", it.url).put("type", it.type).put("enabled", it.enabled)) }
+        sources.forEach { sourceArray.put(JSONObject().put("name", it.name).put("url", it.url).put("type", it.type).put("enabled", it.enabled).put("method", it.method).put("headers", it.headers).put("body", it.body)) }
         val entryArray = JSONArray()
         entries.forEach { entryArray.put(JSONObject().put("title", it.title).put("url", it.url).put("source", it.source).put("published", it.published).put("collected", it.collected)) }
         getSharedPreferences("atlas_store", MODE_PRIVATE).edit()
@@ -539,7 +598,7 @@ class MainActivity : Activity() {
             val a = JSONArray(prefs.getString("sources", "[]"))
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)
-                sources.add(Source(o.optString("name"), o.optString("url"), o.optString("type"), o.optBoolean("enabled", true)))
+                sources.add(Source(o.optString("name"), o.optString("url"), o.optString("type"), o.optBoolean("enabled", true), o.optString("method", "GET"), o.optString("headers", ""), o.optString("body", "")))
             }
             val e = JSONArray(prefs.getString("entries", "[]"))
             for (i in 0 until e.length()) {
