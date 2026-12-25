@@ -1,15 +1,16 @@
 # ATLAS OSINT
 
-ATLAS OSINT is currently a clean Android application shell.
+A manual public-information feed reader.
 
-## Current state
+## Current features
 
-- Keeps the Android application identity, launcher entry point, Gradle project, and GitHub Actions build workflow.
-- Removes all configured sources, collection and parsing logic, timeline storage and display, rating logic, and feature-specific tests.
-- The app opens to a minimal placeholder screen. No network collection or background activity runs.
+- Add and remove user-defined RSS / Atom feed URLs.
+- Manual refresh only; no automatic polling or background collection.
+- Concurrent feed fetching with per-source progress and failure counts.
+- RSS 2.0 and Atom entry parsing, title/link/summary/publication date extraction.
+- Deduplication by canonical article URL and newest-first timeline.
+- Locally persist source configuration and collected article metadata.
 
-New functions will be added individually on top of this clean foundation.
+## Scope
 
-## Build
-
-GitHub Actions builds the debug APK on pushes to main and refactor/empty-shell, pull requests, and manual dispatch.
+Starts with an empty source list. No default publishers, rating system, AI classifier, or preconfigured collection targets. Sources are added by the user.
