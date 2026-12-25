@@ -284,6 +284,13 @@ class MainActivity : Activity() {
                 val detail = try { connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(240) }.orEmpty() } catch (_: Exception) { "" }
                 throw IllegalStateException("HTTP " + code + if (detail.isNotBlank()) " · " + detail else "")
             }
+            if (source.type == "公开文件链接" || contentType.contains("application/pdf", true) ||
+                contentType.contains("officedocument", true) || contentType.contains("msword", true) ||
+                contentType.contains("octet-stream", true)) {
+                val fileName = URL(source.url).path.substringAfterLast('/').ifBlank { source.name }
+                val now = System.currentTimeMillis()
+                return listOf(Entry(fileName, source.url, source.name, now, now))
+            }
             val body = if (source.type == "SSE事件流") {
                 val snapshot = StringBuilder()
                 val reader = connection.inputStream.bufferedReader(Charsets.UTF_8)
@@ -334,14 +341,14 @@ class MainActivity : Activity() {
             val records = if (sitemapMode) {
                 all.filter { local(it) == "url" || local(it) == "sitemap" }
             } else {
-                all.filter { local(it) == "item" || local(it) == "entry" }
+                all.filter { local(it) in setOf("item", "entry", "record", "result", "entity", "feature") }
             }
 
             records.forEach { node ->
                 val title = firstText(node, setOf("title", "name", "headline"))
                 val summary = firstText(node, setOf("description", "summary", "subtitle"))
                 val linkElement = node.getAllElements().firstOrNull {
-                    it !== node && local(it) == "link"
+                    it !== node && local(it) in setOf("link", "url", "uri", "permalink", "html_url")
                 }
                 val rawLink = if (linkElement == null) "" else
                     linkElement.attr("href").ifBlank { linkElement.text() }
@@ -397,7 +404,7 @@ class MainActivity : Activity() {
         if (type == "SSE事件流") {
             body.split(Regex("\\r?\\n\\r?\\n")).forEach { event ->
                 val data = event.lineSequence().filter { it.startsWith("data:") }
-                    .joinToString("\\n") { it.substringAfter(":").trim() }
+                    .joinToString(10.toChar().toString()) { it.substringAfter(":").trim() }
                 val title = event.lineSequence().firstOrNull { it.startsWith("event:") }
                     ?.substringAfter(":")?.trim().orEmpty()
                 val id = event.lineSequence().firstOrNull { it.startsWith("id:") }
@@ -429,6 +436,26 @@ class MainActivity : Activity() {
                     if (title.isNotBlank() && link.startsWith("http")) out.add(Entry(title, link, source.name, now, now))
                 }
             }
+        }
+        if (type == "GeoJSON") {
+            try {
+                val root = JSONObject(body)
+                val features = root.optJSONArray("features")
+                if (root.optString("type") == "FeatureCollection" && features != null) {
+                    for (i in 0 until features.length()) {
+                        val feature = features.optJSONObject(i) ?: continue
+                        val properties = feature.optJSONObject("properties") ?: JSONObject()
+                        val title = properties.optString("title").ifBlank { properties.optString("name") }
+                            .ifBlank { feature.optString("id").ifBlank { "GeoJSON feature " + (i + 1) } }
+                        val link = properties.optString("url").ifBlank { properties.optString("link") }
+                            .ifBlank { source.url + "#feature-" + i }
+                        out.add(Entry(title, link, source.name, now, now))
+                    }
+                }
+            } catch (_: Exception) { }
+        }
+        if (type == "公开文件链接") {
+            out.add(Entry(URL(source.url).path.substringAfterLast('/').ifBlank { source.name }, source.url, source.name, now, now))
         }
         if (type == "KML") {
             xmlDoc.getAllElements().filter { local(it) == "placemark" }.forEach { mark ->
