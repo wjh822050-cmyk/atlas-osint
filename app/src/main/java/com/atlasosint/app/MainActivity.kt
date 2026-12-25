@@ -149,12 +149,13 @@ class MainActivity : Activity() {
         val hostKey = sourceUrl.host.lowercase(Locale.ROOT)
         val hostPermit = hostPermits.computeIfAbsent(hostKey) { Semaphore(MAX_REQUESTS_PER_HOST) }
         hostPermit.acquire()
-        val connection=sourceUrl.openConnection() as HttpURLConnection
-        connection.requestMethod="GET"; connection.connectTimeout=12000; connection.readTimeout=15000
-        connection.instanceFollowRedirects=true
-        connection.setRequestProperty("User-Agent","ATLAS-OSINT/0.40.0 (RSS reader)")
-        connection.setRequestProperty("Accept","application/rss+xml, application/xml, text/xml, */*")
+        var connection: HttpURLConnection? = null
         try {
+            connection = sourceUrl.openConnection() as HttpURLConnection
+            connection.requestMethod="GET"; connection.connectTimeout=12000; connection.readTimeout=15000
+            connection.instanceFollowRedirects=true
+            connection.setRequestProperty("User-Agent","ATLAS-OSINT/0.41.0 (RSS reader)")
+            connection.setRequestProperty("Accept","application/rss+xml, application/xml, text/xml, */*")
             val code=connection.responseCode
             if(code !in 200..299) throw IllegalStateException("HTTP "+code)
             connection.inputStream.use { input ->
@@ -192,7 +193,7 @@ class MainActivity : Activity() {
                 return output
             }
         } finally {
-            connection.disconnect()
+            connection?.disconnect()
             hostPermit.release()
         }
     }
