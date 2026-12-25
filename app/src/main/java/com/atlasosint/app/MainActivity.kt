@@ -30,7 +30,7 @@ class MainActivity : Activity() {
     companion object {
         private const val MAX_SOURCE_TASKS = 1000
         private const val MAX_CONCURRENT_REQUESTS = 16
-        private const val MAX_REQUESTS_PER_HOST = 8
+        private const val MAX_REQUESTS_PER_HOST = 12
     }
     private val executor = ThreadPoolExecutor(
         MAX_CONCURRENT_REQUESTS,
@@ -78,7 +78,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply { text="中央通訊社｜繁體中文新聞報導"; textSize=15f; setPadding(0,5,0,14); setTextColor(0xFF42516A.toInt()) })
         refreshButton=Button(this).apply { text="手動刷新全部 11 個官方 RSS 分類"; setOnClickListener { refreshAll() } }
         root.addView(TextView(this).apply {
-            text = "採集引擎容量：最多 1000 個來源任務｜全局同時請求：16｜單站同時請求：8"
+            text = "採集引擎容量：最多 1000 個來源任務｜全局同時請求：16｜單站同時請求：12"
             textSize = 11f
             setTextColor(0xFF667085.toInt())
             setPadding(0, 3, 0, 8)
