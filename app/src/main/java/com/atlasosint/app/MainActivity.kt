@@ -14,7 +14,11 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.regex.Pattern
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private data class Feed(val kind: String, val url: String)
 private data class Source(val name: String, val feeds: List<Feed>)
@@ -100,17 +104,37 @@ class MainActivity : Activity() {
     }
 
     private fun collect(src:Source):Pair<List<Story>,String> {
-        var err="没有匹配条目"
-        for(feed in src.feeds) try {
-            val raw=get(feed.url)
-            val found=when(feed.kind) { "CSV"->csv(raw,src); "RSS"->rss(raw,src,feed.url); else->html(raw,src,feed.url) }
-            if(found.isNotEmpty()) return Pair(found, "成功 · "+feed.kind+" · "+found.size+" 条")
-            err=feed.kind+"返回内容但没有匹配条目"
-        } catch(e:Exception) { err=feed.kind+"失败："+(e.message ?: "未知错误") }
-        return Pair(emptyList(), "失败 · "+err)
+        val all = mutableListOf<Story>()
+        val errors = mutableListOf<String>()
+        val feedResults = mutableListOf<String>()
+        for (feed in src.feeds) {
+            try {
+                val raw = get(feed.url)
+                val found = when {
+                    feed.kind == "CSV" -> csv(raw, src)
+                    feed.kind == "RSS" || raw.trimStart().startsWith("<?xml") || raw.trimStart().startsWith("<rss") || raw.trimStart().startsWith("<feed") -> rss(raw, src, feed.url)
+                    feed.kind == "JSON" || raw.trimStart().startsWith("{") || raw.trimStart().startsWith("[") -> jsonFeed(raw, src, feed.url)
+                    else -> html(raw, src, feed.url)
+                }
+                all.addAll(found)
+                feedResults.add(feed.kind + ":" + found.size)
+                if (found.isEmpty()) errors.add(feed.url + "：页面可访问，但没有提取到相关报道")
+            } catch (e: Exception) {
+                val reason = e.message ?: e.javaClass.simpleName
+                errors.add(feed.url + "：" + reason)
+                feedResults.add(feed.kind + ":失败")
+            }
+        }
+        val unique = all.distinctBy { key(it) }.take(160)
+        return if (unique.isNotEmpty()) {
+            val suffix = if (errors.isEmpty()) "" else "；另有 " + errors.size + " 个接口未取得报道"
+            Pair(unique, "成功 · " + unique.size + " 条 · " + feedResults.joinToString("，") + suffix)
+        } else {
+            Pair(emptyList(), "失败 · " + (errors.firstOrNull() ?: "所有接口均未提取到相关报道") + " · " + feedResults.joinToString("，"))
+        }
     }
 
-    private fun get(address:String):String {
+        private fun get(address:String):String {
         val c=URL(address).openConnection() as HttpURLConnection
         c.requestMethod="GET"; c.connectTimeout=9000; c.readTimeout=12000; c.instanceFollowRedirects=true
         c.setRequestProperty("User-Agent","ATLAS-OSINT/1.0"); c.setRequestProperty("Accept","application/rss+xml, application/atom+xml, application/json, text/csv, text/html, */*")
@@ -131,40 +155,169 @@ class MainActivity : Activity() {
     private fun splitCsv(s:String):List<String> { val out=mutableListOf<String>(); val b=StringBuilder(); var q=false; var i=0; while(i<s.length){ val c=s[i]; if(c=='"'){ if(q&&i+1<s.length&&s[i+1]=='"'){b.append('"');i++}else q=!q }else if(c==','&&!q){out.add(b.toString());b.setLength(0)}else b.append(c);i++ };out.add(b.toString());return out }
 
     private fun rss(body:String,src:Source,feed:String):List<Story> {
-        val p=XmlPullParserFactory.newInstance().newPullParser(); p.setInput(body.reader())
-        val out=mutableListOf<Story>(); var inside=false; var tag=""; var title=""; var link=""; var desc=""; var date=""; var e=p.eventType
-        while(e!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-            when(e) {
-                org.xmlpull.v1.XmlPullParser.START_TAG -> { val n=p.name.lowercase(); if(n=="item"||n=="entry"){inside=true;title="";link="";desc="";date=""}else if(inside){tag=n;if(n=="link"&&link.isBlank()) link=p.getAttributeValue(null,"href") ?: ""} }
-                org.xmlpull.v1.XmlPullParser.TEXT,org.xmlpull.v1.XmlPullParser.CDSECT -> if(inside) when(tag){"title"->title+=p.text;"link"->link+=p.text;"description","summary","content","encoded"->desc+=p.text;"pubdate","published","updated","date"->date+=p.text}
-                org.xmlpull.v1.XmlPullParser.END_TAG -> { val n=p.name.lowercase(); if(inside&&(n=="item"||n=="entry")){val t=clean(title);if(t.length>8&&relevant(t+" "+clean(desc)))out.add(Story(t,clean(desc).take(800),src.name,absolute(feed,link.trim()),clean(date)));inside=false};tag="" }
-            };e=p.nextToken()
+        val parser = XmlPullParserFactory.newInstance().newPullParser()
+        parser.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+        parser.setInput(body.reader())
+        val out = mutableListOf<Story>()
+        var inside = false
+        var field = ""
+        var title = StringBuilder()
+        var link = StringBuilder()
+        var desc = StringBuilder()
+        var date = StringBuilder()
+        var event = parser.eventType
+        while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                org.xmlpull.v1.XmlPullParser.START_TAG -> {
+                    val name = (parser.name ?: "").substringAfter(':').lowercase()
+                    if (name == "item" || name == "entry") {
+                        inside = true
+                        field = ""
+                        title = StringBuilder()
+                        link = StringBuilder()
+                        desc = StringBuilder()
+                        date = StringBuilder()
+                    } else if (inside) {
+                        field = name
+                        if (name == "link" && link.isEmpty()) {
+                            val href = parser.getAttributeValue(null, "href")
+                            val rel = parser.getAttributeValue(null, "rel")
+                            if (!href.isNullOrBlank() && (rel.isNullOrBlank() || rel == "alternate")) link.append(href)
+                        }
+                    }
+                }
+                org.xmlpull.v1.XmlPullParser.TEXT, org.xmlpull.v1.XmlPullParser.CDSECT, org.xmlpull.v1.XmlPullParser.ENTITY_REF -> {
+                    if (inside) when (field) {
+                        "title" -> title.append(parser.text ?: "")
+                        "link" -> link.append(parser.text ?: "")
+                        "description", "summary", "content", "encoded" -> desc.append(parser.text ?: "")
+                        "pubdate", "published", "updated", "date", "issued" -> date.append(parser.text ?: "")
+                    }
+                }
+                org.xmlpull.v1.XmlPullParser.END_TAG -> {
+                    val name = (parser.name ?: "").substringAfter(':').lowercase()
+                    if (inside && (name == "item" || name == "entry")) {
+                        val t = clean(title.toString())
+                        val d = clean(desc.toString())
+                        if (t.length > 8 && relevant(t + " " + d)) {
+                            out.add(Story(t, d.take(1000), src.name, absolute(feed, link.toString().trim()), clean(date.toString())))
+                        }
+                        inside = false
+                        field = ""
+                    } else if (inside) field = ""
+                }
+            }
+            event = parser.nextToken()
         }
-        return out.distinctBy { key(it) }.take(80)
+        return out.distinctBy { key(it) }.take(100)
     }
 
-    private fun html(body:String,src:Source,page:String):List<Story> {
-        val m=Pattern.compile("""(?is)<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>""").matcher(body)
-        val out=LinkedHashMap<String,Story>()
-        while(m.find()&&out.size<80){val title=clean(m.group(2)?: "");if(title.length<12||!relevant(title))continue
-            val link=absolute(page,m.group(1)?: "");if(!link.startsWith("http")||link==page)continue
-            val s=Story(title,"",src.name,link,"");out[key(s)]=s}
+    private fun jsonFeed(body:String,src:Source,page:String):List<Story> {
+        val out = mutableListOf<Story>()
+        try {
+            val trimmed = body.trim()
+            if (trimmed.startsWith("[")) collectJson(JSONArray(trimmed), src, page, out)
+            else collectJson(JSONObject(trimmed), src, page, out)
+        } catch (_: Exception) { }
+        return out.distinctBy { key(it) }.take(100)
+    }
+
+    private fun collectJson(value:Any,src:Source,page:String,out:MutableList<Story>) {
+        when (value) {
+            is JSONArray -> for (i in 0 until value.length()) collectJson(value.opt(i) ?: continue, src, page, out)
+            is JSONObject -> {
+                val title = value.optString("headline").ifBlank { value.optString("title") }.ifBlank { value.optString("name") }
+                val description = value.optString("description").ifBlank { value.optString("summary") }.ifBlank { value.optString("abstract") }
+                val rawUrl = value.optString("url").ifBlank { value.optString("link") }
+                val date = value.optString("datePublished").ifBlank { value.optString("published").ifBlank { value.optString("date") } }
+                if (title.length > 8 && rawUrl.isNotBlank() && relevant(title + " " + description)) {
+                    out.add(Story(clean(title), clean(description).take(1000), src.name, absolute(page, rawUrl), clean(date)))
+                }
+                val keys = value.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val child = value.opt(key)
+                    if (child is JSONObject || child is JSONArray) collectJson(child, src, page, out)
+                }
+            }
+        }
+    }
+
+        private fun html(body:String,src:Source,page:String):List<Story> {
+        val doc = Jsoup.parse(body, page)
+        val out = LinkedHashMap<String,Story>()
+
+        fun add(titleRaw:String, summaryRaw:String, urlRaw:String, dateRaw:String) {
+            val title = clean(titleRaw)
+            val summary = clean(summaryRaw)
+            val url = absolute(page, urlRaw.trim())
+            if (title.length < 12 || !url.startsWith("http") || url == page || !relevant(title + " " + summary)) return
+            val story = Story(title, summary.take(1000), src.name, url, clean(dateRaw))
+            out[key(story)] = story
+        }
+
+        // Structured NewsArticle JSON-LD is usually more reliable than navigation links.
+        for (script in doc.select("script[type=application/ld+json]")) {
+            val raw = script.data().ifBlank { script.html() }
+            try {
+                if (raw.trimStart().startsWith("[")) collectJson(JSONArray(raw), src, page, out.values.toMutableList())
+                else collectJson(JSONObject(raw), src, page, out.values.toMutableList())
+            } catch (_: Exception) { }
+        }
+
+        // Prefer article containers and headings, then inspect remaining links as a fallback.
+        val anchors = doc.select("article a[href], main a[href], [role=main] a[href], h1 a[href], h2 a[href], h3 a[href], a[href]")
+        for (a in anchors) {
+            if (out.size >= 100) break
+            val title = a.attr("title").ifBlank { a.text() }
+            val href = a.absUrl("href")
+            val container = a.closest("article") ?: a.parent()
+            val summary = container?.selectFirst("p")?.text().orEmpty()
+            val date = container?.selectFirst("time[datetime]")?.attr("datetime")
+                ?.ifBlank { container.selectFirst("time")?.text().orEmpty() }
+                .orEmpty()
+            add(title, summary, href, date)
+        }
         return out.values.toList()
     }
-    private fun clean(s:String)=s.replace(Regex("""(?is)<script.*?</script>|<style.*?</style>""")," ").replace(Regex("""(?is)<[^>]+>""")," ").replace("&nbsp;"," ").replace("&amp;","&").replace("&quot;","\"").replace(Regex("""\s+""")," ").trim()
-    private fun relevant(s:String):Boolean { val v=s.lowercase();return terms.any { v.contains(it.lowercase()) } }
-    private fun absolute(base:String,path:String)=try{URL(URL(base),path).toString()}catch(_:Exception){path}
+
+        private fun clean(s:String) = Jsoup.parse(s).text().replace(Regex("""\\s+"""), " ").trim()
+    private fun relevant(s:String):Boolean {
+        val v = s.lowercase()
+        val strongTerms = listOf(
+            "taiwan", "taiwan strait", "cross-strait", "strait", "pla", "people's liberation army",
+            "coast guard", "taipei", "台海", "台湾", "台灣", "两岸", "中共", "解放军", "國軍",
+            "国防", "國防", "海警", "军演", "軍演", "军机", "軍機", "军舰", "軍艦",
+            "海峡", "海峽", "防衛", "东海", "南海", "台独", "統一"
+        )
+        return strongTerms.any { v.contains(it) }
+    }
+    private fun dateEpoch(value:String):Long {
+        if (value.isBlank()) return 0L
+        try { return java.time.Instant.parse(value).toEpochMilli() } catch (_:Exception) { }
+        try { return java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() } catch (_:Exception) { }
+        val formats = listOf("EEE, dd MMM yyyy HH:mm:ss zzz", "dd MMM yyyy HH:mm:ss zzz", "yyyy-MM-dd HH:mm:ss")
+        for (format in formats) try { return SimpleDateFormat(format, Locale.US).parse(value)?.time ?: 0L } catch (_:Exception) { }
+        return 0L
+    }
+
+        private fun absolute(base:String,path:String)=try{URL(URL(base),path).toString()}catch(_:Exception){path}
 
     private fun render() {
         val box=list?:return;box.removeAllViews()
         if(stories.isEmpty())box.addView(txt("暂无匹配消息。刷新结束后会显示每个来源的成功数量或失败原因。",14f,0xFF687386.toInt()))
-        stories.values.sortedByDescending { it.date }.take(300).forEach { s ->
+        stories.values.sortedByDescending { dateEpoch(it.date) }.take(300).forEach { s ->
             val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(0,9,0,9) }
             card.addView(txt(s.title,16f));if(s.summary.isNotBlank())card.addView(txt(s.summary,13f,0xFF596579.toInt()))
             card.addView(txt(s.source+" · "+if(s.date.isBlank())"时间未提供" else s.date,11f,0xFF7A8494.toInt()))
             card.addView(txt(s.url,11f,0xFF245A9A.toInt()).apply { setOnClickListener { try{startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(s.url)))}catch(_:Exception){} } })
             box.addView(card);box.addView(View(this).apply{setBackgroundColor(0xFFE2E6EC.toInt())},LinearLayout.LayoutParams(-1,1))
         }
-        if(states.isNotEmpty()){box.addView(txt("来源状态",17f));sources.forEach { src->val st=states[src.name]?: "等待中";box.addView(txt(src.name+" · "+st,12f,if(st.startsWith("成功"))0xFF28734A.toInt() else 0xFF9A5B32.toInt()))}}
+        box.addView(txt("本轮来源状态 · " + states.size + "/" + sources.size,17f))
+        sources.forEach { src ->
+            val st = states[src.name] ?: "等待中"
+            box.addView(txt(src.name + " · " + st, 12f, if (st.startsWith("成功")) 0xFF28734A.toInt() else 0xFF9A5B32.toInt()))
+        }
+        box.addView(txt("采集到的消息",17f))
     }
 }
