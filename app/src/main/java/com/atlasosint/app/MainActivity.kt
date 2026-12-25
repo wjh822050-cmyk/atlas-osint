@@ -530,18 +530,28 @@ class MainActivity : Activity() {
         if(topicOnly) return true
         val v=s.lowercase()
         val terms=listOf(
-            // English direct references.
-            "taiwan", "taiwan strait", "strait of taiwan", "cross-strait", "cross strait",
-            "taiwanese", "taiwan contingency", "taiwan independence", "taiwan affairs",
-            "taipei", "kinmen", "matsu", "penghu",
-            // Simplified and Traditional Chinese.
-            "台海", "台湾", "臺灣", "台灣", "台湾海峡", "臺灣海峽", "台灣海峽",
-            "两岸", "兩岸", "对台", "對台", "东部战区", "東部戰區",
-            "台岛", "台島", "台独", "台獨", "反分裂", "台湾问题", "臺灣問題", "台灣問題",
-            "台湾当局", "臺灣當局", "台灣當局", "中华民国", "中華民國",
-            "金门", "金門", "马祖", "馬祖", "澎湖",
-            // Japanese and Korean coverage.
-            "台湾海峡", "台湾有事", "台湾周辺", "대만해협", "대만", "양안"
+            // Explicit Taiwan Strait and cross-strait security/political context.
+            "taiwan strait", "strait of taiwan", "cross-strait", "cross strait",
+            "china-taiwan", "china taiwan", "beijing-taipei", "taipei-beijing",
+            "taiwan military", "taiwan defense", "taiwan defence", "taiwan armed forces",
+            "taiwan navy", "taiwan air force", "taiwan coast guard", "taiwan arms",
+            "arms sales to taiwan", "taiwan blockade", "taiwan invasion", "taiwan contingency",
+            "taiwan independence", "taiwan reunification", "taiwan election", "taiwan president",
+            "taiwan relations", "taiwan policy", "taiwan affairs", "taiwan security",
+            "taiwan exercise", "around taiwan", "near taiwan", "east of taiwan",
+            "taiwan adiz", "air defense identification zone", "taiwan median line",
+            "pla aircraft taiwan", "pla drills around taiwan",
+            // Simplified/Traditional Chinese cross-strait terms.
+            "台海", "台湾海峡", "臺灣海峽", "台灣海峽", "两岸关系", "兩岸關係",
+            "两岸", "兩岸", "对台军售", "對台軍售", "东部战区", "東部戰區",
+            "台岛周边", "台島周邊", "台岛", "台島", "台独", "台獨", "反分裂",
+            "统一台湾", "統一台灣", "台海军演", "台海軍演", "台海演习", "台海演習",
+            "台湾军事", "臺灣軍事", "台灣軍事", "台湾防务", "臺灣防務", "台灣防務",
+            "台湾海巡", "台灣海巡", "金门海域", "金門海域", "马祖海域", "馬祖海域",
+            "金门", "金門", "马祖", "馬祖",
+            // Japanese and Korean topic terms.
+            "台湾有事", "台湾周辺", "台湾問題", "中台関係", "台湾防衛", "台湾軍",
+            "대만해협", "양안관계", "대만 군사", "중국 대만"
         )
         return terms.any { v.contains(it) }
     }
