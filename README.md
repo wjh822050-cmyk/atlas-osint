@@ -1,10 +1,12 @@
 # ATLAS OSINT
 
-Android app for collecting Traditional Chinese news reports from Taiwan's Central News Agency (中央通訊社 / CNA).
+Android app for user-triggered public news collection, retaining the Central News Agency (中央通訊社 / CNA) Traditional Chinese RSS coverage and adding Reuters English reporting.
 
-## Official CNA RSS scope
+## Sources
 
-Only CNA's official Traditional Chinese RSS service is configured. All 11 categories published on CNA's RSS service are included:
+### Central News Agency — Traditional Chinese
+
+All 11 official Traditional Chinese RSS categories remain enabled:
 
 - 政治: https://feeds.feedburner.com/rsscna/politics
 - 國際: https://feeds.feedburner.com/rsscna/intworld
@@ -18,15 +20,25 @@ Only CNA's official Traditional Chinese RSS service is configured. All 11 catego
 - 運動: https://feeds.feedburner.com/rsscna/sport
 - 娛樂: https://feeds.feedburner.com/rsscna/stars
 
-## Included behavior
+### Reuters — English
 
-- Manual refresh of all 11 feeds, showing per-feed completion and success/failure counts.
-- Bounded scheduler designed for up to 1,000 configured source tasks per batch: 16 simultaneous network requests globally, with at most 12 requests to the same host; remaining tasks wait in a bounded queue. This avoids launching 1,000 sockets/threads on a phone or overwhelming a single publisher.
-- Current CNA configuration contains 11 real official RSS category feeds. The 1,000-task capacity is an engine limit, not a claim that 1,000 CNA feeds exist.
-- RSS/Atom parsing for headlines, feed-provided summaries, original article URLs, GUIDs and publication dates.
-- Faster network path: streaming XML parsing through a buffered input stream, Android HTTP gzip support, shorter connection/read timeouts, and UI list rendering batched every three completed feeds (with the newest 250 articles rendered to keep the screen responsive).
-- Deduplication, newest-first timeline, local persistence, and opening the original report in the browser.
-- No unrelated sources, AI, rating, login, or background collection.
-- Displays CNA attribution and does not fetch or reproduce full article text.
+- English reporting feed: https://news.google.com/rss/search?q=site%3Areuters.com&hl=en-US&gl=US&ceid=US%3Aen
+- This is a Google News RSS search restricted to Reuters-domain results and English locale. It is not a Reuters-owned API or official Reuters RSS endpoint.
 
-CNA RSS terms: https://www.cna.com.tw/about/rss.aspx. CNA specifies personal/non-commercial use, attribution, and limits RSS content to headlines, introductions, article links and lead-image links.
+## Collection behavior
+
+- Manual refresh only; no scheduled or background polling.
+- 12 configured feeds: 11 CNA categories plus Reuters English.
+- Bounded executor supports up to 1,000 queued source tasks, with 8 global concurrent requests and at most 3 concurrent requests per host.
+- Retry transient feed failures up to three attempts.
+- Stream-parse RSS/Atom headlines, summaries, original article URLs, GUIDs and publication dates.
+- Deduplicate by GUID (falling back to article URL), retain locally, and display newest-first.
+- Display source attribution separately for CNA and Reuters.
+- No AI classifier, impact rating, login, or background collection.
+- Opens the original publisher article link; it does not reproduce full article text.
+
+## Build
+
+Run unit tests and assemble the debug APK:
+
+`gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug`
