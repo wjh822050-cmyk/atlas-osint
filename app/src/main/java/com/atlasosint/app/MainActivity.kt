@@ -299,12 +299,21 @@ class MainActivity : Activity() {
                 val detail = try { connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(240) }.orEmpty() } catch (_: Exception) { "" }
                 throw IllegalStateException("HTTP " + code + if (detail.isNotBlank()) " · " + detail else "")
             }
-            if (source.type == "公开文件链接" || contentType.contains("application/pdf", true) ||
+            val fileName = URL(source.url).path.substringAfterLast('/').ifBlank { source.name }
+            val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            val documentMime = contentType.contains("application/pdf", true) ||
                 contentType.contains("officedocument", true) || contentType.contains("msword", true) ||
-                contentType.contains("octet-stream", true)) {
-                val fileName = URL(source.url).path.substringAfterLast('/').ifBlank { source.name }
+                contentType.contains("opendocument", true) || contentType.contains("epub", true)
+            val documentExtension = extension in setOf("pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub")
+            if (documentMime || documentExtension) {
+                val bytes = readBounded(connection.inputStream, 20 * 1024 * 1024)
+                val extracted = extractDocumentText(fileName, bytes)
                 val now = System.currentTimeMillis()
-                return listOf(Entry(fileName, source.url, source.name, now, now))
+                return listOf(Entry(fileName, source.url, source.name, now, now, extracted))
+            }
+            if (source.type == "公开文件链接") {
+                val now = System.currentTimeMillis()
+                return listOf(Entry(fileName, source.url, source.name, now, now, "已收录文件链接；此格式暂未配置正文提取器。"))
             }
             val body = if (source.type == "SSE事件流") {
                 val snapshot = StringBuilder()
@@ -545,6 +554,13 @@ class MainActivity : Activity() {
         }
         if (type == "网页" || type == "HTML网页" || type == "网站/HTML" || type == "自动识别") {
             val htmlDoc = Jsoup.parse(body, source.url)
+            val pageTitle = htmlDoc.title().trim()
+            val mainText = htmlDoc.select("article, main, [role=main]").firstOrNull()?.text()
+                ?.replace(Regex("\\s+"), " ")?.trim()
+                ?: htmlDoc.body().text().replace(Regex("\\s+"), " ").trim()
+            if (pageTitle.isNotBlank() && mainText.length >= 160) {
+                out.add(Entry(pageTitle, source.url, source.name, now, now, mainText.take(1200)))
+            }
             htmlDoc.select("script[type=application/ld+json]").forEach { script ->
                 val json = script.data().ifBlank { script.html() }.trim()
                 if (json.startsWith("{") || json.startsWith("[")) {
@@ -794,7 +810,7 @@ class MainActivity : Activity() {
         val sourceArray = JSONArray()
         sources.forEach { sourceArray.put(JSONObject().put("name", it.name).put("url", it.url).put("type", it.type).put("enabled", it.enabled).put("method", it.method).put("headers", it.headers).put("body", it.body)) }
         val entryArray = JSONArray()
-        entries.forEach { entryArray.put(JSONObject().put("title", it.title).put("url", it.url).put("source", it.source).put("published", it.published).put("collected", it.collected)) }
+        entries.forEach { entryArray.put(JSONObject().put("title", it.title).put("url", it.url).put("source", it.source).put("published", it.published).put("collected", it.collected).put("summary", it.summary)) }
         getSharedPreferences("atlas_store", MODE_PRIVATE).edit()
             .putString("sources", sourceArray.toString()).putString("entries", entryArray.toString()).apply()
     }
@@ -810,7 +826,7 @@ class MainActivity : Activity() {
             val e = JSONArray(prefs.getString("entries", "[]"))
             for (i in 0 until e.length()) {
                 val o = e.getJSONObject(i)
-                entries.add(Entry(o.optString("title"), o.optString("url"), o.optString("source"), o.optLong("published"), o.optLong("collected")))
+                entries.add(Entry(o.optString("title"), o.optString("url"), o.optString("source"), o.optLong("published"), o.optLong("collected"), o.optString("summary", "")))
             }
         } catch (_: Exception) { }
     }
