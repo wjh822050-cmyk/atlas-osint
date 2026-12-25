@@ -74,7 +74,7 @@ class MainActivity : Activity() {
         val sc=ScrollView(this); list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }; sc.addView(list)
         p.addView(sc,LinearLayout.LayoutParams(-1,0,1f)); setContentView(p)
         render()
-        if (!busy && stories.isEmpty()) refresh()
+        if (!busy && stories.isEmpty() && states.isEmpty()) refresh()
     }
 
     private fun load() {
