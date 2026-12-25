@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>ATLAS Reuters Connector Test Feed</title>
+    <link>https://www.reuters.com/</link>
+    <description>Static test feed for validating ATLAS RSS ingestion. This is not a Reuters news feed.</description>
+    <language>en</language>
+    <item>
+      <title>ATLAS RSS connector test item — parser validation only</title>
+      <link>https://www.reuters.com/</link>
+      <guid isPermaLink="false">atlas-reuters-test-001</guid>
+      <pubDate>Thu, 25 Dec 2026 03:00:00 GMT</pubDate>
+      <description>Test record only. Confirms RSS 2.0 parsing, title extraction, publication date parsing, and URL handling. Not a Reuters report.</description>
+    </item>
+  </channel>
+</rss>
