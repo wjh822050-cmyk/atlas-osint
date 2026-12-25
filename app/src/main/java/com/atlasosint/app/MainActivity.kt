@@ -379,7 +379,7 @@ class MainActivity : Activity() {
                 }
             }
             var pageBase = source.url
-            var nextUrl = extractNextPageUrl(body, pageBase)
+            var nextUrl = extractNextPageUrl(body, pageBase).ifBlank { extractNextLinkHeader(connection.getHeaderField("Link").orEmpty()) }
             val visited = hashSetOf(source.url)
             var pageCount = 0
             while (nextUrl.isNotBlank() && pageCount < 7 && combined.size < 3000) {
@@ -388,7 +388,7 @@ class MainActivity : Activity() {
                 val page = fetchNextPage(source, next) ?: break
                 combined.addAll(parseSource(source.copy(url = next), page.first))
                 pageBase = next
-                nextUrl = extractNextPageUrl(page.first, pageBase)
+                nextUrl = extractNextPageUrl(page.first, pageBase).ifBlank { extractNextLinkHeader(page.third) }
                 pageCount++
             }
             val unique = combined.distinctBy { it.url }.take(3000)
@@ -397,7 +397,7 @@ class MainActivity : Activity() {
         } finally { connection.disconnect() }
     }
 
-    private fun fetchNextPage(source: Source, url: String): Pair<String, String>? {
+    private fun fetchNextPage(source: Source, url: String): Triple<String, String, String>? {
         var connection: HttpURLConnection? = null
         return try {
             connection = URL(url).openConnection() as HttpURLConnection
@@ -420,11 +420,17 @@ class MainActivity : Activity() {
             else {
                 val type = connection.contentType.orEmpty()
                 val text = readBounded(connection.inputStream, 2 * 1024 * 1024).toString(Charsets.UTF_8)
-                if (text.isBlank()) null else text to type
+                if (text.isBlank()) null else Triple(text, type, connection.getHeaderField("Link").orEmpty())
             }
         } catch (_: Exception) {
             null
         } finally { connection?.disconnect() }
+    }
+
+    private fun extractNextLinkHeader(header: String): String {
+        if (header.isBlank()) return ""
+        return Regex("<([^>]+)>\\\\s*;\\\\s*rel=[\\"']?next[\\"']?", RegexOption.IGNORE_CASE)
+            .findAll(header).firstOrNull()?.groupValues?.getOrNull(1).orEmpty()
     }
 
     private fun extractNextPageUrl(body: String, baseUrl: String): String {
