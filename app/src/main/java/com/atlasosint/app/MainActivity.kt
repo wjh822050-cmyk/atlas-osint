@@ -327,6 +327,152 @@ class MainActivity : Activity() {
         } finally { connection.disconnect() }
     }
 
+    private fun readBounded(input: java.io.InputStream, limit: Int): ByteArray {
+        input.use { stream ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > limit) throw IllegalStateException("File exceeds size limit: " + (limit / (1024 * 1024)) + " MB")
+                output.write(buffer, 0, count)
+            }
+            return output.toByteArray()
+        }
+    }
+
+    private fun extractDocumentText(fileName: String, bytes: ByteArray): String {
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return try {
+            when (ext) {
+                "pdf" -> PDDocument.load(bytes).use { document ->
+                    val stripper = PDFTextStripper().apply {
+                        sortByPosition = true
+                        startPage = 1
+                        endPage = minOf(document.numberOfPages, 40)
+                    }
+                    stripper.getText(document).replace(Regex("\\s+"), " ").trim().take(12000)
+                        .ifBlank { "PDF has no extractable text layer; it may be a scanned image requiring OCR." }
+                }
+                "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub" -> {
+                    val output = StringBuilder()
+                    ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                        var entry = zip.nextEntry
+                        while (entry != null && output.length < 12000) {
+                            val path = entry.name.lowercase(Locale.ROOT)
+                            val wanted = when (ext) {
+                                "docx" -> path == "word/document.xml"
+                                "xlsx" -> path == "xl/sharedstrings.xml" || path.startsWith("xl/worksheets/sheet")
+                                "pptx" -> path.startsWith("ppt/slides/slide") && path.endsWith(".xml")
+                                "odt", "ods", "odp" -> path == "content.xml"
+                                "epub" -> path.endsWith(".xhtml") || path.endsWith(".html") || path.endsWith(".htm")
+                                else -> false
+                            }
+                            if (wanted && !entry.isDirectory) {
+                                val xml = ByteArrayOutputStream()
+                                val buffer = ByteArray(4096)
+                                var read: Int
+                                while (zip.read(buffer).also { read = it } > 0 && xml.size() < 2000000) {
+                                    xml.write(buffer, 0, read)
+                                }
+                                val extracted = Jsoup.parse(xml.toByteArray().toString(Charsets.UTF_8), "", org.jsoup.parser.Parser.xmlParser()).text()
+                                if (extracted.isNotBlank()) output.append(extracted).append(' ')
+                            }
+                            zip.closeEntry()
+                            entry = zip.nextEntry
+                        }
+                    }
+                    output.toString().replace(Regex("\\s+"), " ").trim().take(12000)
+                        .ifBlank { "Document downloaded, but no readable text was found." }
+                }
+                "doc", "xls", "ppt" -> "Legacy binary Office format detected; this build extracts OOXML/ODF, not legacy binary files."
+                else -> "File downloaded; no text extractor is configured for this format."
+            }
+        } catch (e: Exception) {
+            "Document text extraction failed: " + (e.message ?: "unsupported or damaged file")
+        }
+    }
+
+    private fun collectRenderedWebsite(source: Source): List<Entry> {
+        val latch = CountDownLatch(1)
+        val htmlResult = AtomicReference("")
+        val pageTitle = AtomicReference("")
+        val failure = AtomicReference<String?>(null)
+        val webViewRef = AtomicReference<WebView?>(null)
+        handler.post {
+            try {
+                val web = WebView(this)
+                webViewRef.set(web)
+                web.alpha = 0f
+                web.isFocusable = false
+                web.settings.javaScriptEnabled = true
+                web.settings.domStorageEnabled = true
+                web.settings.allowFileAccess = false
+                web.settings.allowContentAccess = false
+                web.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
+                root.addView(web, LinearLayout.LayoutParams(1, 1))
+                val originalHost = URL(source.url).host.lowercase(Locale.ROOT)
+                web.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                        val host = request.url.host?.lowercase(Locale.ROOT).orEmpty()
+                        return request.isForMainFrame && host != originalHost
+                    }
+                    override fun onPageFinished(view: WebView, url: String) {
+                        view.evaluateJavascript(
+                            "setTimeout(function(){JSON.stringify({title:document.title,html:document.documentElement?document.documentElement.outerHTML.slice(0,2000000):''})},2500)",
+                            { encoded ->
+                                try {
+                                    val decoded = org.json.JSONTokener(encoded ?: "\"\"").nextValue() as? String ?: ""
+                                    val data = JSONObject(decoded)
+                                    pageTitle.set(data.optString("title"))
+                                    htmlResult.set(data.optString("html"))
+                                } catch (e: Exception) {
+                                    failure.set("Dynamic page parse failed: " + (e.message ?: "unknown error"))
+                                } finally { latch.countDown() }
+                            }
+                        )
+                    }
+                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                        if (request.isForMainFrame) {
+                            failure.set("Page load failed: " + error.description)
+                            latch.countDown()
+                        }
+                    }
+                }
+                val requestHeaders = linkedMapOf<String, String>()
+                source.headers.lineSequence().filter { it.isNotBlank() }.forEach { line ->
+                    val i = line.indexOf(':')
+                    if (i > 0) requestHeaders[line.substring(0, i).trim()] = line.substring(i + 1).trim()
+                }
+                web.loadUrl(source.url, requestHeaders)
+            } catch (e: Exception) {
+                failure.set(e.message ?: "Unable to start web renderer")
+                latch.countDown()
+            }
+        }
+        try {
+            if (!latch.await(45, TimeUnit.SECONDS)) throw IllegalStateException("Dynamic website rendering timed out after 45 seconds")
+            failure.get()?.let { throw IllegalStateException(it) }
+            val html = htmlResult.get()
+            if (html.isBlank()) throw IllegalStateException("No DOM content was returned by the page")
+            val parsed = parseSource(source.copy(type = "网站/HTML"), html)
+            val now = System.currentTimeMillis()
+            val title = pageTitle.get().ifBlank { Jsoup.parse(html).title() }.ifBlank { source.name }
+            val bodyText = Jsoup.parse(html).body().text().replace(Regex("\\s+"), " ").trim()
+            val pageEntry = if (bodyText.length >= 80) listOf(Entry(title, source.url, source.name, now, now, bodyText.take(1200))) else emptyList()
+            return (pageEntry + parsed).distinctBy { it.url }.take(1500)
+        } finally {
+            handler.post {
+                webViewRef.get()?.let { web ->
+                    try { web.stopLoading(); root.removeView(web); web.destroy() } catch (_: Exception) { }
+                }
+            }
+        }
+    }
+
     private fun parseSource(source: Source, body: String): List<Entry> {
         val now = System.currentTimeMillis()
         val out = mutableListOf<Entry>()
