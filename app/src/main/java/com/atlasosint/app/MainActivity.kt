@@ -395,6 +395,9 @@ class MainActivity : Activity() {
                 pageCount++
             }
             val unique = combined.distinctBy { it.url }.take(3000)
+            if (unique.isEmpty() && source.type == "自动识别" && source.method == "GET" && contentType.contains("html", true)) {
+                return collectRenderedWebsite(source.copy(type = "JS渲染网页"))
+            }
             if (unique.isEmpty()) throw IllegalStateException("HTTP " + code + "; body " + body.length + " chars; content type " + contentType + "; no records or public feeds found")
             return unique
         } finally { connection.disconnect() }
