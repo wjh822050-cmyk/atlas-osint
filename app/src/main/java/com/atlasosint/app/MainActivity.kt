@@ -15,13 +15,31 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.*
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.Semaphore
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 private data class NewsItem(val title:String,val summary:String,val link:String,val published:Long,val category:String,val guid:String)
 private data class FeedResult(val category:String,val items:List<NewsItem>,val error:String?=null)
 
 class MainActivity : Activity() {
-    private val executor=Executors.newFixedThreadPool(4)
+    companion object {
+        private const val MAX_SOURCE_TASKS = 1000
+        private const val MAX_CONCURRENT_REQUESTS = 12
+        private const val MAX_REQUESTS_PER_HOST = 4
+    }
+    private val executor = ThreadPoolExecutor(
+        MAX_CONCURRENT_REQUESTS,
+        MAX_CONCURRENT_REQUESTS,
+        0L,
+        TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue<Runnable>(MAX_SOURCE_TASKS - MAX_CONCURRENT_REQUESTS),
+        ThreadPoolExecutor.AbortPolicy()
+    )
+    private val hostPermits = ConcurrentHashMap<String, Semaphore>()
     private val feeds=listOf(
         "政治" to "https://feeds.feedburner.com/rsscna/politics",
         "國際" to "https://feeds.feedburner.com/rsscna/intworld",
@@ -58,6 +76,12 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply { text="ATLAS OSINT"; textSize=23f; setTypeface(null,Typeface.BOLD); setTextColor(0xFF172033.toInt()) })
         root.addView(TextView(this).apply { text="中央通訊社｜繁體中文新聞報導"; textSize=15f; setPadding(0,5,0,14); setTextColor(0xFF42516A.toInt()) })
         refreshButton=Button(this).apply { text="手動刷新全部 11 個官方 RSS 分類"; setOnClickListener { refreshAll() } }
+        root.addView(TextView(this).apply {
+            text = "採集引擎容量：最多 1000 個來源任務｜全局同時請求：12｜單站同時請求：4"
+            textSize = 11f
+            setTextColor(0xFF667085.toInt())
+            setPadding(0, 3, 0, 8)
+        })
         root.addView(refreshButton)
         progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply { max=feeds.size; progress=0; visibility=View.GONE }
         root.addView(progress)
@@ -71,16 +95,21 @@ class MainActivity : Activity() {
     }
 
     private fun refreshAll() {
+        if (feeds.size > MAX_SOURCE_TASKS) {
+            status.text = "來源數量超出上限：最多支援 $MAX_SOURCE_TASKS 個來源任務。"
+            return
+        }
         refreshButton.isEnabled=false; progress.visibility=View.VISIBLE; progress.progress=0
         completed=0; succeeded=0; failed=0; roundNew=0
-        status.text="正在連線中央社官方 RSS…"
+        status.text="正在排程 "+feeds.size+" 個來源｜全局並行上限 "+MAX_CONCURRENT_REQUESTS+"｜單站上限 "+MAX_REQUESTS_PER_HOST
         val results=Collections.synchronizedList(mutableListOf<FeedResult>())
         feeds.forEach { pair ->
             val category=pair.first
             val feedUrl=pair.second
-            executor.execute {
-                val result=try { FeedResult(category,fetchFeed(category,feedUrl)) }
-                    catch(e:Exception) { FeedResult(category,emptyList(),e.message ?: e.javaClass.simpleName) }
+            try {
+                executor.execute {
+                    val result=try { FeedResult(category,fetchFeed(category,feedUrl)) }
+                        catch(e:Exception) { FeedResult(category,emptyList(),e.message ?: e.javaClass.simpleName) }
                 results.add(result)
                 runOnUiThread {
                     completed++
@@ -103,12 +132,24 @@ class MainActivity : Activity() {
                             if(errors.isNotBlank()) "\n失敗來源："+errors else " 全部官方分類已刷新。"
                     }
                 }
+            } catch (e: RejectedExecutionException) {
+                runOnUiThread {
+                    completed++
+                    failed++
+                    progress.progress=completed
+                    status.text="任務排程已滿，拒絕超出容量的來源。失敗 $failed"
+                    if (completed == feeds.size) refreshButton.isEnabled=true
+                }
             }
         }
     }
 
     private fun fetchFeed(category:String,feedUrl:String):List<NewsItem> {
-        val connection=URL(feedUrl).openConnection() as HttpURLConnection
+        val sourceUrl = URL(feedUrl)
+        val hostKey = sourceUrl.host.lowercase(Locale.ROOT)
+        val hostPermit = hostPermits.computeIfAbsent(hostKey) { Semaphore(MAX_REQUESTS_PER_HOST) }
+        hostPermit.acquire()
+        val connection=sourceUrl.openConnection() as HttpURLConnection
         connection.requestMethod="GET"; connection.connectTimeout=12000; connection.readTimeout=15000
         connection.instanceFollowRedirects=true
         connection.setRequestProperty("User-Agent","ATLAS-OSINT/0.40.0 (RSS reader)")
@@ -150,7 +191,10 @@ class MainActivity : Activity() {
                 }
                 return output
             }
-        } finally { connection.disconnect() }
+        } finally {
+            connection.disconnect()
+            hostPermit.release()
+        }
     }
 
     private fun cleanText(value:String)=value.replace(Regex("<[^>]*>")," ").replace("&nbsp;"," ").replace(Regex("\\s+")," ").trim().take(700)
