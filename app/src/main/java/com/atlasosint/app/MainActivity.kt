@@ -171,7 +171,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, dp(6), 0, dp(6))
             }
-            row.addView(label("${s.name} · ${s.type}", 14f, true))
+            row.addView(label("${s.name} · ${s.type} · ${s.method}", 14f, true))
             row.addView(label(s.url, 11f))
             val state = label(if (s.enabled) "待采集" else "已停用", 11f)
             sourceViews[s.url] = state
@@ -248,7 +248,7 @@ class MainActivity : Activity() {
     private fun collect(source: Source): List<Entry> {
         val connection = (URL(source.url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 12000
-            readTimeout = 20000
+            readTimeout = if (source.type == "SSE事件流") 5000 else 20000
             instanceFollowRedirects = true
             requestMethod = source.method.uppercase(Locale.ROOT)
             setRequestProperty("User-Agent", "ATLAS-OSINT/0.40 (public-source-collector)")
@@ -284,7 +284,18 @@ class MainActivity : Activity() {
                 val detail = try { connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(240) }.orEmpty() } catch (_: Exception) { "" }
                 throw IllegalStateException("HTTP " + code + if (detail.isNotBlank()) " · " + detail else "")
             }
-            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val body = if (source.type == "SSE事件流") {
+                val snapshot = StringBuilder()
+                val reader = connection.inputStream.bufferedReader(Charsets.UTF_8)
+                var linesRead = 0
+                while (linesRead < 500 && snapshot.length < 256000) {
+                    val line = try { reader.readLine() } catch (_: java.net.SocketTimeoutException) { break }
+                    if (line == null) break
+                    snapshot.append(line).append('\\n')
+                    linesRead++
+                }
+                snapshot.toString()
+            } else connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             if (body.isBlank()) throw IllegalStateException("HTTP $code，但响应正文为空")
             val parsed = parseSource(source, body)
             val discovered = if (source.type == "自动识别" || source.type == "网站/HTML") discoverLinkedSources(source, body, contentType) else emptyList()
@@ -375,8 +386,11 @@ class MainActivity : Activity() {
             htmlDoc.select("a[href]").forEach { a ->
                 val href = a.absUrl("href")
                 val title = a.text().trim()
-                if (href.startsWith("http") && title.length > 12 && href != source.url) {
-                    out.add(Entry(title, href, source.name, now, now))
+                val filePath = href.substringBefore('?').lowercase(Locale.ROOT)
+                val publicDocument = Regex("\\.(pdf|doc|docx|xls|xlsx|ppt|pptx|odt|ods|odp|epub|csv|geojson|kml|ics)$").containsMatchIn(filePath)
+                if (href.startsWith("http") && (title.length > 12 || publicDocument) && href != source.url) {
+                    val label = title.ifBlank { a.attr("title") }.ifBlank { href.substringAfterLast('/').ifBlank { href } }
+                    out.add(Entry(label, href, source.name, now, now))
                 }
             }
         }
@@ -539,8 +553,12 @@ class MainActivity : Activity() {
             is JSONArray -> for (i in 0 until value.length()) collectJson(value.opt(i), source, now, out)
             is JSONObject -> {
                 val title = value.optString("title").ifBlank { value.optString("headline") }.ifBlank { value.optString("name") }
-                val link = value.optString("url").ifBlank { value.optString("link") }.ifBlank { value.optString("@id") }
-                if (title.isNotBlank() && link.startsWith("http")) out.add(Entry(title, link, source.name, now, now))
+                val link = value.optString("url").ifBlank { value.optString("link") }
+                    .ifBlank { value.optString("html_url") }.ifBlank { value.optString("web_url") }
+                    .ifBlank { value.optString("permalink") }.ifBlank { value.optString("@id") }
+                val dateText = value.optString("published_at").ifBlank { value.optString("published") }
+                    .ifBlank { value.optString("created_at") }.ifBlank { value.optString("date") }
+                if (title.isNotBlank() && link.startsWith("http")) out.add(Entry(title, link, source.name, parseDate(dateText, now), now))
                 val keys = value.keys()
                 while (keys.hasNext()) collectJson(value.opt(keys.next()), source, now, out)
             }
