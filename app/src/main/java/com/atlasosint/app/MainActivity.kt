@@ -21,14 +21,14 @@ import java.util.Date
 import java.util.Locale
 
 private data class Feed(val kind: String, val url: String)
-private data class Source(val name: String, val feeds: List<Feed>)
+private data class Source(val name: String, val feeds: List<Feed>, val topicOnly: Boolean = false)
 private data class Story(val title: String, val summary: String, val source: String, val url: String, val date: String) {
     fun json() = JSONObject().put("t", title).put("s", summary).put("n", source).put("u", url).put("d", date)
     companion object { fun read(o: JSONObject) = Story(o.optString("t"), o.optString("s"), o.optString("n"), o.optString("u"), o.optString("d")) }
 }
 
 class MainActivity : Activity() {
-    private val pool = Executors.newFixedThreadPool(4)
+    private val pool = Executors.newFixedThreadPool(8)
     private val ui = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("taiwan_timeline", MODE_PRIVATE) }
     private val stories = LinkedHashMap<String, Story>()
@@ -38,62 +38,188 @@ class MainActivity : Activity() {
     private var progress: ProgressBar? = null
     private var progressLabel: TextView? = null
     private var list: LinearLayout? = null
-    private val terms = listOf("taiwan", "taiwan strait", "cross-strait", "strait", "pla", "china", "chinese", "military", "defen", "coast guard", "maritime", "indo-pacific", "exercise", "drill", "aircraft", "navy", "vessel", "ship", "security", "台海", "台湾", "台灣", "两岸", "中共", "解放军", "国防", "國防", "海警", "军演", "軍演", "军机", "軍機", "军舰", "軍艦", "海峡", "海峽", "防衛", "东海", "南海")
+    // Rebuilt source catalogue: dedicated Taiwan Strait sources plus regional primary sources.
+    // Generic institutional feeds are strictly filtered for explicit Taiwan/cross-strait references.
     private val sources = listOf(
         Source("台湾国防部·共军动态", listOf(
             Feed("CSV", "https://taiwanstraitwatch.org/data/daily.csv"),
             Feed("HTML", "https://www.mnd.gov.tw/news/plaactlist"),
             Feed("HTML", "https://www.mnd.gov.tw/en/news/PlaactList")
-        )),
+        ), true),
         Source("台湾海巡署", listOf(
             Feed("RSS", "https://www.cga.gov.tw/GipOpen/wSite/rss?ctNode=650&mp=999"),
-            Feed("HTML", "https://www.cga.gov.tw/")
+            Feed("RSS", "https://www.cga.gov.tw/GipOpen/wSite/rss?ctNode=10198&mp=999")
         )),
-        Source("台湾总统府", listOf(Feed("RSS", "https://www.president.gov.tw/RSSNEWS.aspx"))),
-        Source("台湾陆委会", listOf(Feed("RSS", "https://www.mac.gov.tw/OpenData.aspx?SN=02BEEFEAF49A5225"))),
-        Source("台湾外交部", listOf(
-            Feed("HTML", "https://en.mofa.gov.tw/News.aspx?n=1329&sms=272"),
-            Feed("HTML", "https://en.mofa.gov.tw/News.aspx?n=1330&sms=274")
+        Source("台湾总统府", listOf(Feed("RSS", "https://english.president.gov.tw/RSSNEWS.aspx"))),
+        Source("台湾陆委会·两岸事务", listOf(
+            Feed("RSS", "https://www.mac.gov.tw/OpenData.aspx?SN=02BEEFEAF49A5225")
+        ), true),
+        Source("台湾外交部·声明回应", listOf(
+            Feed("RSS", "https://en.mofa.gov.tw/OpenData.aspx?SN=E57623EED610E7DF")
         )),
-        Source("台湾国防安全研究院 INDSR", listOf(Feed("HTML", "https://indsr.org.tw/en/informationlist?uid=7"))),
-        Source("台湾海洋委员会", listOf(Feed("HTML", "https://www.oac.gov.tw/en/home.jsp?id=247&parentpath=0,246"))),
-        Source("中国国防部", listOf(
-            Feed("HTML", "https://www.mod.gov.cn/gfbw/jsxd/rdjj_214095/index.html"),
-            Feed("HTML", "https://www.mod.gov.cn/")
+        Source("台湾外交部·新闻稿", listOf(
+            Feed("RSS", "https://en.mofa.gov.tw/OpenData.aspx?SN=3273AA376FB01416")
         )),
-        Source("国务院台湾事务办公室", listOf(
-            Feed("HTML", "https://www.gwytb.gov.cn/xwdt/xwfb/wyly/"),
-            Feed("HTML", "https://www.gwytb.gov.cn/")
+        Source("台湾海洋委员会", listOf(
+            Feed("HTML", "https://www.oac.gov.tw/en/home.jsp?id=247&parentpath=0,246")
         )),
-        Source("中国海警局", listOf(Feed("HTML", "https://www.ccg.gov.cn/"))),
+        Source("台湾国防安全研究院 INDSR", listOf(
+            Feed("HTML", "https://indsr.org.tw/en/focus?uid=7&pid=2964&typeid=42"),
+            Feed("HTML", "https://indsr.org.tw/en/informationlist?uid=7")
+        )),
+        Source("台湾港务公司·跨海峡航线预报", listOf(
+            Feed("CSV", "https://tpapim-es.twport.com.tw:8065/v1.0/TcsNetOpenApi/GetForecastData?fid=23")
+        ), true),
+        Source("中国国防部·东部战区", listOf(
+            Feed("HTML", "https://www.mod.gov.cn/gfbw/wzll/dbzq/index.html"),
+            Feed("HTML", "https://www.mod.gov.cn/gfbw/qwfb/index.html")
+        )),
+        Source("中国国台办", listOf(
+            Feed("HTML", "https://www.gwytb.gov.cn/xwdt/xwfb/wyly/")
+        ), true),
+        Source("中国外交部·发言人谈话", listOf(
+            Feed("HTML", "https://www.mfa.gov.cn/eng/xw/fyrbt/")
+        )),
+        Source("中国海警局", listOf(
+            Feed("HTML", "https://www.ccg.gov.cn/")
+        )),
         Source("日本防卫省", listOf(
-            Feed("RSS", "https://www.mod.go.jp/j/rss/news.xml"),
+            Feed("HTML", "https://www.mod.go.jp/en/press-release/"),
             Feed("HTML", "https://www.mod.go.jp/j/press/")
         )),
-        Source("日本统合幕僚监部", listOf(Feed("HTML", "https://www.mod.go.jp/js/press/index-en.html"))),
-        Source("美国国防部", listOf(
-            Feed("RSS", "https://www.defense.gov/news/rss/"),
-            Feed("HTML", "https://www.defense.gov/News/")
+        Source("日本统合幕僚监部", listOf(
+            Feed("HTML", "https://www.mod.go.jp/js/press/index-en.html")
         )),
-        Source("美国印太司令部", listOf(Feed("HTML", "https://www.pacom.mil/Media/Press-Releases-and-Readouts/"))),
-        Source("美国海军·台湾海峡", listOf(Feed("HTML", "https://www.navy.mil/Press-Office/Press-Releases/Tag/192163/taiwan/"))),
-        Source("美国国务院", listOf(
+        Source("日本外务省", listOf(
+            Feed("HTML", "https://www.mofa.go.jp/press/release/index.html")
+        )),
+        Source("日本海上保安厅", listOf(
+            Feed("HTML", "https://www.kaiho.mlit.go.jp/info/kouhou/")
+        )),
+        Source("美国国防部·War.gov", listOf(
+            Feed("HTML", "https://www.war.gov/News/Releases/"),
+            Feed("HTML", "https://www.war.gov/News/Press-Products/")
+        )),
+        Source("美国印太司令部", listOf(
+            Feed("HTML", "https://www.pacom.mil/Media/Press-Releases-and-Readouts/")
+        )),
+        Source("美国海军·台湾专题", listOf(
+            Feed("HTML", "https://www.navy.mil/Press-Office/Press-Releases/Tag/192163/taiwan/")
+        )),
+        Source("美国第七舰队", listOf(
+            Feed("HTML", "https://www.c7f.navy.mil/Media/News/")
+        )),
+        Source("美国国务院·东亚太平洋", listOf(
             Feed("RSS", "https://www.state.gov/rss-feed/east-asia-and-the-pacific/feed/"),
             Feed("RSS", "https://www.state.gov/rss-feed/department-press-briefings/feed/")
         )),
-        Source("Reuters 路透社", listOf(Feed("HTML", "https://www.reuters.com/world/asia-pacific/"))),
-        Source("美联社 AP", listOf(Feed("HTML", "https://apnews.com/hub/taiwan"))),
+        Source("美国国防安全合作局·对台军售", listOf(
+            Feed("HTML", "https://www.dsca.mil/press-media/major-arms-sales")
+        )),
+        Source("菲律宾外交部", listOf(
+            Feed("HTML", "https://dfa.gov.ph/dfa-news")
+        )),
+        Source("菲律宾国防部", listOf(
+            Feed("HTML", "https://www.dnd.gov.ph/press-releases")
+        )),
+        Source("菲律宾武装部队", listOf(
+            Feed("HTML", "https://www.afp.mil.ph/news")
+        )),
+        Source("菲律宾海岸警卫队", listOf(
+            Feed("HTML", "https://coastguard.gov.ph/")
+        )),
+        Source("菲律宾西菲律宾海国家工作组公开声明", listOf(
+            Feed("HTML", "https://pia.gov.ph/press-release/")
+        )),
+        Source("澳大利亚外交贸易部", listOf(
+            Feed("HTML", "https://www.dfat.gov.au/news/media-release"),
+            Feed("HTML", "https://www.dfat.gov.au/geo/taiwan/australia-taiwan-relationship")
+        )),
+        Source("澳大利亚国防部", listOf(
+            Feed("HTML", "https://www.defence.gov.au/news-events/releases")
+        )),
+        Source("英国政府·台湾相关公告", listOf(
+            Feed("HTML", "https://www.gov.uk/search/news?keywords=Taiwan")
+        )),
+        Source("欧盟对外行动署", listOf(
+            Feed("HTML", "https://www.eeas.europa.eu/eeas/press-corner_en")
+        )),
+        Source("加拿大环球事务部", listOf(
+            Feed("HTML", "https://www.canada.ca/en/global-affairs/news.html")
+        )),
         Source("中央社 CNA", listOf(
             Feed("RSS", "https://feeds.feedburner.com/rsscna/mainland"),
             Feed("RSS", "https://feeds.feedburner.com/rsscna/intworld"),
             Feed("HTML", "https://www.cna.com.tw/")
         )),
-        Source("CSIS ChinaPower", listOf(
-            Feed("HTML", "https://chinapower.csis.org/"),
-            Feed("HTML", "https://chinapower.csis.org/tag/taiwan/")
+        Source("Focus Taiwan·中央社英文版", listOf(
+            Feed("HTML", "https://focustaiwan.tw/")
         )),
-        Source("RAND 台湾专题", listOf(Feed("HTML", "https://www.rand.org/topics/taiwan.html"))),
-        Source("Taiwan Security Monitor", listOf(Feed("HTML", "https://tsm.schar.gmu.edu/")))
+        Source("Reuters·台湾", listOf(
+            Feed("HTML", "https://www.reuters.com/world/taiwan/")
+        )),
+        Source("美联社 AP·台湾", listOf(
+            Feed("HTML", "https://apnews.com/hub/taiwan")
+        )),
+        Source("台湾新闻 Taiwan News", listOf(
+            Feed("HTML", "https://www.taiwannews.com.tw/en/tag/Taiwan")
+        )),
+        Source("台北时报 Taipei Times", listOf(
+            Feed("HTML", "https://www.taipeitimes.com/News/taiwan")
+        )),
+        Source("南华早报·台湾", listOf(
+            Feed("HTML", "https://www.scmp.com/topics/taiwan")
+        )),
+        Source("BBC·亚洲新闻", listOf(
+            Feed("RSS", "https://feeds.bbci.co.uk/news/world/asia/rss.xml")
+        )),
+        Source("Nikkei Asia·台湾", listOf(
+            Feed("HTML", "https://asia.nikkei.com/Spotlight/Taiwan")
+        )),
+        Source("Al Jazeera·台湾", listOf(
+            Feed("HTML", "https://www.aljazeera.com/tag/taiwan/")
+        )),
+        Source("DW·亚洲", listOf(
+            Feed("HTML", "https://www.dw.com/en/asia/s-12756")
+        )),
+        Source("France 24·亚太", listOf(
+            Feed("HTML", "https://www.france24.com/en/asia-pacific/")
+        )),
+        Source("CSIS ChinaPower·台湾", listOf(
+            Feed("HTML", "https://chinapower.csis.org/tag/taiwan/"),
+            Feed("HTML", "https://www.csis.org/regions/asia/taiwan")
+        )),
+        Source("RAND·台湾专题", listOf(
+            Feed("HTML", "https://www.rand.org/topics/taiwan.html")
+        )),
+        Source("Taiwan Security Monitor·Substack", listOf(
+            Feed("RSS", "https://taiwansecuritymonitor.substack.com/feed")
+        ), true),
+        Source("Taiwan Security Monitor·研究主页", listOf(
+            Feed("HTML", "https://tsm.schar.gmu.edu/")
+        ), true),
+        Source("Taiwan Strait Risk Report", listOf(
+            Feed("HTML", "https://taiwanrisk.com/")
+        ), true),
+        Source("美国海军学会 USNI·台湾海峡", listOf(
+            Feed("RSS", "https://news.usni.org/tag/taiwan-strait/feed"),
+            Feed("HTML", "https://news.usni.org/tag/taiwan")
+        ), true),
+        Source("澳大利亚战略政策研究所 ASPI", listOf(
+            Feed("HTML", "https://www.aspistrategist.org.au/tag/taiwan/")
+        )),
+        Source("美国外交关系协会 CFR·台湾冲突追踪", listOf(
+            Feed("HTML", "https://www.cfr.org/global-conflict-tracker/conflict/confrontation-over-taiwan/alerts")
+        ), true),
+        Source("Lowy Institute·台湾研究", listOf(
+            Feed("HTML", "https://www.lowyinstitute.org/the-interpreter?keywords=Taiwan")
+        )),
+        Source("The Diplomat·台湾专题", listOf(
+            Feed("HTML", "https://thediplomat.com/tag/taiwan/")
+        )),
+        Source("Brookings·台湾专题", listOf(
+            Feed("HTML", "https://www.brookings.edu/topic/taiwan/")
+        ))
     )
 
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); load(); home() }
@@ -124,6 +250,13 @@ class MainActivity : Activity() {
     }
 
     private fun load() {
+        // Remove the previous source catalogue's cached timeline once, so retired sources do not remain visible.
+        if (prefs.getInt("source_catalog_version", 0) < 3) {
+            stories.clear()
+            states.clear()
+            prefs.edit().remove("stories").putInt("source_catalog_version", 3).apply()
+            return
+        }
         try { val a=JSONArray(prefs.getString("stories","[]")); for(i in 0 until a.length()) { val s=Story.read(a.getJSONObject(i)); stories[key(s)]=s } } catch (_:Exception) {}
         trimStories()
     }
@@ -161,10 +294,11 @@ class MainActivity : Activity() {
             try {
                 val raw = get(feed.url)
                 val found = when {
-                    feed.kind == "CSV" -> csv(raw, src)
-                    feed.kind == "RSS" || raw.trimStart().startsWith("<?xml") || raw.trimStart().startsWith("<rss") || raw.trimStart().startsWith("<feed") -> rss(raw, src, feed.url)
-                    feed.kind == "JSON" || raw.trimStart().startsWith("{") || raw.trimStart().startsWith("[") -> jsonFeed(raw, src, feed.url)
-                    else -> html(raw, src, feed.url)
+                    feed.kind == "CSV" && (raw.trimStart().startsWith("{") || raw.trimStart().startsWith("[")) -> jsonFeed(raw, src, feed.url, src.topicOnly)
+                    feed.kind == "CSV" -> csv(raw, src, feed.url, src.topicOnly)
+                    feed.kind == "RSS" || raw.trimStart().startsWith("<?xml") || raw.trimStart().startsWith("<rss") || raw.trimStart().startsWith("<feed") -> rss(raw, src, feed.url, src.topicOnly)
+                    feed.kind == "JSON" || raw.trimStart().startsWith("{") || raw.trimStart().startsWith("[") -> jsonFeed(raw, src, feed.url, src.topicOnly)
+                    else -> html(raw, src, feed.url, src.topicOnly)
                 }
                 all.addAll(found)
                 feedResults.add(feed.kind + ":" + found.size)
@@ -191,20 +325,56 @@ class MainActivity : Activity() {
         try { val code=c.responseCode; if(code !in 200..299) throw IllegalStateException("HTTP "+code); return c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() } } finally { c.disconnect() }
     }
 
-    private fun csv(body:String,src:Source):List<Story> {
-        val lines=body.lineSequence().filter { it.isNotBlank() }.toList(); if(lines.size<2) return emptyList()
-        val h=lines[0].split(","); val d=h.indexOf("report_date"); if(d<0) return emptyList()
-        val air=h.indexOf("pla_aircraft_sorties"); val cross=h.indexOf("crossed_or_entered"); val ships=h.indexOf("pla_navy_ships"); val official=h.indexOf("official_ships"); val url=h.indexOf("mnd_report_url")
-        return lines.drop(1).takeLast(30).mapNotNull { line ->
-            val c=splitCsv(line); if(c.size<=d) return@mapNotNull null
-            val date=c[d]; val link=at(c,url).ifBlank { "https://taiwanstraitwatch.org/data/" }
-            Story("台海周边军事活动数据 · "+date,"台湾国防部每日公开数据：军机架次 "+at(c,air)+"；越中线/进入防空识别区 "+at(c,cross)+"；解放军海军舰艇 "+at(c,ships)+"；公务船 "+at(c,official)+"。结构化数据整理方：Taiwan Strait Watch。",src.name,link,date)
+    private fun csv(body:String,src:Source,feed:String,topicOnly:Boolean):List<Story> {
+        val lines=body.lineSequence().filter { it.isNotBlank() }.toList()
+        if(lines.size<2) return emptyList()
+        val h=splitCsv(lines[0]).map { it.trim().trim('"').lowercase() }
+        fun col(vararg names:String)=h.indexOfFirst { head -> names.any { head == it || head.contains(it) } }
+
+        // Taiwan Strait Watch daily military activity data.
+        val d=col("report_date")
+        if(d>=0) {
+            val air=col("pla_aircraft_sorties")
+            val cross=col("crossed_or_entered")
+            val ships=col("pla_navy_ships")
+            val official=col("official_ships")
+            val url=col("mnd_report_url")
+            return lines.drop(1).takeLast(30).mapNotNull { line ->
+                val row=splitCsv(line); if(row.size<=d) return@mapNotNull null
+                val date=row[d]
+                Story("台海周边军事活动数据 · "+date,
+                    "台湾国防部每日公开数据：军机架次 "+at(row,air)+"；越中线/进入防空识别区 "+at(row,cross)+"；解放军海军舰艇 "+at(row,ships)+"；公务船 "+at(row,official)+"。数据整理来源：Taiwan Strait Watch。",
+                    src.name, if(at(row,url).isBlank()) "https://taiwanstraitwatch.org/data/" else absolute(feed,at(row,url)), date)
+            }
         }
+
+        // Public cross-strait ferry schedule dataset from Taiwan International Ports Corporation.
+        val ship=col("english ship name","chinese ship name","ship name")
+        val arrival=col("scheduled arrival date","arrival date")
+        val arrivalTime=col("scheduled arrival time","arrival time")
+        val departure=col("scheduled departure date","departure date")
+        val departureTime=col("scheduled departure time","departure time")
+        if(ship>=0 && (arrival>=0 || departure>=0)) {
+            return lines.drop(1).take(100).mapNotNull { line ->
+                val row=splitCsv(line)
+                val shipName=at(row,ship).ifBlank { "船名未提供" }
+                val arrive=at(row,arrival)+" "+at(row,arrivalTime)
+                val depart=at(row,departure)+" "+at(row,departureTime)
+                if(arrive.isBlank() && depart.isBlank()) return@mapNotNull null
+                val summary="台湾港务公司公开跨海峡航线预报。船舶："+shipName+
+                    "；预计抵达："+arrive+"；预计离港："+depart+
+                    "；总吨位："+at(row,col("gross tonnage"))+"；泊位："+at(row,col("scheduled berth"))+
+                    "；备注："+at(row,col("remarks"))
+                Story("台北港跨海峡船舶预报 · "+shipName,summary,src.name,
+                    "https://data.gov.tw/en/datasets/161493",arrive.ifBlank { depart })
+            }
+        }
+        return emptyList()
     }
     private fun at(a:List<String>,i:Int)=if(i>=0&&i<a.size) a[i].trim() else "—"
     private fun splitCsv(s:String):List<String> { val out=mutableListOf<String>(); val b=StringBuilder(); var q=false; var i=0; while(i<s.length){ val c=s[i]; if(c=='"'){ if(q&&i+1<s.length&&s[i+1]=='"'){b.append('"');i++}else q=!q }else if(c==','&&!q){out.add(b.toString());b.setLength(0)}else b.append(c);i++ };out.add(b.toString());return out }
 
-    private fun rss(body:String,src:Source,feed:String):List<Story> {
+    private fun rss(body:String,src:Source,feed:String,topicOnly:Boolean):List<Story> {
         val parser = XmlPullParserFactory.newInstance().newPullParser()
         parser.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
         parser.setInput(body.reader())
@@ -249,7 +419,7 @@ class MainActivity : Activity() {
                     if (inside && (name == "item" || name == "entry")) {
                         val t = clean(title.toString())
                         val d = clean(desc.toString())
-                        if (t.length > 8 && relevant(t + " " + d)) {
+                        if (t.length > 8 && relevant(t + " " + d, topicOnly)) {
                             out.add(Story(t, d.take(1000), src.name, absolute(feed, link.toString().trim()), clean(date.toString())))
                         }
                         inside = false
@@ -262,38 +432,38 @@ class MainActivity : Activity() {
         return out.distinctBy { key(it) }.take(100)
     }
 
-    private fun jsonFeed(body:String,src:Source,page:String):List<Story> {
+    private fun jsonFeed(body:String,src:Source,page:String,topicOnly:Boolean):List<Story> {
         val out = mutableListOf<Story>()
         try {
             val trimmed = body.trim()
-            if (trimmed.startsWith("[")) collectJson(JSONArray(trimmed), src, page, out)
-            else collectJson(JSONObject(trimmed), src, page, out)
+            if (trimmed.startsWith("[")) collectJson(JSONArray(trimmed), src, page, out, topicOnly)
+            else collectJson(JSONObject(trimmed), src, page, out, topicOnly)
         } catch (_: Exception) { }
         return out.distinctBy { key(it) }.take(100)
     }
 
-    private fun collectJson(value:Any,src:Source,page:String,out:MutableList<Story>) {
+    private fun collectJson(value:Any,src:Source,page:String,out:MutableList<Story>,topicOnly:Boolean) {
         when (value) {
-            is JSONArray -> for (i in 0 until value.length()) collectJson(value.opt(i) ?: continue, src, page, out)
+            is JSONArray -> for (i in 0 until value.length()) collectJson(value.opt(i) ?: continue, src, page, out, topicOnly)
             is JSONObject -> {
                 val title = value.optString("headline").ifBlank { value.optString("title") }.ifBlank { value.optString("name") }
                 val description = value.optString("description").ifBlank { value.optString("summary") }.ifBlank { value.optString("abstract") }
                 val rawUrl = value.optString("url").ifBlank { value.optString("link") }
                 val date = value.optString("datePublished").ifBlank { value.optString("published").ifBlank { value.optString("date") } }
-                if (title.length > 8 && rawUrl.isNotBlank() && relevant(title + " " + description)) {
+                if (title.length > 8 && rawUrl.isNotBlank() && relevant(title + " " + description, topicOnly)) {
                     out.add(Story(clean(title), clean(description).take(1000), src.name, absolute(page, rawUrl), clean(date)))
                 }
                 val keys = value.keys()
                 while (keys.hasNext()) {
                     val key = keys.next()
                     val child = value.opt(key)
-                    if (child is JSONObject || child is JSONArray) collectJson(child, src, page, out)
+                    if (child is JSONObject || child is JSONArray) collectJson(child, src, page, out, topicOnly)
                 }
             }
         }
     }
 
-        private fun html(body:String,src:Source,page:String):List<Story> {
+        private fun html(body:String,src:Source,page:String,topicOnly:Boolean):List<Story> {
         val doc = Jsoup.parse(body, page)
         val out = LinkedHashMap<String,Story>()
 
@@ -301,7 +471,7 @@ class MainActivity : Activity() {
             val title = clean(titleRaw)
             val summary = clean(summaryRaw)
             val url = absolute(page, urlRaw.trim())
-            if (title.length < 12 || !url.startsWith("http") || url == page || !relevant(title + " " + summary)) return
+            if (title.length < 12 || !url.startsWith("http") || url == page || !relevant(title + " " + summary, topicOnly)) return
             val story = Story(title, summary.take(1000), src.name, url, clean(dateRaw))
             out[key(story)] = story
         }
@@ -311,8 +481,8 @@ class MainActivity : Activity() {
             val raw = script.data().ifBlank { script.html() }
             try {
                 val structured = mutableListOf<Story>()
-                if (raw.trimStart().startsWith("[")) collectJson(JSONArray(raw), src, page, structured)
-                else collectJson(JSONObject(raw), src, page, structured)
+                if (raw.trimStart().startsWith("[")) collectJson(JSONArray(raw), src, page, structured, topicOnly)
+                else collectJson(JSONObject(raw), src, page, structured, topicOnly)
                 structured.forEach { out[key(it)] = it }
             } catch (_: Exception) { }
         }
@@ -337,17 +507,24 @@ class MainActivity : Activity() {
     }
 
         private fun clean(s:String) = Jsoup.parse(s).text().replace(Regex("""\s+"""), " ").trim()
-    private fun relevant(s:String):Boolean {
-        val v = s.lowercase()
-        val strongTerms = listOf(
-            "taiwan", "taiwan strait", "cross-strait", "strait", "pla", "people's liberation army",
-            "chinese aircraft", "chinese navy", "chinese coast guard", "south china sea", "east china sea",
-            "senkaku", "diaoyu", "okinawa", "southwest islands", "philippines", "taipei",
-            "coast guard", "taiwanese defense", "maritime security", "maritime law enforcement", "high seas patrol", "台海", "台湾", "台灣", "两岸", "中共", "解放军", "國軍",
-            "国防", "國防", "海警", "军演", "軍演", "军机", "軍機", "军舰", "軍艦",
-            "海峡", "海峽", "防衛", "东海", "南海", "台独", "統一"
+    private fun relevant(s:String,topicOnly:Boolean=false):Boolean {
+        if(topicOnly) return true
+        val v=s.lowercase()
+        val terms=listOf(
+            // English direct references.
+            "taiwan", "taiwan strait", "strait of taiwan", "cross-strait", "cross strait",
+            "taiwanese", "taiwan contingency", "taiwan independence", "taiwan affairs",
+            "taipei", "kinmen", "matsu", "penghu",
+            // Simplified and Traditional Chinese.
+            "台海", "台湾", "臺灣", "台灣", "台湾海峡", "臺灣海峽", "台灣海峽",
+            "两岸", "兩岸", "对台", "對台", "东部战区", "東部戰區",
+            "台岛", "台島", "台独", "台獨", "反分裂", "台湾问题", "臺灣問題", "台灣問題",
+            "台湾当局", "臺灣當局", "台灣當局", "中华民国", "中華民國",
+            "金门", "金門", "马祖", "馬祖", "澎湖",
+            // Japanese and Korean coverage.
+            "台湾海峡", "台湾有事", "台湾周辺", "대만해협", "대만", "양안"
         )
-        return strongTerms.any { v.contains(it) }
+        return terms.any { v.contains(it) }
     }
     private fun dateEpoch(value:String):Long {
         if (value.isBlank()) return 0L
