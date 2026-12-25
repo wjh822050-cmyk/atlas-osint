@@ -459,6 +459,17 @@ class MainActivity : Activity() {
                 entries.add(Entry(o.optString("title"), o.optString("url"), o.optString("source"), o.optLong("published"), o.optLong("collected")))
             }
         } catch (_: Exception) { }
+
+        // Seed the requested Reuters English feed once. The marker remains set
+        // if the user later deletes the source, so it will not silently return.
+        if (!prefs.getBoolean("reuters_english_seeded", false)) {
+            val reutersFeed = "https://news.google.com/rss/search?q=site%3Areuters.com&hl=en-US&gl=US&ceid=US%3Aen"
+            if (sources.none { it.url == reutersFeed }) {
+                sources.add(Source("Reuters · English", reutersFeed, "RSS/Atom"))
+            }
+            prefs.edit().putBoolean("reuters_english_seeded", true).apply()
+            saveState()
+        }
     }
 
     override fun onDestroy() {
