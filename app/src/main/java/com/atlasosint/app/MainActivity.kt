@@ -100,47 +100,61 @@ class MainActivity : Activity() {
             status.text = "來源數量超出上限：最多支援 $MAX_SOURCE_TASKS 個來源任務。"
             return
         }
-        refreshButton.isEnabled=false; progress.visibility=View.VISIBLE; progress.progress=0
-        completed=0; succeeded=0; failed=0; roundNew=0
-        status.text="正在排程 "+feeds.size+" 個來源｜全局並行上限 "+MAX_CONCURRENT_REQUESTS+"｜單站上限 "+MAX_REQUESTS_PER_HOST
-        val results=Collections.synchronizedList(mutableListOf<FeedResult>())
-        feeds.forEach { pair ->
-            val category=pair.first
-            val feedUrl=pair.second
+        refreshButton.isEnabled = false
+        progress.visibility = View.VISIBLE
+        progress.progress = 0
+        completed = 0
+        succeeded = 0
+        failed = 0
+        roundNew = 0
+        status.text = "正在排程 ${feeds.size} 個來源｜全局並行上限 ${MAX_CONCURRENT_REQUESTS}"
+        val results = Collections.synchronizedList(mutableListOf<FeedResult>())
+
+        feeds.forEach { (category, feedUrl) ->
             try {
                 executor.execute {
-                    val result=try { FeedResult(category,fetchFeed(category,feedUrl)) }
-                        catch(e:Exception) { FeedResult(category,emptyList(),e.message ?: e.javaClass.simpleName) }
-                results.add(result)
-                runOnUiThread {
-                    completed++
-                    if(result.error==null) succeeded++ else failed++
-                    result.items.forEach { item ->
-                        val key=if(item.guid.isNotBlank()) item.guid else item.link
-                        if(key.isNotBlank()) {
-                            if(!articles.containsKey(key)) roundNew++
-                            articles[key]=item
+                    val result = try {
+                        val items = fetchFeed(category, feedUrl)
+                        if (items.isEmpty()) {
+                            FeedResult(category, emptyList(), "HTTP 成功但未解析到新聞條目")
+                        } else {
+                            FeedResult(category, items)
                         }
+                    } catch (e: Exception) {
+                        FeedResult(category, emptyList(), e.message ?: e.javaClass.simpleName)
                     }
-                    progress.progress=completed
-                    status.text="採集進度 "+completed+"/"+feeds.size+"｜成功 "+succeeded+"｜失敗 "+failed+"｜本輪新增 "+roundNew
-                    if (completed % 3 == 0 || completed == feeds.size) renderArticles()
-                    if(completed==feeds.size) {
-                        persist()
-                        refreshButton.isEnabled=true
-                        val errors=results.filter { it.error!=null }.joinToString("；") { it.category+": "+it.error }
-                        status.text="本輪完成：成功 "+succeeded+"/"+feeds.size+"，失敗 "+failed+"，新增 "+roundNew+"，累計 "+articles.size+" 則。"+
-                            if(errors.isNotBlank()) "\n失敗來源："+errors else " 全部官方分類已刷新。"
+                    results.add(result)
+
+                    runOnUiThread {
+                        completed++
+                        if (result.error == null) succeeded++ else failed++
+                        result.items.forEach { item ->
+                            val key = item.guid.ifBlank { item.link }
+                            if (key.isNotBlank()) {
+                                if (!articles.containsKey(key)) roundNew++
+                                articles[key] = item
+                            }
+                        }
+                        progress.progress = completed
+                        status.text = "採集進度 $completed/${feeds.size}｜成功 $succeeded｜失敗 $failed｜本輪新增 $roundNew"
+                        if (completed % 3 == 0 || completed == feeds.size) renderArticles()
+
+                        if (completed == feeds.size) {
+                            persist()
+                            refreshButton.isEnabled = true
+                            val errors = results.filter { it.error != null }
+                                .joinToString("；") { it.category + ": " + it.error }
+                            status.text = "本輪完成：成功 $succeeded/${feeds.size}，失敗 $failed，新增 $roundNew，累計 ${articles.size} 則。" +
+                                if (errors.isNotBlank()) "\\n失敗來源：" + errors else " 全部來源均取得有效條目。"
+                        }
                     }
                 }
             } catch (e: RejectedExecutionException) {
-                runOnUiThread {
-                    completed++
-                    failed++
-                    progress.progress=completed
-                    status.text="任務排程已滿，拒絕超出容量的來源。失敗 $failed"
-                    if (completed == feeds.size) refreshButton.isEnabled=true
-                }
+                completed++
+                failed++
+                progress.progress = completed
+                status.text = "任務排程拒絕來源：${e.message ?: "佇列已滿"}｜失敗 $failed"
+                if (completed == feeds.size) refreshButton.isEnabled = true
             }
         }
     }
