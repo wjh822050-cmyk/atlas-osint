@@ -33,3 +33,13 @@ GitHub Actions builds the debug APK on pushes to main and refactor/empty-shell, 
 - Discovery is bounded to at most 8 extra endpoints per submitted website, with per-request timeouts and result caps. Explicitly advertised external public feeds are eligible.
 - Existing parsers cover RSS/Atom/RDF/Sitemap, JSON/API, JSONL/NDJSON, XML, HTML, CSV/TSV, GeoJSON, KML, ICS, and plain text.
 - This is a universal adapter foundation, not a guarantee that every website is fully extractable. JavaScript-only sites, authenticated/private content, paywalls, anti-bot challenges, binary documents, and undocumented APIs require separate permitted handling.
+
+
+## Configurable universal interface adapters (0.40.0)
+
+- A source can now be configured with an HTTP method (GET, POST, PUT, DELETE, HEAD, OPTIONS), custom request headers, and an optional request body. Existing saved sources remain compatible and default to GET.
+- Dedicated interface modes include website/HTML discovery, RSS/Atom, REST/JSON, GraphQL-over-HTTP, OData/JSON, SOAP/XML, JSONL/NDJSON, XML, Sitemap, CSV/TSV, GeoJSON, KML, iCalendar, and bounded Server-Sent Events snapshots.
+- GraphQL and other POST APIs can be configured by supplying the endpoint, request headers, and JSON/XML request body. Authentication headers are user-supplied and remain in the app's local preferences; never paste credentials into public issue reports.
+- HTML discovery also indexes links to public PDF, Office, EPUB, CSV, GeoJSON, KML, and ICS files. This release indexes document links; it does not yet extract the full contents of PDF/Office/binary documents.
+- SSE collection reads a bounded snapshot rather than holding an unbounded live connection open.
+- These adapters cover common public HTTP interface patterns, not every protocol or every website. WebSocket, browser-executed JavaScript, authenticated browser sessions, binary document extraction, undocumented API schemas, and service-specific pagination still need dedicated adapters. Access controls are not bypassed.
