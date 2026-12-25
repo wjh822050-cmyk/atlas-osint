@@ -506,13 +506,14 @@ class MainActivity : Activity() {
                             if (wanted && !entry.isDirectory) {
                                 val xml = ByteArrayOutputStream()
                                 val buffer = ByteArray(4096)
-                                var read: Int
-                                while (zip.read(buffer).also { read = it } > 0) {
-                                    totalExpanded += read
-                                    if (xml.size() + read > 2000000 || totalExpanded > 8000000) {
+                                while (true) {
+                                    val count = zip.read(buffer)
+                                    if (count <= 0) break
+                                    totalExpanded += count
+                                    if (xml.size() + count > 2000000 || totalExpanded > 8000000) {
                                         throw IllegalStateException("Office/EPUB archive expansion limit exceeded")
                                     }
-                                    xml.write(buffer, 0, read)
+                                    xml.write(buffer, 0, count)
                                 }
                                 val extracted = Jsoup.parse(xml.toByteArray().toString(Charsets.UTF_8), "", org.jsoup.parser.Parser.xmlParser()).text()
                                 if (extracted.isNotBlank()) output.append(extracted).append(' ')
