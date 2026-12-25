@@ -429,8 +429,10 @@ class MainActivity : Activity() {
 
     private fun extractNextLinkHeader(header: String): String {
         if (header.isBlank()) return ""
-        return Regex("<([^>]+)>\\s*;\\s*rel=.*next.*", RegexOption.IGNORE_CASE)
-            .findAll(header).firstOrNull()?.groupValues?.getOrNull(1).orEmpty()
+        val nextPart = header.split(",").firstOrNull {
+            it.contains("rel=\"next\"", true) || it.contains("rel='next'", true) || it.contains("rel=next", true)
+        }.orEmpty()
+        return Regex("<([^>]+)>").find(nextPart)?.groupValues?.getOrNull(1).orEmpty()
     }
 
     private fun extractNextPageUrl(body: String, baseUrl: String): String {
