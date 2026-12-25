@@ -2,17 +2,22 @@
 
 ATLAS OSINT is a user-directed public-source collection timeline.
 
-## Current workflow
+## Included source
 
-- Keep the existing specified-source workflow: add a source with its name, public URL, and source format; enable, disable, or remove it.
+- **Reuters · English** — Google News RSS search restricted to `site:reuters.com`, with English locale (`en-US`). This surfaces Reuters-domain reporting indexed by Google News; it is not a Reuters-owned API or official Reuters RSS endpoint.
+- The Reuters source is seeded once on first launch. If the user later removes it, it will not be silently re-added.
+
+## Collection workflow
+
 - Collection runs only when the user taps **手动刷新**. No scheduled polling or background refresh.
 - Refresh up to 12 enabled sources concurrently and update each source's result and the timeline as soon as it finishes.
 - Show round progress, completed/failed source counts, and newly added article counts.
-- Deduplicate by original article URL and sort the timeline by publication time.
+- Deduplicate by article URL and sort the timeline by publication time.
 - Preserve the source list and collected timeline locally.
+- Users can still add, enable, disable, or remove sources manually.
 
 ## Supported input formats
 
 RSS/Atom, JSON/API, JSONL/NDJSON, XML, HTML pages, Sitemap, CSV/TSV, KML, iCalendar/ICS, and plain-text URL lists. Actual extraction depends on the public endpoint's structure.
 
-No default publisher list, AI classifier, or impact-rating feature is enabled. The user controls which sources are specified and when a manual refresh runs.
+No AI classifier or impact-rating feature is enabled.
