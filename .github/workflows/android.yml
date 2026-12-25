@@ -2,7 +2,7 @@ name: Android timeline
 
 on:
   push:
-    branches: [main, refactor/empty-shell]
+    branches: [main, refactor/empty-shell, feature/cna-plus-reuters-english]
   pull_request:
     branches: [main]
   workflow_dispatch:
