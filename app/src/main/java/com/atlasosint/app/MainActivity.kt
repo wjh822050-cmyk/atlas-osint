@@ -51,8 +51,12 @@ class MainActivity : Activity() {
         )),
         Source("台湾总统府", listOf(Feed("RSS", "https://www.president.gov.tw/RSSNEWS.aspx"))),
         Source("台湾陆委会", listOf(Feed("RSS", "https://www.mac.gov.tw/OpenData.aspx?SN=02BEEFEAF49A5225"))),
+        Source("台湾外交部", listOf(
+            Feed("HTML", "https://en.mofa.gov.tw/News.aspx?n=1329&sms=272"),
+            Feed("HTML", "https://en.mofa.gov.tw/News.aspx?n=1330&sms=274")
+        )),
         Source("台湾国防安全研究院 INDSR", listOf(Feed("HTML", "https://indsr.org.tw/en/informationlist?uid=7"))),
-        Source("台湾海洋委员会", listOf(Feed("HTML", "https://www.oac.gov.tw/en/home.jsp?id=153&parentpath=0,146,147"))),
+        Source("台湾海洋委员会", listOf(Feed("HTML", "https://www.oac.gov.tw/en/home.jsp?id=247&parentpath=0,246"))),
         Source("中国国防部", listOf(
             Feed("HTML", "https://www.mod.gov.cn/gfbw/jsxd/rdjj_214095/index.html"),
             Feed("HTML", "https://www.mod.gov.cn/")
@@ -339,7 +343,7 @@ class MainActivity : Activity() {
             "taiwan", "taiwan strait", "cross-strait", "strait", "pla", "people's liberation army",
             "chinese aircraft", "chinese navy", "chinese coast guard", "south china sea", "east china sea",
             "senkaku", "diaoyu", "okinawa", "southwest islands", "philippines", "taipei",
-            "coast guard", "taiwanese defense", "台海", "台湾", "台灣", "两岸", "中共", "解放军", "國軍",
+            "coast guard", "taiwanese defense", "maritime security", "maritime law enforcement", "high seas patrol", "台海", "台湾", "台灣", "两岸", "中共", "解放军", "國軍",
             "国防", "國防", "海警", "军演", "軍演", "军机", "軍機", "军舰", "軍艦",
             "海峡", "海峽", "防衛", "东海", "南海", "台独", "統一"
         )
