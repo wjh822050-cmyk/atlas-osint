@@ -263,7 +263,7 @@ class MainActivity : Activity() {
     private fun trimStories() {
         val kept = stories.values.groupBy { it.source }.values
             .flatMap { group -> group.sortedByDescending { dateEpoch(it.date) }.take(60) }
-            .sortedByDescending { dateEpoch(it.date) }.take(600)
+            .sortedByDescending { dateEpoch(it.date) }.take(2000)
         stories.clear()
         kept.forEach { stories[key(it)] = it }
     }
@@ -358,11 +358,15 @@ class MainActivity : Activity() {
             return lines.drop(1).take(100).mapNotNull { line ->
                 val row=splitCsv(line)
                 val shipName=at(row,ship).ifBlank { "船名未提供" }
-                val arrive=at(row,arrival)+" "+at(row,arrivalTime)
-                val depart=at(row,departure)+" "+at(row,departureTime)
+                val arriveDate=if(arrival>=0) at(row,arrival) else ""
+                val arriveClock=if(arrivalTime>=0) at(row,arrivalTime) else ""
+                val departDate=if(departure>=0) at(row,departure) else ""
+                val departClock=if(departureTime>=0) at(row,departureTime) else ""
+                val arrive=listOf(arriveDate,arriveClock).filter { it.isNotBlank() && it!="—" }.joinToString(" ")
+                val depart=listOf(departDate,departClock).filter { it.isNotBlank() && it!="—" }.joinToString(" ")
                 if(arrive.isBlank() && depart.isBlank()) return@mapNotNull null
                 val summary="台湾港务公司公开跨海峡航线预报。船舶："+shipName+
-                    "；预计抵达："+arrive+"；预计离港："+depart+
+                    "；预计抵达："+arrive.ifBlank { "未提供" }+"；预计离港："+depart.ifBlank { "未提供" }+
                     "；总吨位："+at(row,col("gross tonnage"))+"；泊位："+at(row,col("scheduled berth"))+
                     "；备注："+at(row,col("remarks"))
                 Story("台北港跨海峡船舶预报 · "+shipName,summary,src.name,
@@ -452,6 +456,21 @@ class MainActivity : Activity() {
                 val date = value.optString("datePublished").ifBlank { value.optString("published").ifBlank { value.optString("date") } }
                 if (title.length > 8 && rawUrl.isNotBlank() && relevant(title + " " + description, topicOnly)) {
                     out.add(Story(clean(title), clean(description).take(1000), src.name, absolute(page, rawUrl), clean(date)))
+                } else {
+                    val shipName=value.optString("EnglishShipName").ifBlank { value.optString("English Ship Name") }
+                        .ifBlank { value.optString("ChineseShipName") }.ifBlank { value.optString("Chinese Ship Name") }
+                    if(shipName.isNotBlank()) {
+                        val arrive=value.optString("ScheduledArrivalDate").ifBlank { value.optString("Scheduled Arrival Date") }+
+                            " "+value.optString("ScheduledArrivalTime").ifBlank { value.optString("Scheduled Arrival Time") }
+                        val depart=value.optString("ScheduledDepartureDate").ifBlank { value.optString("Scheduled Departure Date") }+
+                            " "+value.optString("ScheduledDepartureTime").ifBlank { value.optString("Scheduled Departure Time") }
+                        val details="台湾港务公司公开跨海峡航线预报。船舶："+shipName+
+                            "；预计抵达："+arrive+"；预计离港："+depart+
+                            "；总吨位："+value.optString("GrossTonnage")+"；泊位："+value.optString("ScheduledBerth")+
+                            "；备注："+value.optString("Remarks")
+                        out.add(Story("台北港跨海峡船舶预报 · "+shipName,clean(details).take(1000),src.name,
+                            "https://data.gov.tw/en/datasets/161493",arrive))
+                    }
                 }
                 val keys = value.keys()
                 while (keys.hasNext()) {
