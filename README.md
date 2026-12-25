@@ -1,6 +1,6 @@
 # ATLAS OSINT
 
-Android app for user-triggered public news collection, retaining the Central News Agency (中央通訊社 / CNA) Traditional Chinese RSS coverage and adding Reuters English reporting.
+Android app for user-triggered public news collection, retaining the Central News Agency (中央通訊社 / CNA) Traditional Chinese RSS coverage and adding Reuters and Associated Press English reporting.
 
 ## Sources
 
@@ -25,15 +25,20 @@ All 11 official Traditional Chinese RSS categories remain enabled:
 - English reporting feed: https://news.google.com/rss/search?q=site%3Areuters.com&hl=en-US&gl=US&ceid=US%3Aen
 - This is a Google News RSS search restricted to Reuters-domain results and English locale. It is not a Reuters-owned API or official Reuters RSS endpoint.
 
+### Associated Press — English
+
+- English reporting feed: https://flipboard.com/@AssociatedPress.rss
+- This is the RSS feed of the Associated Press's Flipboard publisher account, not an AP Media API. It collects AP-published items available through that account.
+
 ## Collection behavior
 
 - Manual refresh only; no scheduled or background polling.
-- 12 configured feeds: 11 CNA categories plus Reuters English.
+- 13 configured feeds: 11 CNA categories plus Reuters English and Associated Press English.
 - Bounded executor supports up to 1,000 queued source tasks, with 8 global concurrent requests and at most 3 concurrent requests per host.
 - Retry transient feed failures up to three attempts.
 - Stream-parse RSS/Atom headlines, summaries, original article URLs, GUIDs and publication dates.
 - Deduplicate by GUID (falling back to article URL), retain locally, and display newest-first.
-- Display source attribution separately for CNA and Reuters.
+- Display source attribution separately for CNA, Reuters and Associated Press.
 - No AI classifier, impact rating, login, or background collection.
 - Opens the original publisher article link; it does not reproduce full article text.
 
