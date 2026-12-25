@@ -393,14 +393,14 @@ class MainActivity : Activity() {
         val rootHost = try { URL(source.url).host.lowercase(Locale.ROOT) } catch (_: Exception) { return emptyList() }
         val candidates = linkedMapOf<String, String>()
 
-        fun addCandidate(raw: String, kind: String) {
+        fun addCandidate(raw: String, kind: String, allowExternal: Boolean = false) {
             val value = raw.trim()
             if (value.isBlank()) return
             try {
                 val url = URL(URL(source.url), value)
                 val host = url.host.lowercase(Locale.ROOT)
                 if (url.protocol !in setOf("http", "https")) return
-                if (host != rootHost && !host.endsWith(".$rootHost")) return
+                if (!allowExternal && host != rootHost && !host.endsWith(".$rootHost")) return
                 if (host == "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return
                 if (url.path.lowercase(Locale.ROOT).endsWith(".pdf")) return
                 candidates.putIfAbsent(url.toString(), kind)
@@ -412,7 +412,7 @@ class MainActivity : Activity() {
             val mime = link.attr("type").lowercase(Locale.ROOT)
             if (rel.contains("alternate") &&
                 (mime.contains("rss") || mime.contains("atom") || mime.contains("xml") || mime.contains("json"))) {
-                addCandidate(link.attr("href"), "自动识别")
+                addCandidate(link.attr("href"), "自动识别", allowExternal = true)
             }
         }
         page.select("a[href]").forEach { link ->
@@ -420,7 +420,7 @@ class MainActivity : Activity() {
             val path = href.substringBefore("?").lowercase(Locale.ROOT)
             if (path.contains("rss") || path.contains("atom") || path.contains("feed") ||
                 path.contains("sitemap")) {
-                addCandidate(href, if (path.contains("sitemap")) "Sitemap" else "自动识别")
+                addCandidate(href, if (path.contains("sitemap")) "Sitemap" else "自动识别", allowExternal = true)
             }
         }
 
@@ -441,7 +441,7 @@ class MainActivity : Activity() {
                     else ""
                 } finally { robotsConnection.disconnect() }
                 Regex("(?im)^\\s*Sitemap:\\s*(https?://\\S+)").findAll(robots).forEach {
-                    addCandidate(it.groupValues[1], "Sitemap")
+                    addCandidate(it.groupValues[1], "Sitemap", allowExternal = true)
                 }
             } catch (_: Exception) { }
         }
