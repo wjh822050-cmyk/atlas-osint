@@ -268,6 +268,9 @@ class MainActivity : Activity() {
     }
 
     private fun collect(source: Source): List<Entry> {
+        if (source.method !in setOf("GET", "POST", "HEAD", "OPTIONS")) {
+            throw IllegalArgumentException("仅允许 GET、POST、HEAD、OPTIONS 只读采集方法")
+        }
         if (source.type == "JS渲染网页") {
             if (source.method != "GET") throw IllegalArgumentException("JS 渲染网页仅支持 GET")
             return collectRenderedWebsite(source)
