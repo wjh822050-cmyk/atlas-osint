@@ -3,7 +3,6 @@ package com.atlasosint.app
 import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -11,7 +10,6 @@ import android.widget.TextView
 data class TopicSource(val name: String, val url: String, val category: String)
 
 class MainActivity : Activity() {
-    private val prefs by lazy { getSharedPreferences("atlas_sources", MODE_PRIVATE) }
     private val sources = listOf(
         TopicSource("台湾国防部", "https://www.mnd.gov.tw/", "两岸官方"),
         TopicSource("台湾海巡署", "https://www.cga.gov.tw/", "两岸官方"),
@@ -29,9 +27,6 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!prefs.contains("taiwan_strait_sources")) {
-            prefs.edit().putStringSet("taiwan_strait_sources", sources.map { it.name }.toSet()).apply()
-        }
         showHome()
     }
 
@@ -49,62 +44,35 @@ class MainActivity : Activity() {
             setPadding(0, 8, 0, 8)
         }
 
-    private fun action(label: String, onClick: () -> Unit): Button =
-        Button(this).apply {
-            text = label
-            setOnClickListener { onClick() }
-        }
-
     private fun showHome() {
         val root = baseLayout().apply { gravity = Gravity.CENTER }
         root.addView(text("ATLAS OSINT", 26f))
         root.addView(text("基础框架已就绪", 16f, 0xFF596579.toInt()))
         root.addView(text("功能模块尚未接入", 13f, 0xFF8792A2.toInt()))
-        val topic = text("台海局势", 16f, 0xFF245A9A.toInt()).apply {
+        root.addView(text("台海局势", 16f, 0xFF245A9A.toInt()).apply {
             gravity = Gravity.CENTER
             setPadding(24, 24, 24, 24)
             setOnClickListener { showMessages() }
             isClickable = true
             isFocusable = true
-        }
-        root.addView(topic)
+        })
         setContentView(root)
     }
 
     private fun showMessages() {
         val root = baseLayout()
-        root.addView(action("返回首页") { showHome() })
+        root.addView(text("‹ 返回首页", 15f, 0xFF245A9A.toInt()).apply {
+            setOnClickListener { showHome() }
+            isClickable = true
+        })
         root.addView(text("台海局势 · 消息列表", 22f))
         root.addView(text("消息列表", 16f))
-        root.addView(text("目前尚无已采集消息。来源已登记；实时采集功能尚未接入。", 14f, 0xFF687386.toInt()))
-        root.addView(action("添加来源 / 查看已添加来源") { showSources() })
-        setContentView(root)
-    }
-
-    private fun showSources() {
-        val root = baseLayout()
-        root.addView(action("返回消息列表") { showMessages() })
-        root.addView(text("台海局势 · 来源管理", 22f))
-        root.addView(text("已添加来源（" + selectedSources().size + "）", 15f, 0xFF596579.toInt()))
-
+        root.addView(text("目前尚无已采集消息。", 14f, 0xFF687386.toInt()))
+        root.addView(text("已内置来源（" + sources.size + "）", 17f))
         val scroll = ScrollView(this)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         sources.forEach { source ->
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, 10, 0, 10)
-            }
-            item.addView(text(source.name, 16f))
-            item.addView(text(source.category + " · " + source.url, 12f, 0xFF687386.toInt()))
-            val added = source.name in selectedSources()
-            item.addView(action(if (added) "已添加 · 移除" else "添加来源") {
-                val updated = selectedSources().toMutableSet().apply {
-                    if (added) remove(source.name) else add(source.name)
-                }
-                prefs.edit().putStringSet("taiwan_strait_sources", updated).apply()
-                showSources()
-            })
-            list.addView(item)
+            list.addView(text(source.name + " · " + source.category, 14f))
         }
         scroll.addView(list)
         root.addView(scroll, LinearLayout.LayoutParams(
@@ -112,7 +80,4 @@ class MainActivity : Activity() {
         ))
         setContentView(root)
     }
-
-    private fun selectedSources(): Set<String> =
-        prefs.getStringSet("taiwan_strait_sources", emptySet())?.toSet() ?: emptySet()
 }
