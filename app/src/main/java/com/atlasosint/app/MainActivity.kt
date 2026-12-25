@@ -55,14 +55,6 @@ class MainActivity : Activity() {
         "娛樂" to "https://feeds.feedburner.com/rsscna/stars",
         "English · Reuters" to "https://news.google.com/rss/search?q=site%3Areuters.com&hl=en-US&gl=US&ceid=US%3Aen",
         "English · AP" to "https://flipboard.com/@AssociatedPress.rss",
-        "时政 · 新华社" to "https://www.xinhuanet.com/politics/news_politics.xml",
-        "国际 · 新华社" to "https://www.xinhuanet.com/world/news_world.xml",
-        "军事 · 新华社" to "https://www.xinhuanet.com/mil/news_mil.xml",
-        "财经 · 新华社" to "https://www.xinhuanet.com/finance/news_finance.xml",
-        "金融 · 新华社" to "https://www.xinhuanet.com/fortune/news_fortune.xml",
-        "科技 · 新华社" to "https://www.xinhuanet.com/tech/news_tech.xml",
-        "法治 · 新华社" to "https://www.xinhuanet.com/legal/news_legal.xml",
-        "地方 · 新华社" to "https://www.xinhuanet.com/local/news_province.xml"
     )
     private val articles=LinkedHashMap<String,NewsItem>()
     private lateinit var status:TextView
@@ -85,8 +77,8 @@ class MainActivity : Activity() {
     private fun buildScreen() {
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(20,18,20,12); setBackgroundColor(0xFFF5F7FA.toInt()) }
         root.addView(TextView(this).apply { text="ATLAS OSINT"; textSize=23f; setTypeface(null,Typeface.BOLD); setTextColor(0xFF172033.toInt()) })
-        root.addView(TextView(this).apply { text="中央社繁中｜Reuters、AP 英文｜新华社简体中文"; textSize=15f; setPadding(0,5,0,14); setTextColor(0xFF42516A.toInt()) })
-        refreshButton=Button(this).apply { text="手動刷新全部 21 個來源（中央社 11 類 + Reuters、AP + 新华社 8 类）"; setOnClickListener { refreshAll() } }
+        root.addView(TextView(this).apply { text="中央社繁中｜Reuters、AP 英文"; textSize=15f; setPadding(0,5,0,14); setTextColor(0xFF42516A.toInt()) })
+        refreshButton=Button(this).apply { text="手動刷新全部 13 個來源（中央社 11 類 + Reuters、AP 英文）"; setOnClickListener { refreshAll() } }
         root.addView(TextView(this).apply {
             text = "採集引擎容量：最多 1000 個來源任務｜全局同時請求：8｜單站同時請求：3"
             textSize = 11f
@@ -199,7 +191,7 @@ class MainActivity : Activity() {
             connection = sourceUrl.openConnection() as HttpURLConnection
             connection.requestMethod="GET"; connection.connectTimeout=12000; connection.readTimeout=15000
             connection.instanceFollowRedirects=true
-            connection.setRequestProperty("User-Agent","ATLAS-OSINT/0.45.0 (RSS reader)")
+            connection.setRequestProperty("User-Agent","ATLAS-OSINT/0.44.0 (RSS reader)")
             connection.setRequestProperty("Accept","application/rss+xml, application/xml, text/xml, */*")
             val code=connection.responseCode
             if(code !in 200..299) throw IllegalStateException("HTTP "+code)
@@ -231,7 +223,7 @@ class MainActivity : Activity() {
                         }
                         XmlPullParser.END_TAG -> if(inside && (parser.name.equals("item",true) || parser.name.equals("entry",true))) {
                             if(title.isNotBlank() && link.startsWith("http"))
-                                output.add(NewsItem(title,cleanText(summary),link,parseDate(pubDate),category,guid.ifBlank { link },when (category) { "English · Reuters" -> "Reuters"; "English · AP" -> "Associated Press"; else -> if (category.endsWith("新华社")) "新华社" else "中央通訊社" }))
+                                output.add(NewsItem(title,cleanText(summary),link,parseDate(pubDate),category,guid.ifBlank { link },when (category) { "English · Reuters" -> "Reuters"; "English · AP" -> "Associated Press"; else -> "中央通訊社" }))
                             inside=false
                         }
                     }
@@ -264,7 +256,7 @@ class MainActivity : Activity() {
         }
         sorted.take(250).forEach { item ->
             val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(14,12,14,12); setBackgroundColor(0xFFFFFFFF.toInt()) }
-            card.addView(TextView(this).apply { text=when(item.publisher) { "Reuters" -> "Reuters · English"; "Associated Press" -> "Associated Press · English"; "新华社" -> item.category; else -> item.category+" · 中央通訊社" }; textSize=11f; setTextColor(0xFF667085.toInt()) })
+            card.addView(TextView(this).apply { text=when(item.publisher) { "Reuters" -> "Reuters · English"; "Associated Press" -> "Associated Press · English"; else -> item.category+" · 中央通訊社" }; textSize=11f; setTextColor(0xFF667085.toInt()) })
             card.addView(TextView(this).apply { text=item.title; textSize=16f; setTypeface(null,Typeface.BOLD); setTextColor(0xFF172033.toInt()); setPadding(0,6,0,4) })
             if(item.summary.isNotBlank()) card.addView(TextView(this).apply { text=item.summary; textSize=13f; setTextColor(0xFF475467.toInt()) })
             card.addView(TextView(this).apply {
