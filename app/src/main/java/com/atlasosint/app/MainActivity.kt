@@ -227,8 +227,8 @@ class MainActivity : Activity() {
     private fun action(
         parent: LinearLayout,
         title: String,
-        onClick: () -> Unit,
-        primary: Boolean = true
+        primary: Boolean = true,
+        onClick: () -> Unit
     ) {
         val view = TextView(this).apply {
             text = title
