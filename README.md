@@ -24,3 +24,12 @@ ATLAS OSINT is a personal public-information collection foundation.
 ## Build
 
 GitHub Actions builds the debug APK on pushes to main and refactor/empty-shell, pull requests, and manual dispatch.
+
+## Universal public-source interface discovery (0.39.0)
+
+- User-supplied HTTP/HTTPS website URLs are accepted as source entry points; automatic mode now parses HTML pages instead of incorrectly skipping HTML responses.
+- Automatic mode extracts JSON-LD structured metadata and discovers publicly advertised RSS/Atom/XML/JSON feeds and sitemap links from HTML `link` and `a` elements.
+- It also checks common same-site feed/sitemap paths and sitemap declarations in `robots.txt`, then parses discovered endpoints through the existing unified parser.
+- Discovery is bounded to at most 8 extra endpoints per submitted website, with per-request timeouts and result caps. Explicitly advertised external public feeds are eligible.
+- Existing parsers cover RSS/Atom/RDF/Sitemap, JSON/API, JSONL/NDJSON, XML, HTML, CSV/TSV, GeoJSON, KML, ICS, and plain text.
+- This is a universal adapter foundation, not a guarantee that every website is fully extractable. JavaScript-only sites, authenticated/private content, paywalls, anti-bot challenges, binary documents, and undocumented APIs require separate permitted handling.
