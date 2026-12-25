@@ -94,7 +94,7 @@ class MainActivity : Activity() {
             progress = 0
         }
         root.addView(progressBar, LinearLayout.LayoutParams(-1, dp(8)))
-        statusText = label("等待添加来源。支持 RSS/Atom、JSON/API、XML、网页、Sitemap 和公开文件链接。", 12f)
+        statusText = label("等待添加来源。支持网站、动态网页、RSS/Atom、REST/GraphQL/SOAP、JSON/XML、Sitemap、文档和结构化数据。", 12f)
         root.addView(statusText)
 
         val actions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -266,7 +266,7 @@ class MainActivity : Activity() {
             readTimeout = if (source.type == "SSE事件流") 5000 else 20000
             instanceFollowRedirects = true
             requestMethod = source.method.uppercase(Locale.ROOT)
-            setRequestProperty("User-Agent", "ATLAS-OSINT/0.40 (public-source-collector)")
+            setRequestProperty("User-Agent", "ATLAS-OSINT/0.41 (public-source-collector)")
             setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/json, application/xml, text/xml, text/html, text/event-stream, */*")
             source.headers.lineSequence().filter { it.isNotBlank() }.forEach { line ->
                 val split = line.indexOf(':')
@@ -330,10 +330,96 @@ class MainActivity : Activity() {
             if (body.isBlank()) throw IllegalStateException("HTTP $code，但响应正文为空")
             val parsed = parseSource(source, body)
             val discovered = if (source.type == "自动识别" || source.type == "网站/HTML") discoverLinkedSources(source, body, contentType) else emptyList()
-            val combined = (parsed + discovered).distinctBy { it.url }.take(1500)
-            if (combined.isEmpty()) throw IllegalStateException("HTTP $code；正文 ${body.length} 字符；类型 $contentType；未发现可识别记录或公开订阅入口")
-            return combined
+            val combined = mutableListOf<Entry>()
+            combined.addAll(parsed)
+            combined.addAll(discovered)
+            var pageBase = source.url
+            var nextUrl = extractNextPageUrl(body, pageBase)
+            val visited = hashSetOf(source.url)
+            repeat(7) {
+                if (nextUrl.isBlank() || combined.size >= 3000) return@repeat
+                val next = try { URL(URL(pageBase), nextUrl).toString() } catch (_: Exception) { "" }
+                if (next.isBlank() || !URL(next).host.equals(URL(source.url).host, true) || !visited.add(next)) return@repeat
+                val page = fetchNextPage(source, next) ?: return@repeat
+                combined.addAll(parseSource(source.copy(url = next), page.first))
+                pageBase = next
+                nextUrl = extractNextPageUrl(page.first, pageBase)
+            }
+            val unique = combined.distinctBy { it.url }.take(3000)
+            if (unique.isEmpty()) throw IllegalStateException("HTTP " + code + "; body " + body.length + " chars; content type " + contentType + "; no records or public feeds found")
+            return unique
         } finally { connection.disconnect() }
+    }
+
+    private fun fetchNextPage(source: Source, url: String): Pair<String, String>? {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = URL(url).openConnection() as HttpURLConnection
+            connection.connectTimeout = 7000
+            connection.readTimeout = 12000
+            connection.instanceFollowRedirects = true
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.41 (pagination)")
+            connection.setRequestProperty("Accept", "application/json, application/xml, text/xml, application/atom+xml, */*")
+            source.headers.lineSequence().filter { it.isNotBlank() }.forEach { line ->
+                val i = line.indexOf(':')
+                if (i > 0) {
+                    val key = line.substring(0, i).trim()
+                    if (key.equals("Authorization", true) || key.equals("X-API-Key", true) || key.equals("Accept", true)) {
+                        connection.setRequestProperty(key, line.substring(i + 1).trim())
+                    }
+                }
+            }
+            if (connection.responseCode !in 200..299) null
+            else {
+                val type = connection.contentType.orEmpty()
+                val text = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().take(2000000) }
+                if (text.isBlank()) null else text to type
+            }
+        } catch (_: Exception) {
+            null
+        } finally { connection?.disconnect() }
+    }
+
+    private fun extractNextPageUrl(body: String, baseUrl: String): String {
+        try {
+            val root: Any = JSONTokenerCompat.parse(body)
+            fun search(value: Any?): String {
+                if (value is JSONObject) {
+                    val keys = value.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val item = value.opt(key)
+                        if (key.lowercase(Locale.ROOT) in setOf("next", "next_url", "nextpage", "next_page", "nextlink", "@odata.nextlink")) {
+                            val candidate = when (item) {
+                                is JSONObject -> item.optString("href").ifBlank { item.optString("url") }
+                                is String -> item
+                                else -> ""
+                            }
+                            if (candidate.startsWith("http") || candidate.startsWith("/") || candidate.startsWith("?")) return candidate
+                        }
+                        val nested = search(item)
+                        if (nested.isNotBlank()) return nested
+                    }
+                } else if (value is JSONArray) {
+                    for (i in 0 until value.length()) {
+                        val nested = search(value.opt(i))
+                        if (nested.isNotBlank()) return nested
+                    }
+                }
+                return ""
+            }
+            val found = search(root)
+            if (found.isNotBlank()) return found
+        } catch (_: Exception) { }
+        try {
+            val xml = Jsoup.parse(body, baseUrl, org.jsoup.parser.Parser.xmlParser())
+            val link = xml.getAllElements().firstOrNull {
+                it.tag().localName().equals("link", true) && it.attr("rel").equals("next", true)
+            }
+            if (link != null) return link.attr("href").ifBlank { link.text() }
+        } catch (_: Exception) { }
+        return ""
     }
 
     private fun readBounded(input: java.io.InputStream, limit: Int): ByteArray {
