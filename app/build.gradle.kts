@@ -11,8 +11,8 @@ android {
         applicationId = "com.atlasosint.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 38
-        versionName = "0.38.0"
+        versionCode = 39
+        versionName = "0.39.0"
     }
 
     compileOptions {
@@ -26,6 +26,4 @@ android {
 }
 
 dependencies {
-    implementation("org.jsoup:jsoup:1.21.1")
-    testImplementation("junit:junit:4.13.2")
 }
