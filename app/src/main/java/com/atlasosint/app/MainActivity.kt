@@ -19,7 +19,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-private data class Source(val name: String, val url: String, val type: String, val enabled: Boolean = true)
+private data class Source(val name: String, val url: String, val type: String, val enabled: Boolean = true, val method: String = "GET", val headers: String = "", val body: String = "")
 private data class Entry(val title: String, val url: String, val source: String, val published: Long, val collected: Long)
 
 class MainActivity : Activity() {
@@ -128,16 +128,32 @@ class MainActivity : Activity() {
         }
         val type = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("自动识别", "RSS/Atom", "JSON/API", "JSONL/NDJSON", "XML", "HTML网页", "Sitemap", "CSV/TSV", "GeoJSON", "KML", "iCalendar/ICS", "纯文本", "公开文件链接"))
+                listOf("自动识别", "网站/HTML", "RSS/Atom", "REST/JSON API", "GraphQL API", "OData/JSON API", "SOAP/XML API", "JSON/API", "JSONL/NDJSON", "XML", "Sitemap", "CSV/TSV", "GeoJSON", "KML", "iCalendar/ICS", "SSE事件流", "纯文本", "公开文件链接"))
+        }
+        val method = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS"))
+        }
+        val headers = EditText(this).apply {
+            hint = "请求头（可选，每行一个：Authorization: Bearer …）"
+            minLines = 2
+            maxLines = 4
+        }
+        val body = EditText(this).apply {
+            hint = "请求正文（可选；GraphQL/POST JSON/XML 请求体）"
+            minLines = 3
+            maxLines = 6
         }
         box.addView(name); box.addView(url); box.addView(type)
+        box.addView(label("HTTP 方法", 12f, true)); box.addView(method)
+        box.addView(headers); box.addView(body)
         AlertDialog.Builder(this).setTitle("接入公开信息来源").setView(box)
             .setPositiveButton("保存") { _, _ ->
                 val n = name.text.toString().trim().ifBlank { url.text.toString().trim() }
                 val u = url.text.toString().trim()
                 if (u.startsWith("https://") || u.startsWith("http://")) {
                     if (sources.none { it.url == u }) {
-                        sources.add(Source(n, u, type.selectedItem.toString()))
+                        sources.add(Source(n, u, type.selectedItem.toString(), method = method.selectedItem.toString(), headers = headers.text.toString().trim(), body = body.text.toString()))
                         saveState(); renderSources()
                         statusText.text = "来源已保存：$n"
                     } else statusText.text = "该来源 URL 已存在"
@@ -155,7 +171,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, dp(6), 0, dp(6))
             }
-            row.addView(label("${s.name} · ${s.type}", 14f, true))
+            row.addView(label("${s.name} · ${s.type} · ${s.method}", 14f, true))
             row.addView(label(s.url, 11f))
             val state = label(if (s.enabled) "待采集" else "已停用", 11f)
             sourceViews[s.url] = state
@@ -232,20 +248,67 @@ class MainActivity : Activity() {
     private fun collect(source: Source): List<Entry> {
         val connection = (URL(source.url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 12000
-            readTimeout = 20000
+            readTimeout = if (source.type == "SSE事件流") 5000 else 20000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT/0.39 (public-source-collector)")
-            setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/json, application/xml, text/xml, text/html, */*")
+            requestMethod = source.method.uppercase(Locale.ROOT)
+            setRequestProperty("User-Agent", "ATLAS-OSINT/0.40 (public-source-collector)")
+            setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/json, application/xml, text/xml, text/html, text/event-stream, */*")
+            source.headers.lineSequence().filter { it.isNotBlank() }.forEach { line ->
+                val split = line.indexOf(':')
+                if (split > 0) {
+                    val key = line.substring(0, split).trim()
+                    val value = line.substring(split + 1).trim()
+                    if (key.isNotBlank() && value.isNotBlank() &&
+                        key.lowercase(Locale.ROOT) !in setOf("host", "content-length", "connection")) {
+                        setRequestProperty(key, value)
+                    }
+                }
+            }
+            if (source.body.isNotBlank()) {
+                if (requestMethod !in setOf("POST", "PUT", "DELETE")) {
+                    throw IllegalArgumentException("请求正文仅支持 POST、PUT、DELETE；请调整 HTTP 方法")
+                }
+                if (getRequestProperty("Content-Type").isNullOrBlank()) {
+                    setRequestProperty("Content-Type", if (source.type == "SOAP/XML API") "text/xml; charset=utf-8" else "application/json; charset=utf-8")
+                }
+                doOutput = true
+            }
         }
         try {
+            if (source.body.isNotBlank()) {
+                connection.outputStream.use { it.write(source.body.toByteArray(Charsets.UTF_8)) }
+            }
             val code = connection.responseCode
-            if (code !in 200..299) throw IllegalStateException("HTTP $code")
             val contentType = connection.contentType.orEmpty()
-            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            if (code !in 200..299) {
+                val detail = try { connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(240) }.orEmpty() } catch (_: Exception) { "" }
+                throw IllegalStateException("HTTP " + code + if (detail.isNotBlank()) " · " + detail else "")
+            }
+            if (source.type == "公开文件链接" || contentType.contains("application/pdf", true) ||
+                contentType.contains("officedocument", true) || contentType.contains("msword", true) ||
+                contentType.contains("octet-stream", true)) {
+                val fileName = URL(source.url).path.substringAfterLast('/').ifBlank { source.name }
+                val now = System.currentTimeMillis()
+                return listOf(Entry(fileName, source.url, source.name, now, now))
+            }
+            val body = if (source.type == "SSE事件流") {
+                val snapshot = StringBuilder()
+                val reader = connection.inputStream.bufferedReader(Charsets.UTF_8)
+                var linesRead = 0
+                while (linesRead < 500 && snapshot.length < 256000) {
+                    val line = try { reader.readLine() } catch (_: java.net.SocketTimeoutException) { break }
+                    if (line == null) break
+                    snapshot.append(line).append(10.toChar())
+                    linesRead++
+                }
+                snapshot.toString()
+            } else connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             if (body.isBlank()) throw IllegalStateException("HTTP $code，但响应正文为空")
             val parsed = parseSource(source, body)
-            if (parsed.isEmpty()) throw IllegalStateException("HTTP $code；正文 ${body.length} 字符；类型 $contentType；解析结果为零，请检查格式与字段")
-            return parsed
+            val discovered = if (source.type == "自动识别" || source.type == "网站/HTML") discoverLinkedSources(source, body, contentType) else emptyList()
+            val combined = (parsed + discovered).distinctBy { it.url }.take(1500)
+            if (combined.isEmpty()) throw IllegalStateException("HTTP $code；正文 ${body.length} 字符；类型 $contentType；未发现可识别记录或公开订阅入口")
+            return combined
         } finally { connection.disconnect() }
     }
 
@@ -271,21 +334,21 @@ class MainActivity : Activity() {
         // RSS 2.0, RSS 1.0/RDF, Atom, and Sitemap are XML feeds with
         // different element layouts. Match namespace-local names rather
         // than relying on a single CSS selector or a particular prefix.
-        if (type in setOf("RSS/Atom", "自动识别", "XML", "Sitemap")) {
+        if (type in setOf("RSS/Atom", "自动识别", "XML", "SOAP/XML API", "Sitemap")) {
             val all = xmlDoc.getAllElements()
             val sitemapMode = type == "Sitemap" ||
                 all.any { local(it) == "urlset" || local(it) == "sitemapindex" }
             val records = if (sitemapMode) {
                 all.filter { local(it) == "url" || local(it) == "sitemap" }
             } else {
-                all.filter { local(it) == "item" || local(it) == "entry" }
+                all.filter { local(it) in setOf("item", "entry", "record", "result", "entity", "feature") }
             }
 
             records.forEach { node ->
                 val title = firstText(node, setOf("title", "name", "headline"))
                 val summary = firstText(node, setOf("description", "summary", "subtitle"))
                 val linkElement = node.getAllElements().firstOrNull {
-                    it !== node && local(it) == "link"
+                    it !== node && local(it) in setOf("link", "url", "uri", "permalink", "html_url")
                 }
                 val rawLink = if (linkElement == null) "" else
                     linkElement.attr("href").ifBlank { linkElement.text() }
@@ -315,17 +378,42 @@ class MainActivity : Activity() {
             }
         }
 
-        if (type == "JSON/API" || (type == "自动识别" && out.isEmpty() &&
+        if (type in setOf("JSON/API", "REST/JSON API", "GraphQL API", "OData/JSON API") || (type == "自动识别" && out.isEmpty() &&
                 (body.trimStart().startsWith("{") || body.trimStart().startsWith("[")))) {
             collectJson(JSONTokenerCompat.parse(body), source, now, out)
         }
-        if (type == "网页" || type == "HTML网页" ||
-            (type == "自动识别" && out.isEmpty() && !body.trimStart().startsWith("<"))) {
-            Jsoup.parse(body, source.url).select("a[href]").forEach { a ->
+        if (type == "网页" || type == "HTML网页" || type == "网站/HTML" || type == "自动识别") {
+            val htmlDoc = Jsoup.parse(body, source.url)
+            htmlDoc.select("script[type=application/ld+json]").forEach { script ->
+                val json = script.data().ifBlank { script.html() }.trim()
+                if (json.startsWith("{") || json.startsWith("[")) {
+                    try { collectJson(JSONTokenerCompat.parse(json), source, now, out) } catch (_: Exception) { }
+                }
+            }
+            htmlDoc.select("a[href]").forEach { a ->
                 val href = a.absUrl("href")
                 val title = a.text().trim()
-                if (href.startsWith("http") && title.length > 12 && href != source.url) {
-                    out.add(Entry(title, href, source.name, now, now))
+                val filePath = href.substringBefore('?').lowercase(Locale.ROOT)
+                val publicDocument = Regex("\\.(pdf|doc|docx|xls|xlsx|ppt|pptx|odt|ods|odp|epub|csv|geojson|kml|ics)$").containsMatchIn(filePath)
+                if (href.startsWith("http") && (title.length > 12 || publicDocument) && href != source.url) {
+                    val label = title.ifBlank { a.attr("title") }.ifBlank { href.substringAfterLast('/').ifBlank { href } }
+                    out.add(Entry(label, href, source.name, now, now))
+                }
+            }
+        }
+        if (type == "SSE事件流") {
+            body.split(Regex("\\r?\\n\\r?\\n")).forEach { event ->
+                val data = event.lineSequence().filter { it.startsWith("data:") }
+                    .joinToString(10.toChar().toString()) { it.substringAfter(":").trim() }
+                val title = event.lineSequence().firstOrNull { it.startsWith("event:") }
+                    ?.substringAfter(":")?.trim().orEmpty()
+                val id = event.lineSequence().firstOrNull { it.startsWith("id:") }
+                    ?.substringAfter(":")?.trim().orEmpty()
+                val content = data.ifBlank { id }
+                if (content.isNotBlank() && content != "[DONE]") {
+                    val parsed = try { JSONTokenerCompat.parse(content) } catch (_: Exception) { null }
+                    if (parsed != null) collectJson(parsed, source, now, out)
+                    else out.add(Entry(title.ifBlank { content.take(160) }, source.url, source.name, now, now))
                 }
             }
         }
@@ -349,6 +437,26 @@ class MainActivity : Activity() {
                 }
             }
         }
+        if (type == "GeoJSON") {
+            try {
+                val root = JSONObject(body)
+                val features = root.optJSONArray("features")
+                if (root.optString("type") == "FeatureCollection" && features != null) {
+                    for (i in 0 until features.length()) {
+                        val feature = features.optJSONObject(i) ?: continue
+                        val properties = feature.optJSONObject("properties") ?: JSONObject()
+                        val title = properties.optString("title").ifBlank { properties.optString("name") }
+                            .ifBlank { feature.optString("id").ifBlank { "GeoJSON feature " + (i + 1) } }
+                        val link = properties.optString("url").ifBlank { properties.optString("link") }
+                            .ifBlank { source.url + "#feature-" + i }
+                        out.add(Entry(title, link, source.name, now, now))
+                    }
+                }
+            } catch (_: Exception) { }
+        }
+        if (type == "公开文件链接") {
+            out.add(Entry(URL(source.url).path.substringAfterLast('/').ifBlank { source.name }, source.url, source.name, now, now))
+        }
         if (type == "KML") {
             xmlDoc.getAllElements().filter { local(it) == "placemark" }.forEach { mark ->
                 val title = firstText(mark, setOf("name"))
@@ -371,13 +479,113 @@ class MainActivity : Activity() {
         return out.distinctBy { it.url }.take(500)
     }
 
+    /**
+     * Discover public feeds and sitemaps advertised by a user-supplied website.
+     * Discovery is deliberately bounded: at most 8 extra endpoints per site,
+     * same-site/subdomain URLs only, and no authentication or access-control bypass.
+     */
+    private fun discoverLinkedSources(source: Source, body: String, contentType: String): List<Entry> {
+        if (!contentType.contains("html", ignoreCase = true) &&
+            !body.contains("<html", ignoreCase = true) &&
+            !body.contains("<!doctype html", ignoreCase = true)) return emptyList()
+
+        val page = Jsoup.parse(body, source.url)
+        val rootHost = try { URL(source.url).host.lowercase(Locale.ROOT) } catch (_: Exception) { return emptyList() }
+        val candidates = linkedMapOf<String, String>()
+
+        fun addCandidate(raw: String, kind: String, allowExternal: Boolean = false) {
+            val value = raw.trim()
+            if (value.isBlank()) return
+            try {
+                val url = URL(URL(source.url), value)
+                val host = url.host.lowercase(Locale.ROOT)
+                if (url.protocol !in setOf("http", "https")) return
+                if (!allowExternal && host != rootHost && !host.endsWith(".$rootHost")) return
+                if (host == "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return
+                if (url.path.lowercase(Locale.ROOT).endsWith(".pdf")) return
+                candidates.putIfAbsent(url.toString(), kind)
+            } catch (_: Exception) { }
+        }
+
+        page.select("link[href]").forEach { link ->
+            val rel = link.attr("rel").lowercase(Locale.ROOT)
+            val mime = link.attr("type").lowercase(Locale.ROOT)
+            if (rel.contains("alternate") &&
+                (mime.contains("rss") || mime.contains("atom") || mime.contains("xml") || mime.contains("json"))) {
+                addCandidate(link.attr("href"), "自动识别", allowExternal = true)
+            }
+        }
+        page.select("a[href]").forEach { link ->
+            val href = link.attr("href")
+            val path = href.substringBefore("?").lowercase(Locale.ROOT)
+            if (path.contains("rss") || path.contains("atom") || path.contains("feed") ||
+                path.contains("sitemap")) {
+                addCandidate(href, if (path.contains("sitemap")) "Sitemap" else "自动识别", allowExternal = true)
+            }
+        }
+
+        listOf("/sitemap.xml", "/sitemap_index.xml", "/rss", "/feed", "/feed.xml").forEach {
+            addCandidate(it, if (it.contains("sitemap")) "Sitemap" else "自动识别")
+        }
+        val robotsUrl = try { URL(URL(source.url), "/robots.txt").toString() } catch (_: Exception) { "" }
+        if (robotsUrl.isNotBlank()) {
+            try {
+                val robotsConnection = URL(robotsUrl).openConnection() as HttpURLConnection
+                robotsConnection.connectTimeout = 4000
+                robotsConnection.readTimeout = 5000
+                robotsConnection.instanceFollowRedirects = true
+                robotsConnection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.40")
+                val robots = try {
+                    if (robotsConnection.responseCode in 200..299)
+                        robotsConnection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().take(200000) }
+                    else ""
+                } finally { robotsConnection.disconnect() }
+                Regex("(?im)^\\s*Sitemap:\\s*(https?://\\S+)").findAll(robots).forEach {
+                    addCandidate(it.groupValues[1], "Sitemap", allowExternal = true)
+                }
+            } catch (_: Exception) { }
+        }
+
+        val discovered = mutableListOf<Entry>()
+        candidates.entries.take(8).forEach { candidate ->
+            var connection: HttpURLConnection? = null
+            try {
+                connection = URL(candidate.key).openConnection() as HttpURLConnection
+                connection.connectTimeout = 5000
+                connection.readTimeout = 7000
+                connection.instanceFollowRedirects = true
+                connection.setRequestProperty("User-Agent", "ATLAS-OSINT/0.40 (public-source-discovery)")
+                connection.setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, application/json, text/xml, */*")
+                if (connection.responseCode in 200..299) {
+                    val text = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().take(1500000) }
+                    if (text.isNotBlank()) {
+                        val discoveredSource = source.copy(
+                            name = source.name + " · 自动发现",
+                            url = candidate.key,
+                            type = candidate.value
+                        )
+                        discovered.addAll(parseSource(discoveredSource, text))
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                connection?.disconnect()
+            }
+        }
+        return discovered.distinctBy { it.url }.take(1000)
+    }
+
     private fun collectJson(value: Any?, source: Source, now: Long, out: MutableList<Entry>) {
         when (value) {
             is JSONArray -> for (i in 0 until value.length()) collectJson(value.opt(i), source, now, out)
             is JSONObject -> {
-                val title = value.optString("title").ifBlank { value.optString("name") }
+                val title = value.optString("title").ifBlank { value.optString("headline") }.ifBlank { value.optString("name") }
                 val link = value.optString("url").ifBlank { value.optString("link") }
-                if (title.isNotBlank() && link.startsWith("http")) out.add(Entry(title, link, source.name, now, now))
+                    .ifBlank { value.optString("html_url") }.ifBlank { value.optString("web_url") }
+                    .ifBlank { value.optString("permalink") }.ifBlank { value.optString("@id") }
+                val dateText = value.optString("published_at").ifBlank { value.optString("published") }
+                    .ifBlank { value.optString("created_at") }.ifBlank { value.optString("date") }
+                if (title.isNotBlank() && link.startsWith("http")) out.add(Entry(title, link, source.name, parseDate(dateText, now), now))
                 val keys = value.keys()
                 while (keys.hasNext()) collectJson(value.opt(keys.next()), source, now, out)
             }
@@ -422,7 +630,7 @@ class MainActivity : Activity() {
 
     private fun saveState() {
         val sourceArray = JSONArray()
-        sources.forEach { sourceArray.put(JSONObject().put("name", it.name).put("url", it.url).put("type", it.type).put("enabled", it.enabled)) }
+        sources.forEach { sourceArray.put(JSONObject().put("name", it.name).put("url", it.url).put("type", it.type).put("enabled", it.enabled).put("method", it.method).put("headers", it.headers).put("body", it.body)) }
         val entryArray = JSONArray()
         entries.forEach { entryArray.put(JSONObject().put("title", it.title).put("url", it.url).put("source", it.source).put("published", it.published).put("collected", it.collected)) }
         getSharedPreferences("atlas_store", MODE_PRIVATE).edit()
@@ -435,7 +643,7 @@ class MainActivity : Activity() {
             val a = JSONArray(prefs.getString("sources", "[]"))
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)
-                sources.add(Source(o.optString("name"), o.optString("url"), o.optString("type"), o.optBoolean("enabled", true)))
+                sources.add(Source(o.optString("name"), o.optString("url"), o.optString("type"), o.optBoolean("enabled", true), o.optString("method", "GET"), o.optString("headers", ""), o.optString("body", "")))
             }
             val e = JSONArray(prefs.getString("entries", "[]"))
             for (i in 0 until e.length()) {
