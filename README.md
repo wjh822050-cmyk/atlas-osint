@@ -21,6 +21,8 @@ Only CNA's official Traditional Chinese RSS service is configured. All 11 catego
 ## Included behavior
 
 - Manual refresh of all 11 feeds, showing per-feed completion and success/failure counts.
+- Bounded scheduler designed for up to 1,000 configured source tasks per batch: 12 simultaneous network requests globally, with at most 4 requests to the same host; remaining tasks wait in a bounded queue. This avoids launching 1,000 sockets/threads on a phone or overwhelming a single publisher.
+- Current CNA configuration contains 11 real official RSS category feeds. The 1,000-task capacity is an engine limit, not a claim that 1,000 CNA feeds exist.
 - RSS/Atom parsing for headlines, feed-provided summaries, original article URLs, GUIDs and publication dates.
 - Deduplication, newest-first timeline, local persistence, and opening the original report in the browser.
 - No unrelated sources, AI, rating, login, or background collection.
