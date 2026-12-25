@@ -2,611 +2,448 @@ package com.atlasosint.app
 
 import android.app.Activity
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
-import android.widget.*
-import org.json.JSONArray
-import org.json.JSONObject
-import org.xmlpull.v1.XmlPullParserFactory
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
-import org.jsoup.Jsoup
-import org.jsoup.nodes.Element
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 
-private data class Feed(val kind: String, val url: String)
-private data class Source(val name: String, val feeds: List<Feed>, val topicOnly: Boolean = false)
-private data class Story(val title: String, val summary: String, val source: String, val url: String, val date: String) {
-    fun json() = JSONObject().put("t", title).put("s", summary).put("n", source).put("u", url).put("d", date)
-    companion object { fun read(o: JSONObject) = Story(o.optString("t"), o.optString("s"), o.optString("n"), o.optString("u"), o.optString("d")) }
-}
+private data class ProcessStage(
+    val title: String,
+    val english: String,
+    val purpose: String,
+    val actions: List<String>,
+    val input: String,
+    val output: String,
+    val gate: String
+)
 
 class MainActivity : Activity() {
-    private val pool = Executors.newFixedThreadPool(8)
-    private val ui = Handler(Looper.getMainLooper())
-    private val prefs by lazy { getSharedPreferences("taiwan_timeline", MODE_PRIVATE) }
-    private val stories = LinkedHashMap<String, Story>()
-    private val states = LinkedHashMap<String, String>()
-    private var busy = false
-    private var status: TextView? = null
-    private var progress: ProgressBar? = null
-    private var progressLabel: TextView? = null
-    private var list: LinearLayout? = null
-    // Rebuilt source catalogue: dedicated Taiwan Strait sources plus regional primary sources.
-    // Generic institutional feeds are strictly filtered for explicit Taiwan/cross-strait references.
-    private val sources = listOf(
-        Source("台湾国防部·共军动态", listOf(
-            Feed("CSV", "https://taiwanstraitwatch.org/data/daily.csv"),
-            Feed("HTML", "https://www.mnd.gov.tw/news/plaactlist"),
-            Feed("HTML", "https://www.mnd.gov.tw/en/news/PlaactList")
-        ), true),
-        Source("台湾海巡署", listOf(
-            Feed("RSS", "https://www.cga.gov.tw/GipOpen/wSite/rss?ctNode=650&mp=999"),
-            Feed("RSS", "https://www.cga.gov.tw/GipOpen/wSite/rss?ctNode=10198&mp=999")
-        )),
-        Source("台湾总统府", listOf(Feed("RSS", "https://english.president.gov.tw/RSSNEWS.aspx"))),
-        Source("台湾陆委会·两岸事务", listOf(
-            Feed("RSS", "https://www.mac.gov.tw/OpenData.aspx?SN=02BEEFEAF49A5225")
-        ), true),
-        Source("台湾外交部·声明回应", listOf(
-            Feed("RSS", "https://en.mofa.gov.tw/OpenData.aspx?SN=E57623EED610E7DF")
-        )),
-        Source("台湾外交部·新闻稿", listOf(
-            Feed("RSS", "https://en.mofa.gov.tw/OpenData.aspx?SN=3273AA376FB01416")
-        )),
-        Source("台湾海洋委员会", listOf(
-            Feed("HTML", "https://www.oac.gov.tw/en/home.jsp?id=247&parentpath=0,246")
-        )),
-        Source("台湾国防安全研究院 INDSR", listOf(
-            Feed("HTML", "https://indsr.org.tw/en/focus?uid=7&pid=2964&typeid=42"),
-            Feed("HTML", "https://indsr.org.tw/en/informationlist?uid=7")
-        )),
-        Source("台湾港务公司·跨海峡航线预报", listOf(
-            Feed("CSV", "https://tpapim-es.twport.com.tw:8065/v1.0/TcsNetOpenApi/GetForecastData?fid=23")
-        ), true),
-        Source("中国国防部·东部战区", listOf(
-            Feed("HTML", "https://www.mod.gov.cn/gfbw/wzll/dbzq/index.html"),
-            Feed("HTML", "https://www.mod.gov.cn/gfbw/qwfb/index.html")
-        )),
-        Source("中国国台办", listOf(
-            Feed("HTML", "https://www.gwytb.gov.cn/xwdt/xwfb/wyly/")
-        ), true),
-        Source("中国外交部·发言人谈话", listOf(
-            Feed("HTML", "https://www.mfa.gov.cn/eng/xw/fyrbt/")
-        )),
-        Source("中国海警局", listOf(
-            Feed("HTML", "https://www.ccg.gov.cn/")
-        )),
-        Source("日本防卫省", listOf(
-            Feed("HTML", "https://www.mod.go.jp/en/press-release/"),
-            Feed("HTML", "https://www.mod.go.jp/j/press/")
-        )),
-        Source("日本统合幕僚监部", listOf(
-            Feed("HTML", "https://www.mod.go.jp/js/press/index-en.html")
-        )),
-        Source("日本外务省", listOf(
-            Feed("HTML", "https://www.mofa.go.jp/press/release/index.html")
-        )),
-        Source("日本海上保安厅", listOf(
-            Feed("HTML", "https://www.kaiho.mlit.go.jp/info/kouhou/")
-        )),
-        Source("美国国防部·War.gov", listOf(
-            Feed("HTML", "https://www.war.gov/News/Releases/"),
-            Feed("HTML", "https://www.war.gov/News/Press-Products/")
-        )),
-        Source("美国印太司令部", listOf(
-            Feed("HTML", "https://www.pacom.mil/Media/Press-Releases-and-Readouts/")
-        )),
-        Source("美国海军·台湾专题", listOf(
-            Feed("HTML", "https://www.navy.mil/Press-Office/Press-Releases/Tag/192163/taiwan/")
-        )),
-        Source("美国第七舰队", listOf(
-            Feed("HTML", "https://www.c7f.navy.mil/Media/News/")
-        )),
-        Source("美国国务院·东亚太平洋", listOf(
-            Feed("RSS", "https://www.state.gov/rss-feed/east-asia-and-the-pacific/feed/"),
-            Feed("RSS", "https://www.state.gov/rss-feed/department-press-briefings/feed/")
-        )),
-        Source("美国国防安全合作局·对台军售", listOf(
-            Feed("HTML", "https://www.dsca.mil/press-media/major-arms-sales")
-        )),
-        Source("菲律宾外交部", listOf(
-            Feed("HTML", "https://dfa.gov.ph/dfa-news")
-        )),
-        Source("菲律宾国防部", listOf(
-            Feed("HTML", "https://www.dnd.gov.ph/press-releases")
-        )),
-        Source("菲律宾武装部队", listOf(
-            Feed("HTML", "https://www.afp.mil.ph/news")
-        )),
-        Source("菲律宾海岸警卫队", listOf(
-            Feed("HTML", "https://coastguard.gov.ph/")
-        )),
-        Source("菲律宾西菲律宾海国家工作组公开声明", listOf(
-            Feed("HTML", "https://pia.gov.ph/press-release/")
-        )),
-        Source("澳大利亚外交贸易部", listOf(
-            Feed("HTML", "https://www.dfat.gov.au/news/media-release"),
-            Feed("HTML", "https://www.dfat.gov.au/geo/taiwan/australia-taiwan-relationship")
-        )),
-        Source("澳大利亚国防部", listOf(
-            Feed("HTML", "https://www.defence.gov.au/news-events/releases")
-        )),
-        Source("英国政府·台湾相关公告", listOf(
-            Feed("HTML", "https://www.gov.uk/search/news?keywords=Taiwan")
-        )),
-        Source("欧盟对外行动署", listOf(
-            Feed("HTML", "https://www.eeas.europa.eu/eeas/press-corner_en")
-        )),
-        Source("加拿大环球事务部", listOf(
-            Feed("HTML", "https://www.canada.ca/en/global-affairs/news.html")
-        )),
-        Source("中央社 CNA", listOf(
-            Feed("RSS", "https://feeds.feedburner.com/rsscna/mainland"),
-            Feed("RSS", "https://feeds.feedburner.com/rsscna/intworld"),
-            Feed("HTML", "https://www.cna.com.tw/")
-        )),
-        Source("Focus Taiwan·中央社英文版", listOf(
-            Feed("HTML", "https://focustaiwan.tw/")
-        )),
-        Source("Reuters·台湾", listOf(
-            Feed("HTML", "https://www.reuters.com/world/taiwan/")
-        )),
-        Source("美联社 AP·台湾", listOf(
-            Feed("HTML", "https://apnews.com/hub/taiwan")
-        )),
-        Source("台湾新闻 Taiwan News", listOf(
-            Feed("HTML", "https://www.taiwannews.com.tw/en/tag/Taiwan")
-        )),
-        Source("台北时报 Taipei Times", listOf(
-            Feed("HTML", "https://www.taipeitimes.com/News/taiwan")
-        )),
-        Source("南华早报·台湾", listOf(
-            Feed("HTML", "https://www.scmp.com/topics/taiwan")
-        )),
-        Source("BBC·亚洲新闻", listOf(
-            Feed("RSS", "https://feeds.bbci.co.uk/news/world/asia/rss.xml")
-        )),
-        Source("Nikkei Asia·台湾", listOf(
-            Feed("HTML", "https://asia.nikkei.com/Spotlight/Taiwan")
-        )),
-        Source("Al Jazeera·台湾", listOf(
-            Feed("HTML", "https://www.aljazeera.com/tag/taiwan/")
-        )),
-        Source("DW·亚洲", listOf(
-            Feed("HTML", "https://www.dw.com/en/asia/s-12756")
-        )),
-        Source("France 24·亚太", listOf(
-            Feed("HTML", "https://www.france24.com/en/asia-pacific/")
-        )),
-        Source("CSIS ChinaPower·台湾", listOf(
-            Feed("HTML", "https://chinapower.csis.org/tag/taiwan/"),
-            Feed("HTML", "https://www.csis.org/regions/asia/taiwan")
-        )),
-        Source("RAND·台湾专题", listOf(
-            Feed("HTML", "https://www.rand.org/topics/taiwan.html")
-        )),
-        Source("Taiwan Security Monitor·Substack", listOf(
-            Feed("RSS", "https://taiwansecuritymonitor.substack.com/feed")
-        ), true),
-        Source("Taiwan Security Monitor·研究主页", listOf(
-            Feed("HTML", "https://tsm.schar.gmu.edu/")
-        ), true),
-        Source("Taiwan Strait Risk Report", listOf(
-            Feed("HTML", "https://taiwanrisk.com/")
-        ), true),
-        Source("美国海军学会 USNI·台湾海峡", listOf(
-            Feed("RSS", "https://news.usni.org/tag/taiwan-strait/feed"),
-            Feed("HTML", "https://news.usni.org/tag/taiwan")
-        ), true),
-        Source("澳大利亚战略政策研究所 ASPI", listOf(
-            Feed("HTML", "https://www.aspistrategist.org.au/tag/taiwan/")
-        )),
-        Source("美国外交关系协会 CFR·台湾冲突追踪", listOf(
-            Feed("HTML", "https://www.cfr.org/global-conflict-tracker/conflict/confrontation-over-taiwan/alerts")
-        ), true),
-        Source("Lowy Institute·台湾研究", listOf(
-            Feed("HTML", "https://www.lowyinstitute.org/the-interpreter?keywords=Taiwan")
-        )),
-        Source("The Diplomat·台湾专题", listOf(
-            Feed("HTML", "https://thediplomat.com/tag/taiwan/")
-        )),
-        Source("Brookings·台湾专题", listOf(
-            Feed("HTML", "https://www.brookings.edu/topic/taiwan/")
-        ))
+
+    private val ink = Color.rgb(27, 39, 57)
+    private val muted = Color.rgb(102, 115, 134)
+    private val accent = Color.rgb(39, 91, 145)
+    private val pageColor = Color.rgb(245, 247, 250)
+
+    private val stages = listOf(
+        ProcessStage(
+            "情报需求接收", "DIRECTION & REQUIREMENTS",
+            "把用户要解决的问题转成明确、可管理的情报任务。",
+            listOf(
+                "记录任务背景、决策需求和希望解决的问题。",
+                "明确目标对象、地理范围、时间范围及观察期限。",
+                "设置优先级、交付对象、更新频率和产品形式。",
+                "形成核心情报问题（PIR / Key Intelligence Questions）。"
+            ),
+            "用户问题、背景材料、目标范围、时间边界、决策用途。",
+            "结构化任务卡、核心情报问题、任务优先级和交付要求。",
+            "问题必须明确到可以判断需要什么信息才能回答，不能只写宽泛主题。"
+        ),
+        ProcessStage(
+            "需求分析与拆解", "REQUIREMENTS ANALYSIS",
+            "把核心问题拆成可搜集、可验证、可持续跟踪的子问题。",
+            listOf(
+                "将核心情报问题拆分为具体子问题和信息需求。",
+                "为每项需求定义可观察指标、相关事件和时间窗口。",
+                "列出待验证假设、替代解释及已知信息缺口。",
+                "标注每项需求的重要性、时效性和证据要求。"
+            ),
+            "核心情报问题、现有证据、已知事实、用户约束。",
+            "子问题清单、搜集需求（Collection Requirements）、指标与信息缺口。",
+            "每项搜集需求都必须对应一个具体问题或指标，避免无目标采集。"
+        ),
+        ProcessStage(
+            "搜集计划与来源配置", "COLLECTION PLANNING",
+            "为每项搜集需求匹配合适的公开信息门类、来源和获取路径。",
+            listOf(
+                "按需求匹配官方、媒体、研究、地理空间、海空交通等来源类型。",
+                "优先原始发布者和结构化公开数据，并安排独立来源交叉验证。",
+                "按可用性选择获取路径：官方 API / 开放数据 → RSS / Atom → 官方网页或公开文件。",
+                "定义语言、更新频率、时间范围、失败重试和替代来源。",
+                "记录来源相关性、访问方式、使用限制和验证状态。"
+            ),
+            "搜集需求、指标、时间范围、合法访问条件和来源目录。",
+            "搜集矩阵、来源清单、接口优先级、更新计划及备用路径。",
+            "来源必须能解释其与情报需求的关系；不能仅因可访问就纳入任务。"
+        ),
+        ProcessStage(
+            "公开信息采集", "COLLECTION",
+            "按照搜集计划获取合法公开信息，并留下可审计的采集记录。",
+            listOf(
+                "按连接器和来源建立任务队列，支持并行、限速和故障隔离。",
+                "逐项记录请求、响应、实际提取条数、耗时和失败原因。",
+                "对超时、限流、格式变化设置有限重试及降级路径。",
+                "保存原始链接、发布时间、采集时间、来源标识和原始内容。",
+                "只有真正提取到符合需求的信息才计为内容采集成功。"
+            ),
+            "已批准的搜集计划、来源连接器、时间范围和采集策略。",
+            "原始公开资料、来源日志、采集进度、失败清单和覆盖情况。",
+            "HTTP 200 或网页可打开不等于采集成功；必须验证实际内容和需求相关性。"
+        ),
+        ProcessStage(
+            "处理与利用", "PROCESSING & EXPLOITATION",
+            "把不同格式、语言和来源的信息整理成统一、可追溯的证据记录。",
+            listOf(
+                "解析网页、RSS / Atom、JSON、CSV、PDF及其他获准公开格式。",
+                "保留原文并提供翻译，统一时区、日期、语言和字段格式。",
+                "进行精确去重与近似重复识别，保留转载关系。",
+                "识别人名、机构、地点、装备、事件及其时间关联。",
+                "保留原始材料、引用片段、来源链接和处理过程。"
+            ),
+            "原始资料、采集日志、内容元数据和解析规则。",
+            "标准化证据记录、事件候选、实体索引、重复关系和处理异常。",
+            "任何整理结果都必须能回溯原始材料；翻译和摘要不得覆盖原文。"
+        ),
+        ProcessStage(
+            "分析与研判", "ANALYSIS & PRODUCTION",
+            "围绕情报问题组织证据，形成有依据且明确区分事实与判断的分析。",
+            listOf(
+                "建立事件时间线、参与方关系、地理关联和变化趋势。",
+                "对重要事实进行多来源交叉验证，识别来源依赖和矛盾信息。",
+                "比较竞争性假设，记录支持证据、反证和替代解释。",
+                "区分已证实事实、来源陈述、分析判断和未知事项。",
+                "说明判断依据、置信程度、关键假设和信息缺口。"
+            ),
+            "标准化证据、核心问题、事件关联、指标变化和分析假设。",
+            "分析记录、事件时间线、证据矩阵、判断及待解决的信息缺口。",
+            "结论必须有证据链；不能把单一来源陈述或推测写成已证实事实。"
+        ),
+        ProcessStage(
+            "情报产品与分发", "DISSEMINATION",
+            "将分析结果转换为适合不同使用场景的可追溯产品。",
+            listOf(
+                "生成执行摘要、专题报告、事件时间线和定期简报。",
+                "按用户需求组织事实、分析判断、影响、风险和未知事项。",
+                "为关键结论附原始来源、引用位置和证据关联。",
+                "注明时间截点、范围限制、置信程度和信息缺口。",
+                "按任务需要导出、归档或向指定使用者分发。"
+            ),
+            "分析记录、证据矩阵、任务交付要求和报告模板。",
+            "带引用的简报、专题报告、事件报告、预警记录和归档版本。",
+            "读者必须能够区分事实与判断，并能从结论追溯到公开来源。"
+        ),
+        ProcessStage(
+            "持续监测与反馈", "MONITORING & FEEDBACK",
+            "根据已定义指标持续发现变化，并将新信息反馈到下一轮任务。",
+            listOf(
+                "为重点指标、对象和事件建立监测清单及变化阈值。",
+                "按时效和来源能力安排刷新周期与增量采集。",
+                "发现新事件、指标变化、来源中断或证据冲突时生成提示。",
+                "定期复核搜集覆盖、来源质量和未解决的信息缺口。",
+                "根据新情况调整问题、优先级、来源计划和报告。"
+            ),
+            "持续监测指标、既有证据、事件基线、刷新计划和预警规则。",
+            "变化记录、监测简报、预警提示、更新后的需求和搜集计划。",
+            "每次变化都要保留前后证据与时间；监测结果必须能反馈到具体情报问题。"
+        )
     )
 
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); load(); home() }
-    override fun onDestroy() { pool.shutdownNow(); super.onDestroy() }
-    private fun txt(s: String, size: Float = 14f, color: Int = 0xFF253047.toInt()) = TextView(this).apply { text=s; textSize=size; setTextColor(color); setPadding(0,7,0,7) }
-    private fun page() = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(24,18,24,18); setBackgroundColor(0xFFF7F8FA.toInt()) }
+    private val sourceDisciplines = listOf(
+        "政府与外交" to "政府公告、外交声明、议会记录、法律法规和官方数据。",
+        "国防与安全" to "国防部门、军方公开发布、海警、演训通报和安全政策文件。",
+        "新闻与媒体" to "国际通讯社、区域媒体、地方媒体及多语言报道。",
+        "海事与港口" to "公开船舶数据、港口公告、航线动态和海事安全信息。",
+        "航空与交通" to "公开航班数据、机场公告、航行通告和运输运行信息。",
+        "地理空间与环境" to "合法公开的卫星影像、地图、天气、海况和灾害数据。",
+        "经济与基础设施" to "贸易、能源、供应链、港口、电信和关键基础设施公开资料。",
+        "研究与学术" to "智库报告、大学研究、论文、调查和专业数据库。",
+        "公共社交信息" to "公开社交媒体、公开论坛、公开声明和可访问的现场资料。",
+        "公共记录与企业" to "法院公告、企业登记、采购招标、统计和监管文件。",
+        "人道与应急" to "灾害通报、救援信息、民防公告和人道组织公开资料。"
+    )
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = ink
+        window.navigationBarColor = ink
+        // Remove the previous news timeline cache. This shell does not load or retain collected stories.
+        getSharedPreferences("taiwan_timeline", MODE_PRIVATE).edit().clear().apply()
+        home()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun rounded(color: Int, radius: Int = 16): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+        }
+
+    private fun page(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(18), dp(18), dp(18), dp(28))
+        setBackgroundColor(pageColor)
+    }
+
+    private fun show(content: LinearLayout) {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            addView(content, ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        setContentView(scroll)
+    }
+
+    private fun label(
+        parent: LinearLayout,
+        value: String,
+        size: Float = 14f,
+        color: Int = ink,
+        bold: Boolean = false,
+        bottom: Int = 8
+    ): TextView {
+        val view = TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(0, 0, 0, dp(bottom))
+            gravity = Gravity.START
+        }
+        parent.addView(view)
+        return view
+    }
+
+    private fun panel(parent: LinearLayout, color: Int = Color.WHITE): LinearLayout {
+        val view = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(8))
+            background = rounded(color)
+        }
+        parent.addView(view, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) })
+        return view
+    }
+
+    private fun action(
+        parent: LinearLayout,
+        title: String,
+        onClick: () -> Unit,
+        primary: Boolean = true
+    ) {
+        val view = TextView(this).apply {
+            text = title
+            textSize = 14f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            setTextColor(if (primary) Color.WHITE else accent)
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = rounded(if (primary) accent else Color.rgb(231, 238, 246), 12)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+        parent.addView(view, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(10) })
+    }
+
+    private fun section(parent: LinearLayout, title: String, body: String) {
+        val box = panel(parent)
+        label(box, title, 15f, ink, true, 6)
+        label(box, body, 13f, muted, false, 2)
+    }
+
+    private fun bulletList(parent: LinearLayout, items: List<String>) {
+        items.forEach { item ->
+            label(parent, "•  $item", 13f, ink, false, 9)
+        }
+    }
+
+    private fun header(parent: LinearLayout, eyebrow: String, title: String, description: String) {
+        val box = panel(parent, ink)
+        label(box, eyebrow, 10f, Color.rgb(174, 197, 221), true, 9)
+        label(box, title, 25f, Color.WHITE, true, 8)
+        label(box, description, 13f, Color.rgb(220, 228, 238), false, 8)
+    }
 
     private fun home() {
-        val p=page().apply { gravity=Gravity.CENTER }
-        p.addView(txt("ATLAS OSINT",26f)); p.addView(txt("公开信息时间线",16f,0xFF596579.toInt()))
-        p.addView(txt("台海局势",20f,0xFF245A9A.toInt()).apply { gravity=Gravity.CENTER; setPadding(28,28,28,28); setOnClickListener { messages() } })
-        setContentView(p)
-    }
-
-    private fun messages() {
-        val p=page()
-        p.addView(txt("‹ 返回首页",14f,0xFF245A9A.toInt()).apply { setOnClickListener { home() } })
-        p.addView(txt("台海局势 · 消息列表",22f))
-        p.addView(txt("内置 " + sources.size + " 个来源 · API/结构化数据优先 → RSS/Atom → 网页解析",12f,0xFF687386.toInt()))
-        p.addView(Button(this).apply { text=if (busy) "正在刷新…" else "高速刷新"; isEnabled=!busy; setOnClickListener { refresh() } })
-        status=txt(if (busy) "正在采集…" else "已保存 " + stories.size + " 条消息",13f); p.addView(status)
-        progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply { max=sources.size; progress=states.size }; p.addView(progress)
-        progressLabel=txt("来源进度：" + states.size + "/" + sources.size,12f); p.addView(progressLabel)
-        val sc=ScrollView(this); list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }; sc.addView(list)
-        p.addView(sc,LinearLayout.LayoutParams(-1,0,1f)); setContentView(p)
-        render()
-        if (!busy && stories.isEmpty() && states.isEmpty()) refresh()
-    }
-
-    private fun load() {
-        // Remove the previous source catalogue's cached timeline once, so retired sources do not remain visible.
-        if (prefs.getInt("source_catalog_version", 0) < 3) {
-            stories.clear()
-            states.clear()
-            prefs.edit().remove("stories").putInt("source_catalog_version", 3).apply()
-            return
-        }
-        try { val a=JSONArray(prefs.getString("stories","[]")); for(i in 0 until a.length()) { val s=Story.read(a.getJSONObject(i)); stories[key(s)]=s } } catch (_:Exception) {}
-        trimStories()
-    }
-    private fun trimStories() {
-        val kept = stories.values.groupBy { it.source }.values
-            .flatMap { group -> group.sortedByDescending { dateEpoch(it.date) }.take(60) }
-            .sortedByDescending { dateEpoch(it.date) }.take(2000)
-        stories.clear()
-        kept.forEach { stories[key(it)] = it }
-    }
-    private fun save() { trimStories(); val a=JSONArray(); stories.values.forEach { a.put(it.json()) }; prefs.edit().putString("stories",a.toString()).apply() }
-    private fun key(s:Story)=if(s.url.isNotBlank()) s.url.trim().lowercase() else (s.source+"|"+s.title).lowercase()
-
-    private fun refresh() {
-        if(busy) return
-        busy=true; states.clear(); messages()
-        val done=AtomicInteger(0)
-        sources.forEach { src -> pool.execute {
-            val result=collect(src)
-            ui.post {
-                result.first.forEach { stories[key(it)]=it }; states[src.name]=result.second; save()
-                val n=done.incrementAndGet(); progress?.progress=n; progressLabel?.text="来源进度："+n+"/"+sources.size
-                status?.text="完成 "+n+"/"+sources.size+" 个来源 · 已保存 "+stories.size+" 条"
-                render()
-                if(n==sources.size) { busy=false; status?.text="本轮刷新完成 · "+states.values.count { it.startsWith("成功") }+" 个来源成功 · 共 "+stories.size+" 条"; messages() }
-            }
-        } }
-    }
-
-    private fun collect(src:Source):Pair<List<Story>,String> {
-        val all = mutableListOf<Story>()
-        val errors = mutableListOf<String>()
-        val feedResults = mutableListOf<String>()
-        for (feed in src.feeds) {
-            try {
-                val raw = get(feed.url)
-                val found = when {
-                    feed.kind == "CSV" && (raw.trimStart().startsWith("{") || raw.trimStart().startsWith("[")) -> jsonFeed(raw, src, feed.url, src.topicOnly)
-                    feed.kind == "CSV" -> csv(raw, src, feed.url, src.topicOnly)
-                    feed.kind == "RSS" || raw.trimStart().startsWith("<?xml") || raw.trimStart().startsWith("<rss") || raw.trimStart().startsWith("<feed") -> rss(raw, src, feed.url, src.topicOnly)
-                    feed.kind == "JSON" || raw.trimStart().startsWith("{") || raw.trimStart().startsWith("[") -> jsonFeed(raw, src, feed.url, src.topicOnly)
-                    else -> html(raw, src, feed.url, src.topicOnly)
-                }
-                all.addAll(found)
-                feedResults.add(feed.kind + ":" + found.size)
-                if (found.isEmpty()) errors.add(feed.url + "：页面可访问，但没有提取到相关报道")
-            } catch (e: Exception) {
-                val reason = e.message ?: e.javaClass.simpleName
-                errors.add(feed.url + "：" + reason)
-                feedResults.add(feed.kind + ":失败")
-            }
-        }
-        val unique = all.distinctBy { key(it) }.take(160)
-        return if (unique.isNotEmpty()) {
-            val suffix = if (errors.isEmpty()) "" else "；另有 " + errors.size + " 个接口未取得报道"
-            Pair(unique, "成功 · " + unique.size + " 条 · " + feedResults.joinToString("，") + suffix)
-        } else {
-            Pair(emptyList(), "失败 · " + (errors.firstOrNull() ?: "所有接口均未提取到相关报道") + " · " + feedResults.joinToString("，"))
-        }
-    }
-
-        private fun get(address:String):String {
-        val c=URL(address).openConnection() as HttpURLConnection
-        c.requestMethod="GET"; c.connectTimeout=9000; c.readTimeout=12000; c.instanceFollowRedirects=true
-        c.setRequestProperty("User-Agent","ATLAS-OSINT/1.0"); c.setRequestProperty("Accept","application/rss+xml, application/atom+xml, application/json, text/csv, text/html, */*")
-        try { val code=c.responseCode; if(code !in 200..299) throw IllegalStateException("HTTP "+code); return c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() } } finally { c.disconnect() }
-    }
-
-    private fun csv(body:String,src:Source,feed:String,topicOnly:Boolean):List<Story> {
-        val lines=body.lineSequence().filter { it.isNotBlank() }.toList()
-        if(lines.size<2) return emptyList()
-        val h=splitCsv(lines[0]).map { it.trim().trim('"').lowercase() }
-        fun col(vararg names:String)=h.indexOfFirst { head -> names.any { head == it || head.contains(it) } }
-
-        // Taiwan Strait Watch daily military activity data.
-        val d=col("report_date")
-        if(d>=0) {
-            val air=col("pla_aircraft_sorties")
-            val cross=col("crossed_or_entered")
-            val ships=col("pla_navy_ships")
-            val official=col("official_ships")
-            val url=col("mnd_report_url")
-            return lines.drop(1).takeLast(30).mapNotNull { line ->
-                val row=splitCsv(line); if(row.size<=d) return@mapNotNull null
-                val date=row[d]
-                Story("台海周边军事活动数据 · "+date,
-                    "台湾国防部每日公开数据：军机架次 "+at(row,air)+"；越中线/进入防空识别区 "+at(row,cross)+"；解放军海军舰艇 "+at(row,ships)+"；公务船 "+at(row,official)+"。数据整理来源：Taiwan Strait Watch。",
-                    src.name, if(at(row,url).isBlank()) "https://taiwanstraitwatch.org/data/" else absolute(feed,at(row,url)), date)
-            }
-        }
-
-        // Public cross-strait ferry schedule dataset from Taiwan International Ports Corporation.
-        val ship=col("english ship name","chinese ship name","ship name")
-        val arrival=col("scheduled arrival date","arrival date")
-        val arrivalTime=col("scheduled arrival time","arrival time")
-        val departure=col("scheduled departure date","departure date")
-        val departureTime=col("scheduled departure time","departure time")
-        if(ship>=0 && (arrival>=0 || departure>=0)) {
-            return lines.drop(1).take(100).mapNotNull { line ->
-                val row=splitCsv(line)
-                val shipName=at(row,ship).ifBlank { "船名未提供" }
-                val arriveDate=if(arrival>=0) at(row,arrival) else ""
-                val arriveClock=if(arrivalTime>=0) at(row,arrivalTime) else ""
-                val departDate=if(departure>=0) at(row,departure) else ""
-                val departClock=if(departureTime>=0) at(row,departureTime) else ""
-                val arrive=listOf(arriveDate,arriveClock).filter { it.isNotBlank() && it!="—" }.joinToString(" ")
-                val depart=listOf(departDate,departClock).filter { it.isNotBlank() && it!="—" }.joinToString(" ")
-                if(arrive.isBlank() && depart.isBlank()) return@mapNotNull null
-                val summary="台湾港务公司公开跨海峡航线预报。船舶："+shipName+
-                    "；预计抵达："+arrive.ifBlank { "未提供" }+"；预计离港："+depart.ifBlank { "未提供" }+
-                    "；总吨位："+at(row,col("gross tonnage"))+"；泊位："+at(row,col("scheduled berth"))+
-                    "；备注："+at(row,col("remarks"))
-                Story("台北港跨海峡船舶预报 · "+shipName,summary,src.name,
-                    "https://data.gov.tw/en/datasets/161493",arrive.ifBlank { depart })
-            }
-        }
-        return emptyList()
-    }
-    private fun at(a:List<String>,i:Int)=if(i>=0&&i<a.size) a[i].trim() else "—"
-    private fun splitCsv(s:String):List<String> { val out=mutableListOf<String>(); val b=StringBuilder(); var q=false; var i=0; while(i<s.length){ val c=s[i]; if(c=='"'){ if(q&&i+1<s.length&&s[i+1]=='"'){b.append('"');i++}else q=!q }else if(c==','&&!q){out.add(b.toString());b.setLength(0)}else b.append(c);i++ };out.add(b.toString());return out }
-
-    private fun rss(body:String,src:Source,feed:String,topicOnly:Boolean):List<Story> {
-        val parser = XmlPullParserFactory.newInstance().newPullParser()
-        parser.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-        parser.setInput(body.reader())
-        val out = mutableListOf<Story>()
-        var inside = false
-        var field = ""
-        var title = StringBuilder()
-        var link = StringBuilder()
-        var desc = StringBuilder()
-        var date = StringBuilder()
-        var event = parser.eventType
-        while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-            when (event) {
-                org.xmlpull.v1.XmlPullParser.START_TAG -> {
-                    val name = (parser.name ?: "").substringAfter(':').lowercase()
-                    if (name == "item" || name == "entry") {
-                        inside = true
-                        field = ""
-                        title = StringBuilder()
-                        link = StringBuilder()
-                        desc = StringBuilder()
-                        date = StringBuilder()
-                    } else if (inside) {
-                        field = name
-                        if (name == "link" && link.isEmpty()) {
-                            val href = parser.getAttributeValue(null, "href")
-                            val rel = parser.getAttributeValue(null, "rel")
-                            if (!href.isNullOrBlank() && (rel.isNullOrBlank() || rel == "alternate")) link.append(href)
-                        }
-                    }
-                }
-                org.xmlpull.v1.XmlPullParser.TEXT, org.xmlpull.v1.XmlPullParser.CDSECT, org.xmlpull.v1.XmlPullParser.ENTITY_REF -> {
-                    if (inside) when (field) {
-                        "title" -> title.append(parser.text ?: "")
-                        "link" -> link.append(parser.text ?: "")
-                        "description", "summary", "content", "encoded" -> desc.append(parser.text ?: "")
-                        "pubdate", "published", "updated", "date", "issued" -> date.append(parser.text ?: "")
-                    }
-                }
-                org.xmlpull.v1.XmlPullParser.END_TAG -> {
-                    val name = (parser.name ?: "").substringAfter(':').lowercase()
-                    if (inside && (name == "item" || name == "entry")) {
-                        val t = clean(title.toString())
-                        val d = clean(desc.toString())
-                        if (t.length > 8 && relevant(t + " " + d, topicOnly)) {
-                            out.add(Story(t, d.take(1000), src.name, absolute(feed, link.toString().trim()), clean(date.toString())))
-                        }
-                        inside = false
-                        field = ""
-                    } else if (inside) field = ""
-                }
-            }
-            event = parser.nextToken()
-        }
-        return out.distinctBy { key(it) }.take(100)
-    }
-
-    private fun jsonFeed(body:String,src:Source,page:String,topicOnly:Boolean):List<Story> {
-        val out = mutableListOf<Story>()
-        try {
-            val trimmed = body.trim()
-            if (trimmed.startsWith("[")) collectJson(JSONArray(trimmed), src, page, out, topicOnly)
-            else collectJson(JSONObject(trimmed), src, page, out, topicOnly)
-        } catch (_: Exception) { }
-        return out.distinctBy { key(it) }.take(100)
-    }
-
-    private fun collectJson(value:Any,src:Source,page:String,out:MutableList<Story>,topicOnly:Boolean) {
-        when (value) {
-            is JSONArray -> for (i in 0 until value.length()) collectJson(value.opt(i) ?: continue, src, page, out, topicOnly)
-            is JSONObject -> {
-                val title = value.optString("headline").ifBlank { value.optString("title") }.ifBlank { value.optString("name") }
-                val description = value.optString("description").ifBlank { value.optString("summary") }.ifBlank { value.optString("abstract") }
-                val rawUrl = value.optString("url").ifBlank { value.optString("link") }
-                val date = value.optString("datePublished").ifBlank { value.optString("published").ifBlank { value.optString("date") } }
-                if (title.length > 8 && rawUrl.isNotBlank() && relevant(title + " " + description, topicOnly)) {
-                    out.add(Story(clean(title), clean(description).take(1000), src.name, absolute(page, rawUrl), clean(date)))
-                } else {
-                    val shipName=value.optString("EnglishShipName").ifBlank { value.optString("English Ship Name") }
-                        .ifBlank { value.optString("ChineseShipName") }.ifBlank { value.optString("Chinese Ship Name") }
-                    if(shipName.isNotBlank()) {
-                        val arrive=value.optString("ScheduledArrivalDate").ifBlank { value.optString("Scheduled Arrival Date") }+
-                            " "+value.optString("ScheduledArrivalTime").ifBlank { value.optString("Scheduled Arrival Time") }
-                        val depart=value.optString("ScheduledDepartureDate").ifBlank { value.optString("Scheduled Departure Date") }+
-                            " "+value.optString("ScheduledDepartureTime").ifBlank { value.optString("Scheduled Departure Time") }
-                        val details="台湾港务公司公开跨海峡航线预报。船舶："+shipName+
-                            "；预计抵达："+arrive+"；预计离港："+depart+
-                            "；总吨位："+value.optString("GrossTonnage")+"；泊位："+value.optString("ScheduledBerth")+
-                            "；备注："+value.optString("Remarks")
-                        out.add(Story("台北港跨海峡船舶预报 · "+shipName,clean(details).take(1000),src.name,
-                            "https://data.gov.tw/en/datasets/161493",arrive))
-                    }
-                }
-                val keys = value.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    val child = value.opt(key)
-                    if (child is JSONObject || child is JSONArray) collectJson(child, src, page, out, topicOnly)
-                }
-            }
-        }
-    }
-
-        private fun html(body:String,src:Source,page:String,topicOnly:Boolean):List<Story> {
-        val doc = Jsoup.parse(body, page)
-        val out = LinkedHashMap<String,Story>()
-
-        fun add(titleRaw:String, summaryRaw:String, urlRaw:String, dateRaw:String) {
-            val title = clean(titleRaw)
-            val summary = clean(summaryRaw)
-            val url = absolute(page, urlRaw.trim())
-            if (title.length < 12 || !url.startsWith("http") || url == page || !relevant(title + " " + summary, topicOnly)) return
-            val story = Story(title, summary.take(1000), src.name, url, clean(dateRaw))
-            out[key(story)] = story
-        }
-
-        // Structured NewsArticle JSON-LD is usually more reliable than navigation links.
-        for (script in doc.select("script[type=application/ld+json]")) {
-            val raw = script.data().ifBlank { script.html() }
-            try {
-                val structured = mutableListOf<Story>()
-                if (raw.trimStart().startsWith("[")) collectJson(JSONArray(raw), src, page, structured, topicOnly)
-                else collectJson(JSONObject(raw), src, page, structured, topicOnly)
-                structured.forEach { out[key(it)] = it }
-            } catch (_: Exception) { }
-        }
-
-        // Prefer article containers and headings, then inspect remaining links as a fallback.
-        val anchors = doc.select("article a[href], main a[href], [role=main] a[href], h1 a[href], h2 a[href], h3 a[href], a[href]")
-        for (a in anchors) {
-            if (out.size >= 100) break
-            val rawTitle = a.attr("title").ifBlank { a.text() }
-            val dateInTitle = Regex("""(?:1\d{2}|20\d{2})[./-]\d{1,2}[./-]\d{1,2}""").find(rawTitle)
-            val title = if (dateInTitle != null) rawTitle.replace(dateInTitle.value, " ") else rawTitle
-            val href = a.absUrl("href")
-            val container = a.closest("article") ?: a.parent()
-            val summary = container?.selectFirst("p")?.text().orEmpty()
-            val date = container?.selectFirst("time[datetime]")?.attr("datetime")
-                ?.ifBlank { container.selectFirst("time")?.text().orEmpty() }
-                ?.ifBlank { dateInTitle?.value.orEmpty() }
-                ?: dateInTitle?.value.orEmpty()
-            add(title, summary, href, date)
-        }
-        return out.values.toList()
-    }
-
-        private fun clean(s:String) = Jsoup.parse(s).text().replace(Regex("""\s+"""), " ").trim()
-    private fun relevant(s:String,topicOnly:Boolean=false):Boolean {
-        if(topicOnly) return true
-        val v=s.lowercase()
-        val terms=listOf(
-            // Explicit Taiwan Strait and cross-strait security/political context.
-            "taiwan strait", "strait of taiwan", "cross-strait", "cross strait",
-            "china-taiwan", "china taiwan", "beijing-taipei", "taipei-beijing",
-            "taiwan military", "taiwan defense", "taiwan defence", "taiwan armed forces",
-            "taiwan navy", "taiwan air force", "taiwan coast guard", "taiwan arms",
-            "arms sales to taiwan", "taiwan blockade", "taiwan invasion", "taiwan contingency",
-            "taiwan independence", "taiwan reunification", "taiwan election", "taiwan president",
-            "taiwan relations", "taiwan policy", "taiwan affairs", "taiwan security",
-            "taiwan exercise", "around taiwan", "near taiwan", "east of taiwan",
-            "taiwan adiz", "air defense identification zone", "taiwan median line",
-            "pla aircraft taiwan", "pla drills around taiwan",
-            // Simplified/Traditional Chinese cross-strait terms.
-            "台海", "台湾海峡", "臺灣海峽", "台灣海峽", "两岸关系", "兩岸關係",
-            "两岸", "兩岸", "对台军售", "對台軍售", "东部战区", "東部戰區",
-            "台岛周边", "台島周邊", "台岛", "台島", "台独", "台獨", "反分裂",
-            "统一台湾", "統一台灣", "台海军演", "台海軍演", "台海演习", "台海演習",
-            "台湾军事", "臺灣軍事", "台灣軍事", "台湾防务", "臺灣防務", "台灣防務",
-            "台湾海巡", "台灣海巡", "金门海域", "金門海域", "马祖海域", "馬祖海域",
-            "金门", "金門", "马祖", "馬祖",
-            // Japanese and Korean topic terms.
-            "台湾有事", "台湾周辺", "台湾問題", "中台関係", "台湾防衛", "台湾軍",
-            "대만해협", "양안관계", "대만 군사", "중국 대만"
+        val root = page()
+        header(
+            root,
+            "PUBLIC-SOURCE INTELLIGENCE WORKBENCH",
+            "ATLAS OSINT",
+            "参照情报需求、搜集、处理、分析、分发与反馈循环定制的公开信息工作流程。"
         )
-        return terms.any { v.contains(it) }
-    }
-    private fun dateEpoch(value:String):Long {
-        if (value.isBlank()) return 0L
-        try { return java.time.Instant.parse(value).toEpochMilli() } catch (_:Exception) { }
-        try { return java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() } catch (_:Exception) { }
-        val roc = Regex("""^(\d{2,3})[./-](\d{1,2})[./-](\d{1,2})""").find(value.trim())
-        if (roc != null) {
-            val year = roc.groupValues[1].toIntOrNull() ?: 0
-            val month = roc.groupValues[2].toIntOrNull() ?: 0
-            val day = roc.groupValues[3].toIntOrNull() ?: 0
-            if (year in 1..200 && month in 1..12 && day in 1..31) {
-                return java.util.Calendar.getInstance().apply {
-                    set(year + 1911, month - 1, day, 12, 0, 0)
-                    set(java.util.Calendar.MILLISECOND, 0)
-                }.timeInMillis
-            }
-        }
-        val formats = listOf("EEE, dd MMM yyyy HH:mm:ss zzz", "dd MMM yyyy HH:mm:ss zzz", "yyyy-MM-dd HH:mm:ss", "yyyy.MM.dd", "MMM dd, yyyy")
-        for (format in formats) try { return SimpleDateFormat(format, Locale.US).parse(value)?.time ?: 0L } catch (_:Exception) { }
-        return 0L
-    }
 
-        private fun absolute(base:String,path:String)=try{URL(URL(base),path).toString()}catch(_:Exception){path}
+        val status = panel(root, Color.rgb(255, 248, 232))
+        label(status, "空壳模式 · 流程已配置", 15f, Color.rgb(128, 83, 24), true, 6)
+        label(
+            status,
+            "当前版本只保留流程、页面和导航。没有内置来源、网络采集、旧消息、自动评级或后台任务。",
+            12f, Color.rgb(116, 94, 65), false, 2
+        )
 
-    private fun render() {
-        val box = list ?: return
-        box.removeAllViews()
-        box.addView(txt("本轮来源状态 · " + states.size + "/" + sources.size, 17f))
-        sources.forEach { src ->
-            val st = states[src.name] ?: "等待刷新"
-            val color = if (st.startsWith("成功")) 0xFF28734A.toInt() else 0xFF9A5B32.toInt()
-            box.addView(txt(src.name + " · " + st, 12f, color))
-        }
-        box.addView(txt("消息时间线 · " + stories.size + " 条", 17f))
-        if (stories.isEmpty()) {
-            box.addView(txt("暂无匹配消息。先查看上方各来源的采集状态和失败原因。", 14f, 0xFF687386.toInt()))
-            return
-        }
-        stories.values.sortedByDescending { dateEpoch(it.date) }.take(300).forEach { story ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, 9, 0, 9)
+        val stats = panel(root)
+        label(stats, "系统骨架", 15f, ink, true, 10)
+        label(stats, "08 个工作阶段     11 类搜集门类     0 个已接入连接器", 13f, accent, true, 4)
+        label(stats, "阶段功能状态：尚未接入；不显示虚假的采集进度或分析结果。", 12f, muted, false, 4)
+
+        label(root, "IC 式情报工作流程", 18f, ink, true, 10)
+        label(root, "按顺序推进，也可以直接打开任一阶段查看标准流程。", 12f, muted, false, 10)
+
+        stages.forEachIndexed { index, stage ->
+            val tile = panel(root)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
             }
-            card.addView(txt(story.title, 16f))
-            if (story.summary.isNotBlank()) card.addView(txt(story.summary, 13f, 0xFF596579.toInt()))
-            card.addView(txt(story.source + " · " + if (story.date.isBlank()) "时间未提供" else story.date, 11f, 0xFF7A8494.toInt()))
-            card.addView(txt(story.url, 11f, 0xFF245A9A.toInt()).apply {
-                setOnClickListener {
-                    try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(story.url))) } catch (_: Exception) { }
-                }
+            tile.addView(row)
+            val number = TextView(this).apply {
+                text = String.format("%02d", index + 1)
+                textSize = 17f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                background = rounded(accent, 10)
+            }
+            row.addView(number, LinearLayout.LayoutParams(dp(42), dp(42)).apply {
+                rightMargin = dp(12)
             })
-            box.addView(card)
-            box.addView(View(this).apply { setBackgroundColor(0xFFE2E6EC.toInt()) }, LinearLayout.LayoutParams(-1, 1))
+            val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            row.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            label(titles, stage.title, 15f, ink, true, 3)
+            label(titles, stage.english, 9f, muted, true, 0)
+            label(tile, "流程已定义  ·  功能未接入", 11f, muted, false, 0)
+            tile.isClickable = true
+            tile.isFocusable = true
+            tile.setOnClickListener { stagePage(index) }
         }
+
+        label(root, "公开信息搜集门类", 18f, ink, true, 10)
+        label(root, "以下是规划分类，不代表已接入具体网站、账号、API 或数据服务。", 12f, muted, false, 10)
+        sourceDisciplines.forEach { (title, description) ->
+            section(root, title, description)
+        }
+
+        label(root, "系统设计原则", 18f, ink, true, 10)
+        section(root, "需求驱动", "每个来源和每次采集都必须对应具体情报问题或监测指标。")
+        section(root, "证据可追溯", "保留原始公开来源、时间、引用和处理记录，结论可以回溯。")
+        section(root, "事实与判断分离", "明确区分原始事实、来源说法、分析判断、假设和未知事项。")
+        section(root, "合法公开信息", "只规划合法可访问的公开信息，不绕过认证、访问控制或技术限制。")
+
+        action(root, "从第 1 阶段开始：情报需求接收") { stagePage(0) }
+        show(root)
+    }
+
+    private fun stagePage(index: Int) {
+        val stage = stages[index]
+        val root = page()
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        root.addView(top, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) })
+        val back = TextView(this).apply {
+            text = "‹ 流程总览"
+            textSize = 14f
+            setTextColor(accent)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { home() }
+        }
+        top.addView(back)
+        val spacer = View(this)
+        top.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
+        label(top, "${index + 1} / ${stages.size}", 12f, muted, true, 0)
+
+        header(root, stage.english, stage.title, stage.purpose)
+
+        val status = panel(root, Color.rgb(255, 248, 232))
+        label(status, "未接入 · 流程定义已完成", 14f, Color.rgb(128, 83, 24), true, 4)
+        label(status, "本页面说明该阶段应该如何工作；当前不会执行搜集、分析、保存或分发。", 12f, Color.rgb(116, 94, 65), false, 2)
+
+        val work = panel(root)
+        label(work, "执行步骤", 16f, ink, true, 4)
+        bulletList(work, stage.actions)
+
+        section(root, "输入", stage.input)
+        section(root, "预期产出", stage.output)
+        section(root, "验收门槛", stage.gate)
+
+        if (index == 2) {
+            val sources = panel(root)
+            label(sources, "来源匹配参考", 16f, ink, true, 4)
+            bulletList(sources, sourceDisciplines.map { "${it.first}：${it.second}" })
+            label(
+                sources,
+                "获取路径按来源实际能力选择：官方 API / 开放数据 → RSS / Atom → 官方网页或公开文件。不存在统一适用的单一接口。",
+                12f, muted, false, 3
+            )
+        }
+
+        if (index == 3) {
+            section(
+                root,
+                "采集成功定义",
+                "必须拿到真实内容、识别出内容记录，并确认与搜集需求相关。仅 HTTP 200、页面可打开或连接成功都不算完成。"
+            )
+        }
+
+        if (index == 5) {
+            section(
+                root,
+                "分析纪律",
+                "不对单篇文章做自动化等级评分。分析判断须说明证据、反证、替代解释、置信程度和限制条件。"
+            )
+        }
+
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        root.addView(nav, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+
+        if (index > 0) {
+            val previous = TextView(this).apply {
+                text = "上一阶段"
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(accent)
+                setPadding(dp(10), dp(13), dp(10), dp(13))
+                background = rounded(Color.rgb(231, 238, 246), 10)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { stagePage(index - 1) }
+            }
+            nav.addView(previous, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = dp(6)
+            })
+        }
+        val next = TextView(this).apply {
+            text = if (index == stages.lastIndex) "返回流程总览" else "下一阶段"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(dp(10), dp(13), dp(10), dp(13))
+            background = rounded(accent, 10)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (index == stages.lastIndex) home() else stagePage(index + 1)
+            }
+        }
+        nav.addView(next, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            leftMargin = dp(6)
+        })
+
+        show(root)
     }
 }
