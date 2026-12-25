@@ -369,6 +369,15 @@ class MainActivity : Activity() {
             val combined = mutableListOf<Entry>()
             combined.addAll(parsed)
             combined.addAll(discovered)
+            if (source.type == "Sitemap") {
+                parsed.filter {
+                    val path = try { URL(it.url).path.lowercase(Locale.ROOT) } catch (_: Exception) { "" }
+                    path.endsWith(".xml") || path.contains("sitemap")
+                }.take(8).forEach { nested ->
+                    val nestedPage = fetchNextPage(source, nested.url)
+                    if (nestedPage != null) combined.addAll(parseSource(source.copy(url = nested.url), nestedPage.first))
+                }
+            }
             var pageBase = source.url
             var nextUrl = extractNextPageUrl(body, pageBase)
             val visited = hashSetOf(source.url)
@@ -615,6 +624,31 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun parseDelimitedLine(line: String, delimiter: Char): List<String> {
+        val cells = mutableListOf<String>()
+        val cell = StringBuilder()
+        var quoted = false
+        var index = 0
+        while (index < line.length) {
+            val char = line[index]
+            when {
+                char == '"' && quoted && index + 1 < line.length && line[index + 1] == '"' -> {
+                    cell.append('"')
+                    index++
+                }
+                char == '"' -> quoted = !quoted
+                char == delimiter && !quoted -> {
+                    cells.add(cell.toString())
+                    cell.setLength(0)
+                }
+                else -> cell.append(char)
+            }
+            index++
+        }
+        cells.add(cell.toString())
+        return cells
+    }
+
     private fun parseSource(source: Source, body: String): List<Entry> {
         val now = System.currentTimeMillis()
         val out = mutableListOf<Entry>()
@@ -735,12 +769,12 @@ class MainActivity : Activity() {
         if (type == "CSV/TSV") {
             val rows = body.lineSequence().filter { it.isNotBlank() }.toList()
             if (rows.size > 1) {
-                val delimiter = if (rows.first().contains("\t")) "\t" else ","
-                val headers = rows.first().split(delimiter).map { it.trim().trim('"').lowercase(Locale.ROOT) }
+                val delimiter = if (rows.first().contains("\t")) '\t' else ','
+                val headers = parseDelimitedLine(rows.first(), delimiter).map { it.trim().lowercase(Locale.ROOT) }
                 val titleIndex = headers.indexOfFirst { it in setOf("title", "name", "headline", "标题", "名称") }
                 val linkIndex = headers.indexOfFirst { it in setOf("url", "link", "uri", "链接", "网址") }
                 if (titleIndex >= 0 && linkIndex >= 0) rows.drop(1).forEach { row ->
-                    val cells = row.split(delimiter).map { it.trim().trim('"') }
+                    val cells = parseDelimitedLine(row, delimiter)
                     val title = cells.getOrNull(titleIndex).orEmpty()
                     val link = cells.getOrNull(linkIndex).orEmpty()
                     if (title.isNotBlank() && link.startsWith("http")) out.add(Entry(title, link, source.name, now, now))
@@ -892,9 +926,10 @@ class MainActivity : Activity() {
                 val title = value.optString("title").ifBlank { value.optString("headline") }.ifBlank { value.optString("name") }
                 val link = value.optString("url").ifBlank { value.optString("link") }
                     .ifBlank { value.optString("html_url") }.ifBlank { value.optString("web_url") }
-                    .ifBlank { value.optString("permalink") }.ifBlank { value.optString("@id") }
-                val dateText = value.optString("published_at").ifBlank { value.optString("published") }
-                    .ifBlank { value.optString("created_at") }.ifBlank { value.optString("date") }
+                    .ifBlank { value.optString("permalink") }.ifBlank { value.optString("external_url") }.ifBlank { value.optString("@id") }
+                val dateText = value.optString("published_at").ifBlank { value.optString("date_published") }
+                    .ifBlank { value.optString("published") }.ifBlank { value.optString("date_modified") }
+                    .ifBlank { value.optString("created_at") }.ifBlank { value.optString("timestamp") }.ifBlank { value.optString("date") }
                 val resolvedLink = try { if (link.isNotBlank()) URL(URL(source.url), link).toString() else "" } catch (_: Exception) { "" }
                 if (title.isNotBlank() && resolvedLink.startsWith("http")) out.add(Entry(title, resolvedLink, source.name, parseDate(dateText, now), now))
                 val keys = value.keys()
