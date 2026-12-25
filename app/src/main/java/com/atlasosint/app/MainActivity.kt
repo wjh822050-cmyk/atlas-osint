@@ -329,9 +329,27 @@ class MainActivity : Activity() {
                 val now = System.currentTimeMillis()
                 return listOf(Entry(fileName, source.url, source.name, now, now, extracted))
             }
+            if (source.type == "公开文件链接" && extension in setOf("csv", "tsv", "json", "jsonl", "ndjson", "xml", "rss", "atom", "geojson", "kml", "ics", "txt")) {
+                val bytes = readBounded(connection.inputStream, 10 * 1024 * 1024)
+                val text = bytes.toString(Charsets.UTF_8)
+                val inferred = when (extension) {
+                    "csv", "tsv" -> "CSV/TSV"
+                    "json" -> "JSON/API"
+                    "jsonl", "ndjson" -> "JSONL/NDJSON"
+                    "xml", "rss", "atom" -> "XML"
+                    "geojson" -> "GeoJSON"
+                    "kml" -> "KML"
+                    "ics" -> "iCalendar/ICS"
+                    else -> "纯文本"
+                }
+                val parsed = parseSource(source.copy(type = inferred), text)
+                val now = System.currentTimeMillis()
+                return if (parsed.isNotEmpty()) parsed else listOf(Entry(fileName, source.url, source.name, now, now, text.take(1200)))
+            }
             if (source.type == "公开文件链接") {
                 val now = System.currentTimeMillis()
-                return listOf(Entry(fileName, source.url, source.name, now, now, "已收录文件链接；此格式暂未配置正文提取器。"))
+                val metadata = "文件类型：" + contentType + " · 大小：" + connection.getHeaderField("Content-Length").orEmpty() + " bytes"
+                return listOf(Entry(fileName, source.url, source.name, now, now, metadata))
             }
             val body = if (source.type == "SSE事件流") {
                 val snapshot = StringBuilder()
