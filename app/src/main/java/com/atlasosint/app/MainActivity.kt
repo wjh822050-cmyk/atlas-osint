@@ -23,7 +23,7 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-private data class NewsItem(val title:String,val summary:String,val link:String,val published:Long,val category:String,val guid:String)
+private data class NewsItem(val title:String,val summary:String,val link:String,val published:Long,val category:String,val guid:String,val publisher:String="中央通訊社")
 private data class FeedResult(val category:String,val items:List<NewsItem>,val error:String?=null)
 
 class MainActivity : Activity() {
@@ -52,7 +52,8 @@ class MainActivity : Activity() {
         "地方" to "https://feeds.feedburner.com/rsscna/local",
         "文化" to "https://feeds.feedburner.com/rsscna/culture",
         "運動" to "https://feeds.feedburner.com/rsscna/sport",
-        "娛樂" to "https://feeds.feedburner.com/rsscna/stars"
+        "娛樂" to "https://feeds.feedburner.com/rsscna/stars",
+        "English · Reuters" to "https://news.google.com/rss/search?q=site%3Areuters.com&hl=en-US&gl=US&ceid=US%3Aen"
     )
     private val articles=LinkedHashMap<String,NewsItem>()
     private lateinit var status:TextView
@@ -76,7 +77,7 @@ class MainActivity : Activity() {
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(20,18,20,12); setBackgroundColor(0xFFF5F7FA.toInt()) }
         root.addView(TextView(this).apply { text="ATLAS OSINT"; textSize=23f; setTypeface(null,Typeface.BOLD); setTextColor(0xFF172033.toInt()) })
         root.addView(TextView(this).apply { text="中央通訊社｜繁體中文新聞報導"; textSize=15f; setPadding(0,5,0,14); setTextColor(0xFF42516A.toInt()) })
-        refreshButton=Button(this).apply { text="手動刷新全部 11 個官方 RSS 分類"; setOnClickListener { refreshAll() } }
+        refreshButton=Button(this).apply { text="手動刷新全部 12 個来源（中央社 11 類 + Reuters 英文）"; setOnClickListener { refreshAll() } }
         root.addView(TextView(this).apply {
             text = "採集引擎容量：最多 1000 個來源任務｜全局同時請求：8｜單站同時請求：3"
             textSize = 11f
@@ -189,7 +190,7 @@ class MainActivity : Activity() {
             connection = sourceUrl.openConnection() as HttpURLConnection
             connection.requestMethod="GET"; connection.connectTimeout=12000; connection.readTimeout=15000
             connection.instanceFollowRedirects=true
-            connection.setRequestProperty("User-Agent","ATLAS-OSINT/0.42.0 (RSS reader)")
+            connection.setRequestProperty("User-Agent","ATLAS-OSINT/0.43.0 (RSS reader)")
             connection.setRequestProperty("Accept","application/rss+xml, application/xml, text/xml, */*")
             val code=connection.responseCode
             if(code !in 200..299) throw IllegalStateException("HTTP "+code)
@@ -221,7 +222,7 @@ class MainActivity : Activity() {
                         }
                         XmlPullParser.END_TAG -> if(inside && (parser.name.equals("item",true) || parser.name.equals("entry",true))) {
                             if(title.isNotBlank() && link.startsWith("http"))
-                                output.add(NewsItem(title,cleanText(summary),link,parseDate(pubDate),category,guid.ifBlank { link }))
+                                output.add(NewsItem(title,cleanText(summary),link,parseDate(pubDate),category,guid.ifBlank { link },if (category == "English · Reuters") "Reuters" else "中央通訊社"))
                             inside=false
                         }
                     }
@@ -254,7 +255,7 @@ class MainActivity : Activity() {
         }
         sorted.take(250).forEach { item ->
             val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(14,12,14,12); setBackgroundColor(0xFFFFFFFF.toInt()) }
-            card.addView(TextView(this).apply { text=item.category+" · 中央通訊社"; textSize=11f; setTextColor(0xFF667085.toInt()) })
+            card.addView(TextView(this).apply { text=if(item.publisher=="Reuters") "Reuters · English" else item.category+" · 中央通訊社"; textSize=11f; setTextColor(0xFF667085.toInt()) })
             card.addView(TextView(this).apply { text=item.title; textSize=16f; setTypeface(null,Typeface.BOLD); setTextColor(0xFF172033.toInt()); setPadding(0,6,0,4) })
             if(item.summary.isNotBlank()) card.addView(TextView(this).apply { text=item.summary; textSize=13f; setTextColor(0xFF475467.toInt()) })
             card.addView(TextView(this).apply {
@@ -270,7 +271,7 @@ class MainActivity : Activity() {
         val array=JSONArray()
         articles.values.forEach { item -> array.put(JSONObject().apply {
             put("title",item.title); put("summary",item.summary); put("link",item.link)
-            put("published",item.published); put("category",item.category); put("guid",item.guid)
+            put("published",item.published); put("category",item.category); put("guid",item.guid); put("publisher",item.publisher)
         }) }
         getSharedPreferences("cna_news",MODE_PRIVATE).edit().putString("items",array.toString()).apply()
     }
@@ -281,7 +282,7 @@ class MainActivity : Activity() {
             val array=JSONArray(raw)
             for(i in 0 until array.length()) {
                 val obj=array.getJSONObject(i)
-                val item=NewsItem(obj.optString("title"),obj.optString("summary"),obj.optString("link"),obj.optLong("published"),obj.optString("category"),obj.optString("guid"))
+                val item=NewsItem(obj.optString("title"),obj.optString("summary"),obj.optString("link"),obj.optLong("published"),obj.optString("category"),obj.optString("guid"),obj.optString("publisher","中央通訊社"))
                 articles[if(item.guid.isNotBlank()) item.guid else item.link]=item
             }
         } catch(_:Exception) { }
