@@ -291,7 +291,7 @@ class MainActivity : Activity() {
                 while (linesRead < 500 && snapshot.length < 256000) {
                     val line = try { reader.readLine() } catch (_: java.net.SocketTimeoutException) { break }
                     if (line == null) break
-                    snapshot.append(line).append('\\n')
+                    snapshot.append(line).append(10.toChar())
                     linesRead++
                 }
                 snapshot.toString()
