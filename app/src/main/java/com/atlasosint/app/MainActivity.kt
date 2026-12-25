@@ -199,10 +199,25 @@ class MainActivity : Activity() {
                 try {
                     val found = collect(source)
                     synchronized(entries) {
-                        val known = entries.map { it.url }.toHashSet()
-                        val fresh = found.filter { it.url.isNotBlank() && it.url !in known }
-                        entries.addAll(fresh)
-                        added += fresh.size
+                        var inserted = 0
+                        found.filter { it.url.isNotBlank() }.forEach { incoming ->
+                            val index = entries.indexOfFirst { it.url == incoming.url }
+                            if (index < 0) {
+                                entries.add(incoming)
+                                inserted++
+                            } else {
+                                val previous = entries[index]
+                                // Refresh an existing URL instead of silently discarding
+                                // the newly fetched record. Keep a known publication time
+                                // when the refreshed feed omits its date.
+                                entries[index] = incoming.copy(
+                                    published = incoming.published.takeIf { it > 0L }
+                                        ?: previous.published,
+                                    collected = maxOf(incoming.collected, previous.collected)
+                                )
+                            }
+                        }
+                        added += inserted
                     }
                     handler.post {
                         sourceViews[source.url]?.text = "采集成功 · 解析 ${found.size} 条"
