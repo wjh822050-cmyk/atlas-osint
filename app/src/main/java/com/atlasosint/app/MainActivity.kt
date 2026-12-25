@@ -598,12 +598,14 @@ class MainActivity : Activity() {
             failure.get()?.let { throw IllegalStateException(it) }
             val html = htmlResult.get()
             if (html.isBlank()) throw IllegalStateException("No DOM content was returned by the page")
-            val parsed = parseSource(source.copy(type = "网站/HTML"), html)
+            val renderedSource = source.copy(type = "网站/HTML")
+            val parsed = parseSource(renderedSource, html)
+            val discoveredFeeds = discoverLinkedSources(renderedSource, html, "text/html")
             val now = System.currentTimeMillis()
             val title = pageTitle.get().ifBlank { Jsoup.parse(html).title() }.ifBlank { source.name }
             val bodyText = Jsoup.parse(html).body().text().replace(Regex("\\s+"), " ").trim()
             val pageEntry = if (bodyText.length >= 80) listOf(Entry(title, source.url, source.name, now, now, bodyText.take(1200))) else emptyList()
-            return (pageEntry + parsed).distinctBy { it.url }.take(1500)
+            return (pageEntry + parsed + discoveredFeeds).distinctBy { it.url }.take(1500)
         } finally {
             handler.post {
                 webViewRef.get()?.let { web ->
@@ -903,7 +905,16 @@ class MainActivity : Activity() {
 
     private fun parseDate(value: String, fallback: Long): Long {
         if (value.isBlank()) return fallback
-        val patterns = listOf("EEE, dd MMM yyyy HH:mm:ss zzz", "yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd")
+        value.toLongOrNull()?.let { return if (it > 100000000000L) it else it * 1000L }
+        val patterns = listOf(
+            "EEE, dd MMM yyyy HH:mm:ss zzz",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+            "yyyy-MM-dd'T'HH:mm:ssX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd"
+        )
         for (p in patterns) try { return SimpleDateFormat(p, Locale.US).parse(value)?.time ?: continue } catch (_: Exception) {}
         return fallback
     }
