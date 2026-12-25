@@ -1,18 +1,15 @@
 # ATLAS OSINT
 
-ATLAS OSINT is a user-directed public-source collection timeline.
+ATLAS OSINT is currently a clean Android application shell.
 
-## Current workflow
+## Current state
 
-- Keep the existing specified-source workflow: add a source with its name, public URL, and source format; enable, disable, or remove it.
-- Collection runs only when the user taps **手动刷新**. No scheduled polling or background refresh.
-- Refresh up to 12 enabled sources concurrently and update each source's result and the timeline as soon as it finishes.
-- Show round progress, completed/failed source counts, and newly added article counts.
-- Deduplicate by original article URL and sort the timeline by publication time.
-- Preserve the source list and collected timeline locally.
+- Keeps the Android application identity, launcher entry point, Gradle project, and GitHub Actions build workflow.
+- Removes all configured sources, collection and parsing logic, timeline storage and display, rating logic, and feature-specific tests.
+- The app opens to a minimal placeholder screen. No network collection or background activity runs.
 
-## Supported input formats
+New functions will be added individually on top of this clean foundation.
 
-RSS/Atom, JSON/API, JSONL/NDJSON, XML, HTML pages, Sitemap, CSV/TSV, KML, iCalendar/ICS, and plain-text URL lists. Actual extraction depends on the public endpoint's structure.
+## Build
 
-No default publisher list, AI classifier, or impact-rating feature is enabled. The user controls which sources are specified and when a manual refresh runs.
+GitHub Actions builds the debug APK on pushes to main and refactor/empty-shell, pull requests, and manual dispatch.
