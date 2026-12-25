@@ -144,14 +144,14 @@ class MainActivity : Activity() {
     }
 
     private fun html(body:String,src:Source,page:String):List<Story> {
-        val m=Pattern.compile("(?is)<a\\\\b[^>]*href\\\\s*=\\\\s*[\\"']([^\\"']+)[\\"'][^>]*>(.*?)</a>").matcher(body)
+        val m=Pattern.compile("""(?is)<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>""").matcher(body)
         val out=LinkedHashMap<String,Story>()
         while(m.find()&&out.size<80){val title=clean(m.group(2)?: "");if(title.length<12||!relevant(title))continue
             val link=absolute(page,m.group(1)?: "");if(!link.startsWith("http")||link==page)continue
             val s=Story(title,"",src.name,link,"");out[key(s)]=s}
         return out.values.toList()
     }
-    private fun clean(s:String)=s.replace(Regex("(?is)<script.*?</script>|<style.*?</style>")," ").replace(Regex("(?is)<[^>]+>")," ").replace("&nbsp;"," ").replace("&amp;","&").replace("&quot;","\\"").replace(Regex("\\\\s+")," ").trim()
+    private fun clean(s:String)=s.replace(Regex("""(?is)<script.*?</script>|<style.*?</style>""")," ").replace(Regex("""(?is)<[^>]+>""")," ").replace("&nbsp;"," ").replace("&amp;","&").replace("&quot;","\"").replace(Regex("""\s+""")," ").trim()
     private fun relevant(s:String):Boolean { val v=s.lowercase();return terms.any { v.contains(it.lowercase()) } }
     private fun absolute(base:String,path:String)=try{URL(URL(base),path).toString()}catch(_:Exception){path}
 
