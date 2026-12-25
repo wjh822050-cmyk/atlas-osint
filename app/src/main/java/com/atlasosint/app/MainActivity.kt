@@ -491,6 +491,7 @@ class MainActivity : Activity() {
                 "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub" -> {
                     val output = StringBuilder()
                     ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                        var totalExpanded = 0
                         var entry = zip.nextEntry
                         while (entry != null && output.length < 12000) {
                             val path = entry.name.lowercase(Locale.ROOT)
@@ -506,7 +507,11 @@ class MainActivity : Activity() {
                                 val xml = ByteArrayOutputStream()
                                 val buffer = ByteArray(4096)
                                 var read: Int
-                                while (zip.read(buffer).also { read = it } > 0 && xml.size() < 2000000) {
+                                while (zip.read(buffer).also { read = it } > 0) {
+                                    totalExpanded += read
+                                    if (xml.size() + read > 2000000 || totalExpanded > 8000000) {
+                                        throw IllegalStateException("Office/EPUB archive expansion limit exceeded")
+                                    }
                                     xml.write(buffer, 0, read)
                                 }
                                 val extracted = Jsoup.parse(xml.toByteArray().toString(Charsets.UTF_8), "", org.jsoup.parser.Parser.xmlParser()).text()
@@ -544,7 +549,9 @@ class MainActivity : Activity() {
                 web.settings.allowFileAccess = false
                 web.settings.allowContentAccess = false
                 web.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                CookieManager.getInstance().setAcceptCookie(false)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
+                CookieManager.getInstance().removeAllCookies(null)
                 root.addView(web, LinearLayout.LayoutParams(1, 1))
                 val originalHost = URL(source.url).host.lowercase(Locale.ROOT)
                 web.webViewClient = object : WebViewClient() {
