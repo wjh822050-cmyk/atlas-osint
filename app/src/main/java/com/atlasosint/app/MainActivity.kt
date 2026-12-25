@@ -8,6 +8,19 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.text.PDFTextStripper
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.ZipInputStream
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -20,7 +33,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 private data class Source(val name: String, val url: String, val type: String, val enabled: Boolean = true, val method: String = "GET", val headers: String = "", val body: String = "")
-private data class Entry(val title: String, val url: String, val source: String, val published: Long, val collected: Long)
+private data class Entry(val title: String, val url: String, val source: String, val published: Long, val collected: Long, val summary: String = "")
 
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
@@ -41,6 +54,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PDFBoxResourceLoader.init(applicationContext)
         loadState()
         buildUi()
         renderSources()
@@ -128,7 +142,7 @@ class MainActivity : Activity() {
         }
         val type = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("自动识别", "网站/HTML", "RSS/Atom", "REST/JSON API", "GraphQL API", "OData/JSON API", "SOAP/XML API", "JSON/API", "JSONL/NDJSON", "XML", "Sitemap", "CSV/TSV", "GeoJSON", "KML", "iCalendar/ICS", "SSE事件流", "纯文本", "公开文件链接"))
+                listOf("自动识别", "网站/HTML", "JS渲染网页", "RSS/Atom", "REST/JSON API", "GraphQL API", "OData/JSON API", "SOAP/XML API", "JSON/API", "JSONL/NDJSON", "XML", "Sitemap", "CSV/TSV", "GeoJSON", "KML", "iCalendar/ICS", "SSE事件流", "纯文本", "公开文件链接"))
         }
         val method = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
@@ -246,6 +260,7 @@ class MainActivity : Activity() {
     }
 
     private fun collect(source: Source): List<Entry> {
+        if (source.type == "JS渲染网页") return collectRenderedWebsite(source)
         val connection = (URL(source.url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 12000
             readTimeout = if (source.type == "SSE事件流") 5000 else 20000
@@ -613,6 +628,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(8), 0, dp(8))
             }
             card.addView(label(item.title, 14f, true))
+            if (item.summary.isNotBlank()) card.addView(label(item.summary, 12f))
             card.addView(label("${item.source} · 发布时间 ${dateFormat.format(Date(item.published))}", 11f))
             card.addView(label("采集时间 ${dateFormat.format(Date(item.collected))}", 10f))
             card.addView(TextView(this).apply {
