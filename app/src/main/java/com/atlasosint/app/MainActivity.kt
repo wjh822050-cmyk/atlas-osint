@@ -429,7 +429,7 @@ class MainActivity : Activity() {
 
     private fun extractNextLinkHeader(header: String): String {
         if (header.isBlank()) return ""
-        return Regex("<([^>]+)>\\\\s*;\\\\s*rel=[\\"']?next[\\"']?", RegexOption.IGNORE_CASE)
+        return Regex("<([^>]+)>\\s*;\\s*rel=.*next.*", RegexOption.IGNORE_CASE)
             .findAll(header).firstOrNull()?.groupValues?.getOrNull(1).orEmpty()
     }
 
