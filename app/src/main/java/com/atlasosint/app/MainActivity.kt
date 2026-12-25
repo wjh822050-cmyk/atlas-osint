@@ -40,17 +40,55 @@ class MainActivity : Activity() {
     private var list: LinearLayout? = null
     private val terms = listOf("taiwan", "taiwan strait", "cross-strait", "strait", "pla", "china", "chinese", "military", "defen", "coast guard", "maritime", "indo-pacific", "exercise", "drill", "aircraft", "navy", "vessel", "ship", "security", "台海", "台湾", "台灣", "两岸", "中共", "解放军", "国防", "國防", "海警", "军演", "軍演", "军机", "軍機", "军舰", "軍艦", "海峡", "海峽", "防衛", "东海", "南海")
     private val sources = listOf(
-        Source("台湾国防部·共军动态结构化数据", listOf(Feed("CSV", "https://taiwanstraitwatch.org/data/daily.csv"), Feed("HTML", "https://www.mnd.gov.tw/newslist"))),
-        Source("台湾海巡署", listOf(Feed("RSS", "https://www.cga.gov.tw/GipOpen/wSite/rss?ctNode=650&mp=999"), Feed("HTML", "https://www.cga.gov.tw/"))),
-        Source("中国国防部", listOf(Feed("HTML", "https://www.mod.gov.cn/gfbw/jsxd/rdjj_214095/index.html"), Feed("HTML", "https://www.mod.gov.cn/"))),
-        Source("国务院台湾事务办公室", listOf(Feed("HTML", "https://www.gwytb.gov.cn/xwdt/xwfb/wyly/"), Feed("HTML", "https://www.gwytb.gov.cn/"))),
+        Source("台湾国防部·共军动态", listOf(
+            Feed("CSV", "https://taiwanstraitwatch.org/data/daily.csv"),
+            Feed("HTML", "https://www.mnd.gov.tw/news/plaactlist"),
+            Feed("HTML", "https://www.mnd.gov.tw/en/news/PlaactList")
+        )),
+        Source("台湾海巡署", listOf(
+            Feed("RSS", "https://www.cga.gov.tw/GipOpen/wSite/rss?ctNode=650&mp=999"),
+            Feed("HTML", "https://www.cga.gov.tw/")
+        )),
+        Source("台湾总统府", listOf(Feed("RSS", "https://www.president.gov.tw/RSSNEWS.aspx"))),
+        Source("台湾陆委会", listOf(Feed("RSS", "https://www.mac.gov.tw/OpenData.aspx?SN=02BEEFEAF49A5225"))),
+        Source("台湾国防安全研究院 INDSR", listOf(Feed("HTML", "https://indsr.org.tw/en/informationlist?uid=7"))),
+        Source("台湾海洋委员会", listOf(Feed("HTML", "https://www.oac.gov.tw/en/home.jsp?id=153&parentpath=0,146,147"))),
+        Source("中国国防部", listOf(
+            Feed("HTML", "https://www.mod.gov.cn/gfbw/jsxd/rdjj_214095/index.html"),
+            Feed("HTML", "https://www.mod.gov.cn/")
+        )),
+        Source("国务院台湾事务办公室", listOf(
+            Feed("HTML", "https://www.gwytb.gov.cn/xwdt/xwfb/wyly/"),
+            Feed("HTML", "https://www.gwytb.gov.cn/")
+        )),
         Source("中国海警局", listOf(Feed("HTML", "https://www.ccg.gov.cn/"))),
-        Source("日本防卫省", listOf(Feed("RSS", "https://www.mod.go.jp/j/rss/news.xml"), Feed("HTML", "https://www.mod.go.jp/j/press/"))),
-        Source("美国国防部", listOf(Feed("RSS", "https://www.defense.gov/news/rss/"), Feed("HTML", "https://www.defense.gov/News/"))),
+        Source("日本防卫省", listOf(
+            Feed("RSS", "https://www.mod.go.jp/j/rss/news.xml"),
+            Feed("HTML", "https://www.mod.go.jp/j/press/")
+        )),
+        Source("日本统合幕僚监部", listOf(Feed("HTML", "https://www.mod.go.jp/js/press/index-en.html"))),
+        Source("美国国防部", listOf(
+            Feed("RSS", "https://www.defense.gov/news/rss/"),
+            Feed("HTML", "https://www.defense.gov/News/")
+        )),
+        Source("美国印太司令部", listOf(Feed("HTML", "https://www.pacom.mil/Media/Press-Releases-and-Readouts/"))),
+        Source("美国海军·台湾海峡", listOf(Feed("HTML", "https://www.navy.mil/Press-Office/Press-Releases/Tag/192163/taiwan/"))),
+        Source("美国国务院", listOf(
+            Feed("RSS", "https://www.state.gov/rss-feed/east-asia-and-the-pacific/feed/"),
+            Feed("RSS", "https://www.state.gov/rss-feed/department-press-briefings/feed/")
+        )),
         Source("Reuters 路透社", listOf(Feed("HTML", "https://www.reuters.com/world/asia-pacific/"))),
         Source("美联社 AP", listOf(Feed("HTML", "https://apnews.com/hub/taiwan"))),
-        Source("中央社 CNA", listOf(Feed("RSS", "https://feeds.feedburner.com/rsscna/mainland"), Feed("RSS", "https://feeds.feedburner.com/rsscna/intworld"), Feed("HTML", "https://www.cna.com.tw/"))),
-        Source("CSIS ChinaPower", listOf(Feed("HTML", "https://chinapower.csis.org/"))),
+        Source("中央社 CNA", listOf(
+            Feed("RSS", "https://feeds.feedburner.com/rsscna/mainland"),
+            Feed("RSS", "https://feeds.feedburner.com/rsscna/intworld"),
+            Feed("HTML", "https://www.cna.com.tw/")
+        )),
+        Source("CSIS ChinaPower", listOf(
+            Feed("HTML", "https://chinapower.csis.org/"),
+            Feed("HTML", "https://chinapower.csis.org/tag/taiwan/")
+        )),
+        Source("RAND 台湾专题", listOf(Feed("HTML", "https://www.rand.org/topics/taiwan.html"))),
         Source("Taiwan Security Monitor", listOf(Feed("HTML", "https://tsm.schar.gmu.edu/")))
     )
 
@@ -83,8 +121,16 @@ class MainActivity : Activity() {
 
     private fun load() {
         try { val a=JSONArray(prefs.getString("stories","[]")); for(i in 0 until a.length()) { val s=Story.read(a.getJSONObject(i)); stories[key(s)]=s } } catch (_:Exception) {}
+        trimStories()
     }
-    private fun save() { val a=JSONArray(); stories.values.forEach { a.put(it.json()) }; prefs.edit().putString("stories",a.toString()).apply() }
+    private fun trimStories() {
+        val kept = stories.values.groupBy { it.source }.values
+            .flatMap { group -> group.sortedByDescending { dateEpoch(it.date) }.take(60) }
+            .sortedByDescending { dateEpoch(it.date) }.take(600)
+        stories.clear()
+        kept.forEach { stories[key(it)] = it }
+    }
+    private fun save() { trimStories(); val a=JSONArray(); stories.values.forEach { a.put(it.json()) }; prefs.edit().putString("stories",a.toString()).apply() }
     private fun key(s:Story)=if(s.url.isNotBlank()) s.url.trim().lowercase() else (s.source+"|"+s.title).lowercase()
 
     private fun refresh() {
@@ -271,13 +317,16 @@ class MainActivity : Activity() {
         val anchors = doc.select("article a[href], main a[href], [role=main] a[href], h1 a[href], h2 a[href], h3 a[href], a[href]")
         for (a in anchors) {
             if (out.size >= 100) break
-            val title = a.attr("title").ifBlank { a.text() }
+            val rawTitle = a.attr("title").ifBlank { a.text() }
+            val dateInTitle = Regex("""(?:1\d{2}|20\d{2})[./-]\d{1,2}[./-]\d{1,2}""").find(rawTitle)
+            val title = if (dateInTitle != null) rawTitle.replace(dateInTitle.value, " ") else rawTitle
             val href = a.absUrl("href")
             val container = a.closest("article") ?: a.parent()
             val summary = container?.selectFirst("p")?.text().orEmpty()
             val date = container?.selectFirst("time[datetime]")?.attr("datetime")
                 ?.ifBlank { container.selectFirst("time")?.text().orEmpty() }
-                .orEmpty()
+                ?.ifBlank { dateInTitle?.value.orEmpty() }
+                ?: dateInTitle?.value.orEmpty()
             add(title, summary, href, date)
         }
         return out.values.toList()
@@ -288,7 +337,9 @@ class MainActivity : Activity() {
         val v = s.lowercase()
         val strongTerms = listOf(
             "taiwan", "taiwan strait", "cross-strait", "strait", "pla", "people's liberation army",
-            "coast guard", "taipei", "台海", "台湾", "台灣", "两岸", "中共", "解放军", "國軍",
+            "chinese aircraft", "chinese navy", "chinese coast guard", "south china sea", "east china sea",
+            "senkaku", "diaoyu", "okinawa", "southwest islands", "philippines", "taipei",
+            "coast guard", "taiwanese defense", "台海", "台湾", "台灣", "两岸", "中共", "解放军", "國軍",
             "国防", "國防", "海警", "军演", "軍演", "军机", "軍機", "军舰", "軍艦",
             "海峡", "海峽", "防衛", "东海", "南海", "台独", "統一"
         )
@@ -298,7 +349,19 @@ class MainActivity : Activity() {
         if (value.isBlank()) return 0L
         try { return java.time.Instant.parse(value).toEpochMilli() } catch (_:Exception) { }
         try { return java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() } catch (_:Exception) { }
-        val formats = listOf("EEE, dd MMM yyyy HH:mm:ss zzz", "dd MMM yyyy HH:mm:ss zzz", "yyyy-MM-dd HH:mm:ss")
+        val roc = Regex("""^(\d{2,3})[./-](\d{1,2})[./-](\d{1,2})""").find(value.trim())
+        if (roc != null) {
+            val year = roc.groupValues[1].toIntOrNull() ?: 0
+            val month = roc.groupValues[2].toIntOrNull() ?: 0
+            val day = roc.groupValues[3].toIntOrNull() ?: 0
+            if (year in 1..200 && month in 1..12 && day in 1..31) {
+                return java.util.Calendar.getInstance().apply {
+                    set(year + 1911, month - 1, day, 12, 0, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }.timeInMillis
+            }
+        }
+        val formats = listOf("EEE, dd MMM yyyy HH:mm:ss zzz", "dd MMM yyyy HH:mm:ss zzz", "yyyy-MM-dd HH:mm:ss", "yyyy.MM.dd", "MMM dd, yyyy")
         for (format in formats) try { return SimpleDateFormat(format, Locale.US).parse(value)?.time ?: 0L } catch (_:Exception) { }
         return 0L
     }
@@ -306,20 +369,34 @@ class MainActivity : Activity() {
         private fun absolute(base:String,path:String)=try{URL(URL(base),path).toString()}catch(_:Exception){path}
 
     private fun render() {
-        val box=list?:return;box.removeAllViews()
-        if(stories.isEmpty())box.addView(txt("暂无匹配消息。请查看上方各来源的失败原因。",14f,0xFF687386.toInt()))
-        stories.values.sortedByDescending { dateEpoch(it.date) }.take(300).forEach { s ->
-            val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(0,9,0,9) }
-            card.addView(txt(s.title,16f));if(s.summary.isNotBlank())card.addView(txt(s.summary,13f,0xFF596579.toInt()))
-            card.addView(txt(s.source+" · "+if(s.date.isBlank())"时间未提供" else s.date,11f,0xFF7A8494.toInt()))
-            card.addView(txt(s.url,11f,0xFF245A9A.toInt()).apply { setOnClickListener { try{startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(s.url)))}catch(_:Exception){} } })
-            box.addView(card);box.addView(View(this).apply{setBackgroundColor(0xFFE2E6EC.toInt())},LinearLayout.LayoutParams(-1,1))
-        }
-        box.addView(txt("本轮来源状态 · " + states.size + "/" + sources.size,17f))
+        val box = list ?: return
+        box.removeAllViews()
+        box.addView(txt("本轮来源状态 · " + states.size + "/" + sources.size, 17f))
         sources.forEach { src ->
-            val st = states[src.name] ?: "等待中"
-            box.addView(txt(src.name + " · " + st, 12f, if (st.startsWith("成功")) 0xFF28734A.toInt() else 0xFF9A5B32.toInt()))
+            val st = states[src.name] ?: "等待刷新"
+            val color = if (st.startsWith("成功")) 0xFF28734A.toInt() else 0xFF9A5B32.toInt()
+            box.addView(txt(src.name + " · " + st, 12f, color))
         }
-        box.addView(txt("采集到的消息",17f))
+        box.addView(txt("消息时间线 · " + stories.size + " 条", 17f))
+        if (stories.isEmpty()) {
+            box.addView(txt("暂无匹配消息。先查看上方各来源的采集状态和失败原因。", 14f, 0xFF687386.toInt()))
+            return
+        }
+        stories.values.sortedByDescending { dateEpoch(it.date) }.take(300).forEach { story ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, 9, 0, 9)
+            }
+            card.addView(txt(story.title, 16f))
+            if (story.summary.isNotBlank()) card.addView(txt(story.summary, 13f, 0xFF596579.toInt()))
+            card.addView(txt(story.source + " · " + if (story.date.isBlank()) "时间未提供" else story.date, 11f, 0xFF7A8494.toInt()))
+            card.addView(txt(story.url, 11f, 0xFF245A9A.toInt()).apply {
+                setOnClickListener {
+                    try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(story.url))) } catch (_: Exception) { }
+                }
+            })
+            box.addView(card)
+            box.addView(View(this).apply { setBackgroundColor(0xFFE2E6EC.toInt()) }, LinearLayout.LayoutParams(-1, 1))
+        }
     }
 }
