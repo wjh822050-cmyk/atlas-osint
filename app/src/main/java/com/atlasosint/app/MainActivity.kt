@@ -11,6 +11,7 @@ import android.widget.*
 import org.xmlpull.v1.XmlPullParser
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -28,8 +29,8 @@ private data class FeedResult(val category:String,val items:List<NewsItem>,val e
 class MainActivity : Activity() {
     companion object {
         private const val MAX_SOURCE_TASKS = 1000
-        private const val MAX_CONCURRENT_REQUESTS = 12
-        private const val MAX_REQUESTS_PER_HOST = 4
+        private const val MAX_CONCURRENT_REQUESTS = 16
+        private const val MAX_REQUESTS_PER_HOST = 8
     }
     private val executor = ThreadPoolExecutor(
         MAX_CONCURRENT_REQUESTS,
@@ -77,7 +78,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply { text="中央通訊社｜繁體中文新聞報導"; textSize=15f; setPadding(0,5,0,14); setTextColor(0xFF42516A.toInt()) })
         refreshButton=Button(this).apply { text="手動刷新全部 11 個官方 RSS 分類"; setOnClickListener { refreshAll() } }
         root.addView(TextView(this).apply {
-            text = "採集引擎容量：最多 1000 個來源任務｜全局同時請求：12｜單站同時請求：4"
+            text = "採集引擎容量：最多 1000 個來源任務｜全局同時請求：16｜單站同時請求：8"
             textSize = 11f
             setTextColor(0xFF667085.toInt())
             setPadding(0, 3, 0, 8)
@@ -123,7 +124,7 @@ class MainActivity : Activity() {
                     }
                     progress.progress=completed
                     status.text="採集進度 "+completed+"/"+feeds.size+"｜成功 "+succeeded+"｜失敗 "+failed+"｜本輪新增 "+roundNew
-                    renderArticles()
+                    if (completed % 3 == 0 || completed == feeds.size) renderArticles()
                     if(completed==feeds.size) {
                         persist()
                         refreshButton.isEnabled=true
@@ -152,13 +153,14 @@ class MainActivity : Activity() {
         var connection: HttpURLConnection? = null
         try {
             connection = sourceUrl.openConnection() as HttpURLConnection
-            connection.requestMethod="GET"; connection.connectTimeout=12000; connection.readTimeout=15000
+            connection.requestMethod="GET"; connection.connectTimeout=8000; connection.readTimeout=10000
             connection.instanceFollowRedirects=true
-            connection.setRequestProperty("User-Agent","ATLAS-OSINT/0.41.0 (RSS reader)")
+            connection.setRequestProperty("User-Agent","ATLAS-OSINT/0.42.0 (RSS reader)")
             connection.setRequestProperty("Accept","application/rss+xml, application/xml, text/xml, */*")
             val code=connection.responseCode
             if(code !in 200..299) throw IllegalStateException("HTTP "+code)
-            connection.inputStream.use { input ->
+            connection.inputStream.use { rawInput ->
+                val input = BufferedInputStream(rawInput, 32 * 1024)
                 val parser=Xml.newPullParser()
                 parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES,false)
                 parser.setInput(input,null)
@@ -216,7 +218,7 @@ class MainActivity : Activity() {
             list.addView(TextView(this).apply { text="目前沒有已保存報導。刷新後，成功取得的 RSS 條目會按發布時間排列。"; textSize=14f; setPadding(4,18,4,18) })
             return
         }
-        sorted.forEach { item ->
+        sorted.take(250).forEach { item ->
             val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(14,12,14,12); setBackgroundColor(0xFFFFFFFF.toInt()) }
             card.addView(TextView(this).apply { text=item.category+" · 中央通訊社"; textSize=11f; setTextColor(0xFF667085.toInt()) })
             card.addView(TextView(this).apply { text=item.title; textSize=16f; setTypeface(null,Typeface.BOLD); setTextColor(0xFF172033.toInt()); setPadding(0,6,0,4) })
