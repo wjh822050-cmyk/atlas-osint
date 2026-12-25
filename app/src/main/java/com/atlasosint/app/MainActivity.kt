@@ -89,13 +89,21 @@ class MainActivity : Activity() {
 
         val scroll = ScrollView(this)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        sources.filter { it.name in selectedSources() }.forEach { source ->
+        sources.forEach { source ->
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, 10, 0, 10)
             }
             item.addView(text(source.name, 16f))
             item.addView(text(source.category + " · " + source.url, 12f, 0xFF687386.toInt()))
+            val added = source.name in selectedSources()
+            item.addView(action(if (added) "已添加 · 移除" else "添加来源") {
+                val updated = selectedSources().toMutableSet().apply {
+                    if (added) remove(source.name) else add(source.name)
+                }
+                prefs.edit().putStringSet("taiwan_strait_sources", updated).apply()
+                showSources()
+            })
             list.addView(item)
         }
         scroll.addView(list)
