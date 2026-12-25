@@ -268,7 +268,10 @@ class MainActivity : Activity() {
     }
 
     private fun collect(source: Source): List<Entry> {
-        if (source.type == "JS渲染网页") return collectRenderedWebsite(source)
+        if (source.type == "JS渲染网页") {
+            if (source.method != "GET") throw IllegalArgumentException("JS 渲染网页仅支持 GET")
+            return collectRenderedWebsite(source)
+        }
         val connection = (URL(source.url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 12000
             readTimeout = if (source.type == "SSE事件流") 5000 else 20000
@@ -351,14 +354,15 @@ class MainActivity : Activity() {
             var pageBase = source.url
             var nextUrl = extractNextPageUrl(body, pageBase)
             val visited = hashSetOf(source.url)
-            repeat(7) {
-                if (nextUrl.isBlank() || combined.size >= 3000) return@repeat
-                val next = try { URL(URL(pageBase), nextUrl).toString() } catch (_: Exception) { "" }
-                if (next.isBlank() || !URL(next).host.equals(URL(source.url).host, true) || !visited.add(next)) return@repeat
-                val page = fetchNextPage(source, next) ?: return@repeat
+            var pageCount = 0
+            while (nextUrl.isNotBlank() && pageCount < 7 && combined.size < 3000) {
+                val next = try { URL(URL(pageBase), nextUrl).toString() } catch (_: Exception) { break }
+                if (!URL(next).host.equals(URL(source.url).host, true) || !visited.add(next)) break
+                val page = fetchNextPage(source, next) ?: break
                 combined.addAll(parseSource(source.copy(url = next), page.first))
                 pageBase = next
                 nextUrl = extractNextPageUrl(page.first, pageBase)
+                pageCount++
             }
             val unique = combined.distinctBy { it.url }.take(3000)
             if (unique.isEmpty()) throw IllegalStateException("HTTP " + code + "; body " + body.length + " chars; content type " + contentType + "; no records or public feeds found")
@@ -380,7 +384,7 @@ class MainActivity : Activity() {
                 val i = line.indexOf(':')
                 if (i > 0) {
                     val key = line.substring(0, i).trim()
-                    if (key.equals("Authorization", true) || key.equals("X-API-Key", true) || key.equals("Accept", true)) {
+                    if (key.isNotBlank() && key.lowercase(Locale.ROOT) !in setOf("host", "content-length", "connection", "content-type")) {
                         connection.setRequestProperty(key, line.substring(i + 1).trim())
                     }
                 }
@@ -388,7 +392,7 @@ class MainActivity : Activity() {
             if (connection.responseCode !in 200..299) null
             else {
                 val type = connection.contentType.orEmpty()
-                val text = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().take(2000000) }
+                val text = readBounded(connection.inputStream, 2 * 1024 * 1024).toString(Charsets.UTF_8)
                 if (text.isBlank()) null else text to type
             }
         } catch (_: Exception) {
@@ -863,7 +867,8 @@ class MainActivity : Activity() {
                     .ifBlank { value.optString("permalink") }.ifBlank { value.optString("@id") }
                 val dateText = value.optString("published_at").ifBlank { value.optString("published") }
                     .ifBlank { value.optString("created_at") }.ifBlank { value.optString("date") }
-                if (title.isNotBlank() && link.startsWith("http")) out.add(Entry(title, link, source.name, parseDate(dateText, now), now))
+                val resolvedLink = try { if (link.isNotBlank()) URL(URL(source.url), link).toString() else "" } catch (_: Exception) { "" }
+                if (title.isNotBlank() && resolvedLink.startsWith("http")) out.add(Entry(title, resolvedLink, source.name, parseDate(dateText, now), now))
                 val keys = value.keys()
                 while (keys.hasNext()) collectJson(value.opt(keys.next()), source, now, out)
             }
@@ -931,7 +936,9 @@ class MainActivity : Activity() {
             val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
             val combined = cipher.iv + encrypted
             "enc:" + Base64.encodeToString(combined, Base64.NO_WRAP)
-        } catch (_: Exception) { value }
+        } catch (e: Exception) {
+            throw IllegalStateException("无法使用 Android Keystore 加密接口凭据；为保护凭据，本次不保存明文。", e)
+        }
     }
 
     private fun unprotectSecret(value: String): String {
