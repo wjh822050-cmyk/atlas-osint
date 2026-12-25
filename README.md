@@ -1,15 +1,29 @@
 # ATLAS OSINT
 
-ATLAS OSINT is currently a clean Android application shell.
+Android app for collecting Traditional Chinese news reports from Taiwan's Central News Agency (中央通訊社 / CNA).
 
-## Current state
+## Official CNA RSS scope
 
-- Keeps the Android application identity, launcher entry point, Gradle project, and GitHub Actions build workflow.
-- Removes all configured sources, collection and parsing logic, timeline storage and display, rating logic, and feature-specific tests.
-- The app opens to a minimal placeholder screen. No network collection or background activity runs.
+Only CNA's official Traditional Chinese RSS service is configured. All 11 categories published on CNA's RSS service are included:
 
-New functions will be added individually on top of this clean foundation.
+- 政治: https://feeds.feedburner.com/rsscna/politics
+- 國際: https://feeds.feedburner.com/rsscna/intworld
+- 兩岸: https://feeds.feedburner.com/rsscna/mainland
+- 產經證券: https://feeds.feedburner.com/rsscna/finance
+- 科技: https://feeds.feedburner.com/rsscna/technology
+- 生活: https://feeds.feedburner.com/rsscna/lifehealth
+- 社會: https://feeds.feedburner.com/rsscna/social
+- 地方: https://feeds.feedburner.com/rsscna/local
+- 文化: https://feeds.feedburner.com/rsscna/culture
+- 運動: https://feeds.feedburner.com/rsscna/sport
+- 娛樂: https://feeds.feedburner.com/rsscna/stars
 
-## Build
+## Included behavior
 
-GitHub Actions builds the debug APK on pushes to main and refactor/empty-shell, pull requests, and manual dispatch.
+- Manual refresh of all 11 feeds, showing per-feed completion and success/failure counts.
+- RSS/Atom parsing for headlines, feed-provided summaries, original article URLs, GUIDs and publication dates.
+- Deduplication, newest-first timeline, local persistence, and opening the original report in the browser.
+- No unrelated sources, AI, rating, login, or background collection.
+- Displays CNA attribution and does not fetch or reproduce full article text.
+
+CNA RSS terms: https://www.cna.com.tw/about/rss.aspx. CNA specifies personal/non-commercial use, attribution, and limits RSS content to headlines, introductions, article links and lead-image links.
