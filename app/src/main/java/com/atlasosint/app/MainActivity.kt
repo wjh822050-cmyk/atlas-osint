@@ -28,18 +28,19 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.zip.GZIPInputStream
 
-private data class SkyFeed(val name: String, val url: String)
+private data class NewsFeed(val name: String, val url: String)
 
-private val SKY_NEWS_FEEDS = listOf(
-    SkyFeed("Home", "https://feeds.skynews.com/feeds/rss/home.xml"),
-    SkyFeed("UK", "https://feeds.skynews.com/feeds/rss/uk.xml"),
-    SkyFeed("World", "https://feeds.skynews.com/feeds/rss/world.xml"),
-    SkyFeed("US", "https://feeds.skynews.com/feeds/rss/us.xml"),
-    SkyFeed("Business", "https://feeds.skynews.com/feeds/rss/business.xml"),
-    SkyFeed("Politics", "https://feeds.skynews.com/feeds/rss/politics.xml"),
-    SkyFeed("Technology", "https://feeds.skynews.com/feeds/rss/technology.xml"),
-    SkyFeed("Entertainment", "https://feeds.skynews.com/feeds/rss/entertainment.xml"),
-    SkyFeed("Strange News", "https://feeds.skynews.com/feeds/rss/strange.xml")
+private val NEWS_FEEDS = listOf(
+    NewsFeed("Home", "https://feeds.skynews.com/feeds/rss/home.xml"),
+    NewsFeed("UK", "https://feeds.skynews.com/feeds/rss/uk.xml"),
+    NewsFeed("World", "https://feeds.skynews.com/feeds/rss/world.xml"),
+    NewsFeed("US", "https://feeds.skynews.com/feeds/rss/us.xml"),
+    NewsFeed("Business", "https://feeds.skynews.com/feeds/rss/business.xml"),
+    NewsFeed("Politics", "https://feeds.skynews.com/feeds/rss/politics.xml"),
+    NewsFeed("Technology", "https://feeds.skynews.com/feeds/rss/technology.xml"),
+    NewsFeed("Entertainment", "https://feeds.skynews.com/feeds/rss/entertainment.xml"),
+    NewsFeed("Strange News", "https://feeds.skynews.com/feeds/rss/strange.xml"),
+    NewsFeed("CNN", "https://news.google.com/rss/search?q=when:24h+site:cnn.com+-intitle:sitemap+-site:cnn.com/business/calculators&hl=en-US&gl=US&ceid=US:en")
 )
 
 private data class NewsItem(
@@ -51,14 +52,14 @@ private data class NewsItem(
 )
 
 private data class FeedResult(
-    val feed: SkyFeed,
+    val feed: NewsFeed,
     val items: List<NewsItem>,
     val error: String? = null
 )
 
 class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val executor: ExecutorService = Executors.newFixedThreadPool(SKY_NEWS_FEEDS.size + 1)
+    private val executor: ExecutorService = Executors.newFixedThreadPool(NEWS_FEEDS.size + 1)
     private lateinit var statusView: TextView
     private lateinit var refreshButton: Button
     private lateinit var listContainer: LinearLayout
@@ -85,7 +86,7 @@ class MainActivity : Activity() {
             setTextColor(0xFF172333.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "SKY NEWS  ·  官方全部新闻分类"
+            text = "SKY NEWS + CNN  ·  新闻时间线"
             textSize = 13f
             setTextColor(0xFF536477.toInt())
             setPadding(0, dp(5), 0, dp(12))
@@ -95,7 +96,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         statusView = TextView(this).apply {
-            text = "准备刷新 9 个官方订阅源"
+            text = "准备刷新 10 个新闻订阅源"
             textSize = 13f
             setTextColor(0xFF536477.toInt())
         }
@@ -108,7 +109,7 @@ class MainActivity : Activity() {
         controls.addView(refreshButton)
         root.addView(controls)
         root.addView(TextView(this).apply {
-            text = "9 个分类并行采集 · 按发布时间倒序 · 跨分类去重"
+            text = "Sky News 9 个分类 + CNN 最新 24 小时 · 并行采集 · 时间倒序 · 去重"
             textSize = 12f
             setTextColor(0xFF68788A.toInt())
             setPadding(0, dp(2), 0, dp(10))
@@ -127,9 +128,9 @@ class MainActivity : Activity() {
         refreshing = true
         refreshButton.isEnabled = false
         refreshButton.text = "刷新中…"
-        statusView.text = "正在并行获取 9 个 Sky News 官方分类"
+        statusView.text = "正在并行获取 Sky News 和 CNN 新闻"
         executor.execute {
-            val results = executor.invokeAll(SKY_NEWS_FEEDS.map { feed ->
+            val results = executor.invokeAll(NEWS_FEEDS.map { feed ->
                 Callable {
                     try {
                         FeedResult(feed, downloadAndParse(feed))
@@ -153,7 +154,7 @@ class MainActivity : Activity() {
                 if (!isFinishing) {
                     renderItems(merged)
                     val failed = results.filter { it.error != null }
-                    statusView.text = "完成 ${successful.size}/9 个来源 · ${merged.size} 条去重新闻 · ${clockNow()}" +
+                    statusView.text = "完成 ${successful.size}/${NEWS_FEEDS.size} 个来源 · ${merged.size} 条去重新闻 · ${clockNow()}" +
                         if (failed.isEmpty()) "" else " · 失败 ${failed.size} 个"
                     if (failed.isNotEmpty()) {
                         val details = failed.joinToString("；") { "${it.feed.name}: ${it.error}" }
