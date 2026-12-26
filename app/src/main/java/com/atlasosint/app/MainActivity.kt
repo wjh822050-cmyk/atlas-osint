@@ -44,6 +44,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("Reuters (Google News)", "https://news.google.com/rss/search?q=site%3Areuters.com+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen"),
     NewsFeed("大陆委员会（官方新闻）", "https://www.mac.gov.tw/OpenData.aspx?SN=FB01D469347C76A7"),
     NewsFeed("聚焦中国（官方 RSS）", "https://chinafocus.news/rss.xml"),
+    NewsFeed("The Straits Times（Asia）", "https://www.straitstimes.com/news/asia/rss.xml"),
     NewsFeed("X：@whyyoutouzhele（李老师不是你老师）", "https://teapawt.org/whyyoutouzhele/rss")
 )
 
@@ -90,7 +91,7 @@ class MainActivity : Activity() {
             setTextColor(0xFF172333.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + X  ·  新闻时间线"
+            text = "SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + STRAITS TIMES + X  ·  新闻时间线"
             textSize = 13f
             setTextColor(0xFF536477.toInt())
             setPadding(0, dp(5), 0, dp(12))
@@ -113,7 +114,7 @@ class MainActivity : Activity() {
         controls.addView(refreshButton)
         root.addView(controls)
         root.addView(TextView(this).apply {
-            text = "Sky News 9 个分类 + CNN 24 小时 + Reuters 7 天检索 + 大陆委员会官方 RSS + 聚焦中国官方中文 RSS + X @whyyoutouzhele（RSSHub）· 并行采集 · 时间倒序 · 去重；Reuters 通过 Google News 聚合，X 通过公开 Nitter 兼容 RSS，可能受实例可用性及 X 访问限制影响"
+            text = "Sky News 9 个分类 + CNN 24 小时 + Reuters 7 天检索 + 大陆委员会官方 RSS + 聚焦中国官方中文 RSS + The Straits Times Asia 官方 RSS + X @whyyoutouzhele（RSSHub）· 并行采集 · 时间倒序 · 去重；Reuters 通过 Google News 聚合，X 通过公开 Nitter 兼容 RSS，可能受实例可用性及 X 访问限制影响"
             textSize = 12f
             setTextColor(0xFF68788A.toInt())
             setPadding(0, dp(2), 0, dp(10))
@@ -132,7 +133,7 @@ class MainActivity : Activity() {
         refreshing = true
         refreshButton.isEnabled = false
         refreshButton.text = "刷新中…"
-        statusView.text = "正在并行获取 Sky News、CNN、Reuters、大陆委员会、聚焦中国和 X 公开内容"
+        statusView.text = "正在并行获取 Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times Asia 和 X 公开内容"
         executor.execute {
             val results = executor.invokeAll(NEWS_FEEDS.map { feed ->
                 Callable {
