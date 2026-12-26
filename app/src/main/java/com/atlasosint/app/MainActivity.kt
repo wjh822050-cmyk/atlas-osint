@@ -23,22 +23,42 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.zip.GZIPInputStream
 
-private const val SKY_NEWS_FEED = "https://feeds.skynews.com/feeds/rss/home.xml"
+private data class SkyFeed(val name: String, val url: String)
+
+private val SKY_NEWS_FEEDS = listOf(
+    SkyFeed("Home", "https://feeds.skynews.com/feeds/rss/home.xml"),
+    SkyFeed("UK", "https://feeds.skynews.com/feeds/rss/uk.xml"),
+    SkyFeed("World", "https://feeds.skynews.com/feeds/rss/world.xml"),
+    SkyFeed("US", "https://feeds.skynews.com/feeds/rss/us.xml"),
+    SkyFeed("Business", "https://feeds.skynews.com/feeds/rss/business.xml"),
+    SkyFeed("Politics", "https://feeds.skynews.com/feeds/rss/politics.xml"),
+    SkyFeed("Technology", "https://feeds.skynews.com/feeds/rss/technology.xml"),
+    SkyFeed("Entertainment", "https://feeds.skynews.com/feeds/rss/entertainment.xml"),
+    SkyFeed("Strange News", "https://feeds.skynews.com/feeds/rss/strange.xml")
+)
 
 private data class NewsItem(
     val title: String,
     val link: String,
     val summary: String,
-    val publishedAt: Long
+    val publishedAt: Long,
+    val sourceNames: Set<String>
+)
+
+private data class FeedResult(
+    val feed: SkyFeed,
+    val items: List<NewsItem>,
+    val error: String? = null
 )
 
 class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val executor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val executor: ExecutorService = Executors.newFixedThreadPool(SKY_NEWS_FEEDS.size)
     private lateinit var statusView: TextView
     private lateinit var refreshButton: Button
     private lateinit var listContainer: LinearLayout
@@ -65,7 +85,7 @@ class MainActivity : Activity() {
             setTextColor(0xFF172333.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "SKY NEWS  ·  官方新闻源"
+            text = "SKY NEWS  ·  官方全部新闻分类"
             textSize = 13f
             setTextColor(0xFF536477.toInt())
             setPadding(0, dp(5), 0, dp(12))
@@ -75,7 +95,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         statusView = TextView(this).apply {
-            text = "准备刷新"
+            text = "准备刷新 9 个官方订阅源"
             textSize = 13f
             setTextColor(0xFF536477.toInt())
         }
@@ -88,7 +108,7 @@ class MainActivity : Activity() {
         controls.addView(refreshButton)
         root.addView(controls)
         root.addView(TextView(this).apply {
-            text = "按发布时间排序 · 最新在前"
+            text = "9 个分类并行采集 · 按发布时间倒序 · 跨分类去重"
             textSize = 12f
             setTextColor(0xFF68788A.toInt())
             setPadding(0, dp(2), 0, dp(10))
@@ -107,24 +127,40 @@ class MainActivity : Activity() {
         refreshing = true
         refreshButton.isEnabled = false
         refreshButton.text = "刷新中…"
-        statusView.text = "正在获取 Sky News"
+        statusView.text = "正在并行获取 9 个 Sky News 官方分类"
         executor.execute {
-            try {
-                val items = downloadAndParse().sortedByDescending { it.publishedAt }
-                mainHandler.post {
-                    if (!isFinishing) {
-                        renderItems(items)
-                        statusView.text = "刷新完成 · " + items.size + " 条 · " + clockNow()
+            val results = executor.invokeAll(SKY_NEWS_FEEDS.map { feed ->
+                Callable {
+                    try {
+                        FeedResult(feed, downloadAndParse(feed))
+                    } catch (error: Exception) {
+                        FeedResult(feed, emptyList(), error.message ?: error.javaClass.simpleName)
                     }
-                    finishRefresh()
                 }
-            } catch (error: Exception) {
-                mainHandler.post {
-                    if (!isFinishing) {
-                        statusView.text = "刷新失败：" + (error.message ?: "网络或 RSS 解析错误")
+            }).map { it.get() }
+
+            val successful = results.filter { it.error == null }
+            val merged = results.flatMap { it.items }
+                .groupBy { normalizeLink(it.link) }
+                .values
+                .map { duplicates ->
+                    val first = duplicates.first()
+                    first.copy(sourceNames = duplicates.flatMap { it.sourceNames }.toSet())
+                }
+                .sortedByDescending { it.publishedAt }
+
+            mainHandler.post {
+                if (!isFinishing) {
+                    renderItems(merged)
+                    statusView.text = "完成 ${successful.size}/9 个来源 · ${merged.size} 条去重新闻 · ${clockNow()}" +
+                        if (failed.isEmpty()) "" else " · 失败 ${failed.size} 个"
+                    val failed = results.filter { it.error != null }
+                    if (failed.isNotEmpty()) {
+                        val details = failed.joinToString("；") { "${it.feed.name}: ${it.error}" }
+                        addText("来源异常：$details", 12f, 0xFF9A4B32.toInt())
                     }
-                    finishRefresh()
                 }
+                finishRefresh()
             }
         }
     }
@@ -135,30 +171,30 @@ class MainActivity : Activity() {
         refreshButton.text = "手动刷新"
     }
 
-    private fun downloadAndParse(): List<NewsItem> {
-        val connection = (URL(SKY_NEWS_FEED).openConnection() as HttpURLConnection).apply {
+    private fun downloadAndParse(feed: SkyFeed): List<NewsItem> {
+        val connection = (URL(feed.url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 5000
             readTimeout = 8000
             useCaches = false
-            setRequestProperty("User-Agent", "ATLAS-OSINT/0.41 Android RSS Reader")
+            setRequestProperty("User-Agent", "ATLAS-OSINT/0.42 Android RSS Reader")
             setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
             setRequestProperty("Accept-Encoding", "gzip")
         }
         try {
             val code = connection.responseCode
-            if (code !in 200..299) throw IllegalStateException("HTTP " + code)
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
             val raw = BufferedInputStream(connection.inputStream)
             val stream: InputStream = if (
                 connection.contentEncoding.equals("gzip", ignoreCase = true)
             ) GZIPInputStream(raw) else raw
-            return stream.use { parseRss(it) }
+            return stream.use { parseRss(it, feed.name) }
         } finally {
             connection.disconnect()
         }
     }
 
-    private fun parseRss(input: InputStream): List<NewsItem> {
+    private fun parseRss(input: InputStream, sourceName: String): List<NewsItem> {
         val parser = XmlPullParserFactory.newInstance().newPullParser()
         parser.setInput(input, null)
         val results = mutableListOf<NewsItem>()
@@ -172,24 +208,27 @@ class MainActivity : Activity() {
                 var itemEvent = parser.next()
                 while (!(itemEvent == XmlPullParser.END_TAG && parser.name.equals("item", true))) {
                     if (itemEvent == XmlPullParser.START_TAG) {
-                        when (parser.name.lowercase(Locale.ROOT)) {
+                        when (parser.name.substringAfter(':').lowercase(Locale.ROOT)) {
                             "title" -> title = parser.nextText().trim()
                             "link" -> link = parser.nextText().trim()
                             "description" -> description = parser.nextText().trim()
-                            "pubdate" -> pubDate = parser.nextText().trim()
+                            "pubdate", "date" -> pubDate = parser.nextText().trim()
                         }
                     }
                     itemEvent = parser.next()
                     if (itemEvent == XmlPullParser.END_DOCUMENT) break
                 }
                 if (title.isNotBlank() && link.startsWith("https://")) {
-                    results.add(NewsItem(title, link, description, parseDate(pubDate)))
+                    results.add(NewsItem(title, link, description, parseDate(pubDate), setOf(sourceName)))
                 }
             }
             event = parser.next()
         }
         return results
     }
+
+    private fun normalizeLink(link: String): String =
+        Uri.parse(link).buildUpon().fragment(null).build().toString().trimEnd('/')
 
     private fun parseDate(value: String): Long {
         if (value.isBlank()) return 0L
@@ -218,7 +257,7 @@ class MainActivity : Activity() {
     private fun renderItems(items: List<NewsItem>) {
         listContainer.removeAllViews()
         if (items.isEmpty()) {
-            addText("RSS 暂无可显示的新闻。可稍后手动刷新。", 15f, 0xFF536477.toInt())
+            addText("当前没有可显示的新闻。请检查网络或稍后手动刷新。", 15f, 0xFF536477.toInt())
             return
         }
         items.forEach { item ->
@@ -234,10 +273,16 @@ class MainActivity : Activity() {
                 setTextColor(0xFF172333.toInt())
             })
             card.addView(TextView(this).apply {
+                text = item.sourceNames.sorted().joinToString(" · ")
+                textSize = 11f
+                setTextColor(0xFF356B91.toInt())
+                setPadding(0, dp(5), 0, dp(2))
+            })
+            card.addView(TextView(this).apply {
                 text = if (item.publishedAt > 0L) formatDate(item.publishedAt) else "发布时间未提供"
                 textSize = 11f
                 setTextColor(0xFF738195.toInt())
-                setPadding(0, dp(5), 0, dp(6))
+                setPadding(0, dp(2), 0, dp(6))
             })
             if (item.summary.isNotBlank()) {
                 card.addView(TextView(this).apply {
