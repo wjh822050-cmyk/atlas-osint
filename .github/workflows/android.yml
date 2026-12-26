@@ -1,4 +1,4 @@
-name: Android IC shell
+name: Android Sky News timeline
 
 on:
   push:
@@ -49,13 +49,13 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           mkdir -p dist
-          cp "$APK" dist/atlas-osint-ic-shell-debug.apk
-          sha256sum dist/atlas-osint-ic-shell-debug.apk | tee dist/SHA256SUMS.txt
+          cp "$APK" dist/atlas-osint-sky-news-debug.apk
+          sha256sum dist/atlas-osint-sky-news-debug.apk | tee dist/SHA256SUMS.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          name: atlas-osint-ic-shell-debug
+          name: atlas-osint-sky-news-debug
           path: dist/*
           if-no-files-found: error
           retention-days: 30
