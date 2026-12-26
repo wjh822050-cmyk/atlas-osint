@@ -43,7 +43,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("CNN", "https://news.google.com/rss/search?q=when:24h+site:cnn.com+-intitle:sitemap+-site:cnn.com/business/calculators&hl=en-US&gl=US&ceid=US:en"),
     NewsFeed("Reuters (Google News)", "https://news.google.com/rss/search?q=site%3Areuters.com+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen"),
     NewsFeed("大陆委员会（官方新闻）", "https://www.mac.gov.tw/OpenData.aspx?SN=FB01D469347C76A7"),
-    NewsFeed("X：@whyyoutouzhele（李老师不是你老师）", "https://rsshub.app/twitter/user/whyyoutouzhele")
+    NewsFeed("X：@whyyoutouzhele（李老师不是你老师）", "https://teapawt.org/whyyoutouzhele/rss")
 )
 
 private data class NewsItem(
@@ -112,7 +112,7 @@ class MainActivity : Activity() {
         controls.addView(refreshButton)
         root.addView(controls)
         root.addView(TextView(this).apply {
-            text = "Sky News 9 个分类 + CNN 24 小时 + Reuters 7 天检索 + 大陆委员会官方 RSS + X @whyyoutouzhele（RSSHub）· 并行采集 · 时间倒序 · 去重；Reuters 通过 Google News 聚合，X 通过 RSSHub 公共时间线，可能受 X 公开页面可见范围及 RSSHub 服务状态影响"
+            text = "Sky News 9 个分类 + CNN 24 小时 + Reuters 7 天检索 + 大陆委员会官方 RSS + X @whyyoutouzhele（RSSHub）· 并行采集 · 时间倒序 · 去重；Reuters 通过 Google News 聚合，X 通过公开 Nitter 兼容 RSS，可能受实例可用性及 X 访问限制影响"
             textSize = 12f
             setTextColor(0xFF68788A.toInt())
             setPadding(0, dp(2), 0, dp(10))
