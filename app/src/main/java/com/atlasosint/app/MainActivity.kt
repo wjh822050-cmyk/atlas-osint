@@ -58,7 +58,7 @@ private data class FeedResult(
 
 class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val executor: ExecutorService = Executors.newFixedThreadPool(SKY_NEWS_FEEDS.size)
+    private val executor: ExecutorService = Executors.newFixedThreadPool(SKY_NEWS_FEEDS.size + 1)
     private lateinit var statusView: TextView
     private lateinit var refreshButton: Button
     private lateinit var listContainer: LinearLayout
@@ -152,9 +152,9 @@ class MainActivity : Activity() {
             mainHandler.post {
                 if (!isFinishing) {
                     renderItems(merged)
+                    val failed = results.filter { it.error != null }
                     statusView.text = "完成 ${successful.size}/9 个来源 · ${merged.size} 条去重新闻 · ${clockNow()}" +
                         if (failed.isEmpty()) "" else " · 失败 ${failed.size} 个"
-                    val failed = results.filter { it.error != null }
                     if (failed.isNotEmpty()) {
                         val details = failed.joinToString("；") { "${it.feed.name}: ${it.error}" }
                         addText("来源异常：$details", 12f, 0xFF9A4B32.toInt())
