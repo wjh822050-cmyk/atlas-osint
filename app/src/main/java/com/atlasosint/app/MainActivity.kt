@@ -172,7 +172,7 @@ class MainActivity : Activity() {
         refreshButton.text = "手动刷新"
     }
 
-    private fun downloadAndParse(feed: SkyFeed): List<NewsItem> {
+    private fun downloadAndParse(feed: NewsFeed): List<NewsItem> {
         val connection = (URL(feed.url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 5000
