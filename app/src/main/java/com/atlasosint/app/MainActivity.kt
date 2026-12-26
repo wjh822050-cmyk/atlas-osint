@@ -160,8 +160,6 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = ink
         window.navigationBarColor = ink
-        // Remove the previous news timeline cache. This shell does not load or retain collected stories.
-        getSharedPreferences("taiwan_timeline", MODE_PRIVATE).edit().clear().apply()
         home()
     }
 
