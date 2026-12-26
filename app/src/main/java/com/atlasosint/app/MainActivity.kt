@@ -41,7 +41,8 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("Entertainment", "https://feeds.skynews.com/feeds/rss/entertainment.xml"),
     NewsFeed("Strange News", "https://feeds.skynews.com/feeds/rss/strange.xml"),
     NewsFeed("CNN", "https://news.google.com/rss/search?q=when:24h+site:cnn.com+-intitle:sitemap+-site:cnn.com/business/calculators&hl=en-US&gl=US&ceid=US:en"),
-    NewsFeed("Reuters (Google News)", "https://news.google.com/rss/search?q=site%3Areuters.com+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen")
+    NewsFeed("Reuters (Google News)", "https://news.google.com/rss/search?q=site%3Areuters.com+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen"),
+    NewsFeed("大陆委员会（官方新闻）", "https://www.mac.gov.tw/OpenData.aspx?SN=FB01D469347C76A7")
 )
 
 private data class NewsItem(
@@ -87,7 +88,7 @@ class MainActivity : Activity() {
             setTextColor(0xFF172333.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "SKY NEWS + CNN + REUTERS  ·  新闻时间线"
+            text = "SKY NEWS + CNN + REUTERS + 大陆委员会  ·  新闻时间线"
             textSize = 13f
             setTextColor(0xFF536477.toInt())
             setPadding(0, dp(5), 0, dp(12))
@@ -97,7 +98,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         statusView = TextView(this).apply {
-            text = "准备刷新 11 个新闻订阅源"
+            text = "准备刷新 12 个新闻订阅源"
             textSize = 13f
             setTextColor(0xFF536477.toInt())
         }
@@ -110,7 +111,7 @@ class MainActivity : Activity() {
         controls.addView(refreshButton)
         root.addView(controls)
         root.addView(TextView(this).apply {
-            text = "Sky News 9 个分类 + CNN 24 小时 + Reuters 7 天检索 · 并行采集 · 时间倒序 · 去重；Reuters 通过 Google News 聚合，非官方 RSS"
+            text = "Sky News 9 个分类 + CNN 24 小时 + Reuters 7 天检索 + 大陆委员会官方 RSS · 并行采集 · 时间倒序 · 去重；Reuters 通过 Google News 聚合，非官方 RSS"
             textSize = 12f
             setTextColor(0xFF68788A.toInt())
             setPadding(0, dp(2), 0, dp(10))
@@ -129,7 +130,7 @@ class MainActivity : Activity() {
         refreshing = true
         refreshButton.isEnabled = false
         refreshButton.text = "刷新中…"
-        statusView.text = "正在并行获取 Sky News、CNN 和 Reuters 新闻"
+        statusView.text = "正在并行获取 Sky News、CNN、Reuters 和大陆委员会官方新闻"
         executor.execute {
             val results = executor.invokeAll(NEWS_FEEDS.map { feed ->
                 Callable {
@@ -179,7 +180,7 @@ class MainActivity : Activity() {
             connectTimeout = 5000
             readTimeout = 8000
             useCaches = false
-            setRequestProperty("User-Agent", "ATLAS-OSINT/0.42 Android RSS Reader")
+            setRequestProperty("User-Agent", "ATLAS-OSINT/0.45 Android RSS Reader")
             setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
             setRequestProperty("Accept-Encoding", "gzip")
         }
