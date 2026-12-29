@@ -105,6 +105,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("界面新闻（全部新闻，官方 RSS）", "https://a.jiemian.com/index.php?m=article&a=rss"),
     NewsFeed("央视网 CCTV（新闻频道，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Acctv.com%2Fnews%2F+OR+site%3Anews.cctv.com%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
     NewsFeed("央视网（新闻频道，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Anews.cctv.com+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("国是直通车（Google News RSS 聚合）", "https://news.google.com/rss/search?q=%22%E5%9B%BD%E6%98%AF%E7%9B%B4%E9%80%9A%E8%BD%A6%22&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
     NewsFeed("X：@whyyoutouzhele（李老师不是你老师）", "https://teapawt.org/whyyoutouzhele/rss")
 )
 
@@ -151,7 +152,7 @@ class MainActivity : Activity() {
             setTextColor(0xFF172333.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "以色列时报（3 个 RSS 分类）+ 观察者网 + BBC NEWS（15 个分类）+ SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + STRAITS TIMES + 联合早报 + DW + 新华社 + 自由亚洲电台 + 美国之音 + 首都之窗 + 联合国新闻（中文、英语、法语、西班牙语、阿拉伯语、俄语官方 RSS）+ GDELT DOC 2.0 + 自由时报 + 海湾新闻 Gulf News + RFI 法广（中文与英文官方 RSS）+ 中国政府网 + ISW + GFW Report + 国际特赦组织 Amnesty International + Liveuamap + 世界银行 World Bank Group + 界面新闻 + 央视网 + X · 新闻时间线"
+            text = "以色列时报（3 个 RSS 分类）+ 观察者网 + BBC NEWS（15 个分类）+ SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + STRAITS TIMES + 联合早报 + DW + 新华社 + 自由亚洲电台 + 美国之音 + 首都之窗 + 联合国新闻（中文、英语、法语、西班牙语、阿拉伯语、俄语官方 RSS）+ GDELT DOC 2.0 + 自由时报 + 海湾新闻 Gulf News + RFI 法广（中文与英文官方 RSS）+ 中国政府网 + ISW + GFW Report + 国际特赦组织 Amnesty International + Liveuamap + 世界银行 World Bank Group + 界面新闻 + 央视网 + 国是直通车 + X · 新闻时间线"
             textSize = 13f
             setTextColor(0xFF536477.toInt())
             setPadding(0, dp(5), 0, dp(12))
@@ -193,7 +194,7 @@ class MainActivity : Activity() {
         refreshing = true
         refreshButton.isEnabled = false
         refreshButton.text = "刷新中…"
-        statusView.text = "正在并行获取以色列时报、观察者网、BBC News、Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times、联合早报、德国之声 DW、新华社、自由亚洲电台、美国之音、首都之窗、联合国新闻（六种语言）、GDELT DOC 2.0、自由时报、海湾新闻 Gulf News、RFI 法广、中国政府网、ISW、GFW Report、国际特赦组织 Amnesty International、Liveuamap、世界银行 World Bank Group、界面新闻、央视网和 X 公开内容"
+        statusView.text = "正在并行获取以色列时报、观察者网、BBC News、Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times、联合早报、德国之声 DW、新华社、自由亚洲电台、美国之音、首都之窗、联合国新闻（六种语言）、GDELT DOC 2.0、自由时报、海湾新闻 Gulf News、RFI 法广、中国政府网、ISW、GFW Report、国际特赦组织 Amnesty International、Liveuamap、世界银行 World Bank Group、界面新闻、央视网、国是直通车和 X 公开内容"
         executor.execute {
             val results = executor.invokeAll(NEWS_FEEDS.map { feed ->
                 Callable {
