@@ -101,6 +101,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("GFW Report（官方 RSS）", "https://gfw.report/index.xml"),
     NewsFeed("国际特赦组织 Amnesty International（全球英文官方 RSS）", "https://www.amnesty.org/en/feed/?contentType=2564"),
     NewsFeed("Liveuamap（全球冲突与安全事件，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Aliveuamap.com%2Fen%2F+OR+site%3Aliveuamap.com%2F2026%2F&hl=en-US&gl=US&ceid=US%3Aen"),
+    NewsFeed("央视网 CCTV（新闻频道，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Acctv.com%2Fnews%2F+OR+site%3Anews.cctv.com%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
     NewsFeed("央视网（新闻频道，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Anews.cctv.com+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
     NewsFeed("X：@whyyoutouzhele（李老师不是你老师）", "https://teapawt.org/whyyoutouzhele/rss")
 )
