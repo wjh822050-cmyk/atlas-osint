@@ -58,6 +58,10 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("联合早报（国际即时）", "https://rsshub.app/zaobao/realtime/world"),
     NewsFeed("联合早报（财经即时）", "https://rsshub.app/zaobao/realtime/zfinance"),
     NewsFeed("联合早报（东南亚新闻）", "https://rsshub.app/zaobao/znews/sea"),
+    NewsFeed("德国之声 DW（中文全部新闻）", "https://rss.dw.com/rdf/rss-chi-all"),
+    NewsFeed("DW（English Top Stories）", "https://rss.dw.com/rdf/rss-en-top"),
+    NewsFeed("DW（English World）", "https://rss.dw.com/rdf/rss-en-world"),
+    NewsFeed("DW（English Asia）", "https://rss.dw.com/rdf/rss-en-asia"),
     NewsFeed("X：@whyyoutouzhele（李老师不是你老师）", "https://teapawt.org/whyyoutouzhele/rss")
 )
 
@@ -104,7 +108,7 @@ class MainActivity : Activity() {
             setTextColor(0xFF172333.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + STRAITS TIMES + 联合早报（4 个分类）+ X · 新闻时间线"
+            text = "SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + STRAITS TIMES + 联合早报（4 个分类）+ 德国之声 DW（中文 + 英文 3 分类）+ X · 新闻时间线"
             textSize = 13f
             setTextColor(0xFF536477.toInt())
             setPadding(0, dp(5), 0, dp(12))
@@ -127,7 +131,7 @@ class MainActivity : Activity() {
         controls.addView(refreshButton)
         root.addView(controls)
         root.addView(TextView(this).apply {
-            text = "Sky News 9 个分类 + CNN 24 小时 + Reuters 7 天检索 + 大陆委员会 + 聚焦中国 + The Straits Times 10 个分类 + 联合早报 4 个 RSSHub 分类 + X @whyyoutouzhele · 并行采集 · 时间倒序 · 去重；联合早报订阅由 RSSHub 根据其公开栏目生成，并非联合早报官方 RSS，可能受公共实例可用性影响；Reuters 通过 Google News 聚合，X 通过公开 RSS 服务"
+            text = "Sky News 9 个分类 + CNN 24 小时 + Reuters 7 天检索 + 大陆委员会 + 聚焦中国 + The Straits Times 10 个分类 + 联合早报 4 个 RSSHub 分类 + 德国之声 DW 中文 RSS + 英文 Top/World/Asia RSS（官方 RDF feeds）+ X @whyyoutouzhele · 并行采集 · 时间倒序 · 去重；联合早报订阅由 RSSHub 根据其公开栏目生成，并非联合早报官方 RSS，可能受公共实例可用性影响；Reuters 通过 Google News 聚合，X 通过公开 RSS 服务"
             textSize = 12f
             setTextColor(0xFF68788A.toInt())
             setPadding(0, dp(2), 0, dp(10))
@@ -146,7 +150,7 @@ class MainActivity : Activity() {
         refreshing = true
         refreshButton.isEnabled = false
         refreshButton.text = "刷新中…"
-        statusView.text = "正在并行获取 Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times、联合早报和 X 公开内容"
+        statusView.text = "正在并行获取 Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times、联合早报、德国之声 DW 和 X 公开内容"
         executor.execute {
             val results = executor.invokeAll(NEWS_FEEDS.map { feed ->
                 Callable {
