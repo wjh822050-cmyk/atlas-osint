@@ -154,7 +154,7 @@ class MainActivity : Activity() {
         controls.addView(refreshButton)
         root.addView(controls)
         root.addView(TextView(this).apply {
-            text = "以色列时报 3 个 RSS（官方站点 feed：全部新闻、以色列与地区、突发实时）+ 观察者网头条（RSSHub 第三方生成）+ BBC News 15 个 RSS 分类（Top/World/Asia/China/Europe/Middle East/US & Canada/Africa/UK/Politics/Business/Technology/Science/Health/Arts）+ Sky News 9 分类 + CNN + Reuters + 大陆委员会 + 聚焦中国 + The Straits Times + 联合早报 + DW + 新华社（新华网新闻，由 RSSHub 生成）+ 自由亚洲电台普通话（官方 RSS）+ 美国之音中文（官方 RSS）+ X · 并行采集 · 时间倒序 · 去重；联合早报由 RSSHub 生成，Reuters 通过 Google News 聚合，X 通过公开 RSS 服务"
+            text = "以色列时报 3 个 RSS（官方站点 feed：全部新闻、以色列与地区、突发实时）+ 观察者网头条（RSSHub 第三方生成）+ BBC News 15 个 RSS 分类（Top/World/Asia/China/Europe/Middle East/US & Canada/Africa/UK/Politics/Business/Technology/Science/Health/Arts）+ Sky News 9 分类 + CNN + Reuters + 大陆委员会 + 聚焦中国 + The Straits Times + 联合早报 + DW + 新华社（新华网新闻，由 RSSHub 生成）+ 自由亚洲电台普通话（官方 RSS）+ 美国之音中文（官方 RSS）+ GFW Report（官方 RSS）+ X · 并行采集 · 时间倒序 · 去重；联合早报由 RSSHub 生成，Reuters 通过 Google News 聚合，X 通过公开 RSS 服务"
             textSize = 12f
             setTextColor(0xFF68788A.toInt())
             setPadding(0, dp(2), 0, dp(10))
