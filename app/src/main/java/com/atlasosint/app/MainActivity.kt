@@ -31,6 +31,21 @@ import java.util.zip.GZIPInputStream
 private data class NewsFeed(val name: String, val url: String)
 
 private val NEWS_FEEDS = listOf(
+    NewsFeed("BBC News（Top Stories）", "https://feeds.bbci.co.uk/news/rss.xml"),
+    NewsFeed("BBC News（World）", "https://feeds.bbci.co.uk/news/world/rss.xml"),
+    NewsFeed("BBC News（Asia）", "https://feeds.bbci.co.uk/news/world/asia/rss.xml"),
+    NewsFeed("BBC News（China）", "https://feeds.bbci.co.uk/news/world/asia/china/rss.xml"),
+    NewsFeed("BBC News（Europe）", "https://feeds.bbci.co.uk/news/world/europe/rss.xml"),
+    NewsFeed("BBC News（Middle East）", "https://feeds.bbci.co.uk/news/world/middle_east/rss.xml"),
+    NewsFeed("BBC News（US & Canada）", "https://feeds.bbci.co.uk/news/world/us_and_canada/rss.xml"),
+    NewsFeed("BBC News（Africa）", "https://feeds.bbci.co.uk/news/world/africa/rss.xml"),
+    NewsFeed("BBC News（UK）", "https://feeds.bbci.co.uk/news/uk/rss.xml"),
+    NewsFeed("BBC News（Politics）", "https://feeds.bbci.co.uk/news/politics/rss.xml"),
+    NewsFeed("BBC News（Business）", "https://feeds.bbci.co.uk/news/business/rss.xml"),
+    NewsFeed("BBC News（Technology）", "https://feeds.bbci.co.uk/news/technology/rss.xml"),
+    NewsFeed("BBC News（Science & Environment）", "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"),
+    NewsFeed("BBC News（Health）", "https://feeds.bbci.co.uk/news/health/rss.xml"),
+    NewsFeed("BBC News（Entertainment & Arts）", "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml"),
     NewsFeed("Home", "https://feeds.skynews.com/feeds/rss/home.xml"),
     NewsFeed("UK", "https://feeds.skynews.com/feeds/rss/uk.xml"),
     NewsFeed("World", "https://feeds.skynews.com/feeds/rss/world.xml"),
@@ -108,7 +123,7 @@ class MainActivity : Activity() {
             setTextColor(0xFF172333.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + STRAITS TIMES + 联合早报（4 个分类）+ 德国之声 DW（中文 + 英文 3 分类）+ X · 新闻时间线"
+            text = "BBC NEWS（15 个官方 RSS 分类）+ SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + STRAITS TIMES + 联合早报 + DW + X · 新闻时间线"
             textSize = 13f
             setTextColor(0xFF536477.toInt())
             setPadding(0, dp(5), 0, dp(12))
@@ -131,7 +146,7 @@ class MainActivity : Activity() {
         controls.addView(refreshButton)
         root.addView(controls)
         root.addView(TextView(this).apply {
-            text = "Sky News 9 个分类 + CNN 24 小时 + Reuters 7 天检索 + 大陆委员会 + 聚焦中国 + The Straits Times 10 个分类 + 联合早报 4 个 RSSHub 分类 + 德国之声 DW 中文 RSS + 英文 Top/World/Asia RSS（官方 RDF feeds）+ X @whyyoutouzhele · 并行采集 · 时间倒序 · 去重；联合早报订阅由 RSSHub 根据其公开栏目生成，并非联合早报官方 RSS，可能受公共实例可用性影响；Reuters 通过 Google News 聚合，X 通过公开 RSS 服务"
+            text = "BBC News 15 个官方 RSS 分类（Top/World/Asia/China/Europe/Middle East/US & Canada/Africa/UK/Politics/Business/Technology/Science/Health/Arts）+ Sky News 9 分类 + CNN + Reuters + 大陆委员会 + 聚焦中国 + The Straits Times + 联合早报 + DW + X · 并行采集 · 时间倒序 · 去重；联合早报由 RSSHub 生成，Reuters 通过 Google News 聚合，X 通过公开 RSS 服务"
             textSize = 12f
             setTextColor(0xFF68788A.toInt())
             setPadding(0, dp(2), 0, dp(10))
@@ -150,7 +165,7 @@ class MainActivity : Activity() {
         refreshing = true
         refreshButton.isEnabled = false
         refreshButton.text = "刷新中…"
-        statusView.text = "正在并行获取 Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times、联合早报、德国之声 DW 和 X 公开内容"
+        statusView.text = "正在并行获取 BBC News、Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times、联合早报、德国之声 DW 和 X 公开内容"
         executor.execute {
             val results = executor.invokeAll(NEWS_FEEDS.map { feed ->
                 Callable {
