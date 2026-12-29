@@ -84,6 +84,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("新华社新闻（新华网，RSSHub 生成）", "https://plink.anyfeeder.com/newscn/whxw"),
     NewsFeed("自由亚洲电台（普通话，官方 RSS）", "https://www.rfa.org/arc/outboundfeeds/mandarin/rss/"),
     NewsFeed("美国之音中文（官方 RSS）", "https://www.voachinese.com/api/zm_yql-vomx-tpeybti"),
+    NewsFeed("首都之窗（Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Abeijing.gov.cn%2Fywdt%2Fyaowen+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
     NewsFeed("GFW Report（官方 RSS）", "https://gfw.report/index.xml"),
     NewsFeed("X：@whyyoutouzhele（李老师不是你老师）", "https://teapawt.org/whyyoutouzhele/rss")
 )
@@ -131,7 +132,7 @@ class MainActivity : Activity() {
             setTextColor(0xFF172333.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "以色列时报（3 个 RSS 分类）+ 观察者网 + BBC NEWS（15 个分类）+ SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + STRAITS TIMES + 联合早报 + DW + 新华社 + 自由亚洲电台 + 美国之音 + GFW Report + X · 新闻时间线"
+            text = "以色列时报（3 个 RSS 分类）+ 观察者网 + BBC NEWS（15 个分类）+ SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + STRAITS TIMES + 联合早报 + DW + 新华社 + 自由亚洲电台 + 美国之音 + 首都之窗 + GFW Report + X · 新闻时间线"
             textSize = 13f
             setTextColor(0xFF536477.toInt())
             setPadding(0, dp(5), 0, dp(12))
@@ -154,7 +155,7 @@ class MainActivity : Activity() {
         controls.addView(refreshButton)
         root.addView(controls)
         root.addView(TextView(this).apply {
-            text = "以色列时报 3 个 RSS（官方站点 feed：全部新闻、以色列与地区、突发实时）+ 观察者网头条（RSSHub 第三方生成）+ BBC News 15 个 RSS 分类（Top/World/Asia/China/Europe/Middle East/US & Canada/Africa/UK/Politics/Business/Technology/Science/Health/Arts）+ Sky News 9 分类 + CNN + Reuters + 大陆委员会 + 聚焦中国 + The Straits Times + 联合早报 + DW + 新华社（新华网新闻，由 RSSHub 生成）+ 自由亚洲电台普通话（官方 RSS）+ 美国之音中文（官方 RSS）+ GFW Report（官方 RSS）+ X · 并行采集 · 时间倒序 · 去重；联合早报由 RSSHub 生成，Reuters 通过 Google News 聚合，X 通过公开 RSS 服务"
+            text = "以色列时报 3 个 RSS（官方站点 feed：全部新闻、以色列与地区、突发实时）+ 观察者网头条（RSSHub 第三方生成）+ BBC News 15 个 RSS 分类（Top/World/Asia/China/Europe/Middle East/US & Canada/Africa/UK/Politics/Business/Technology/Science/Health/Arts）+ Sky News 9 分类 + CNN + Reuters + 大陆委员会 + 聚焦中国 + The Straits Times + 联合早报 + DW + 新华社（新华网新闻，由 RSSHub 生成）+ 自由亚洲电台普通话（官方 RSS）+ 美国之音中文（官方 RSS）+ 首都之窗（Google News RSS 聚合，内容来自北京市政府门户网站）+ GFW Report（官方 RSS）+ X · 并行采集 · 时间倒序 · 去重；联合早报由 RSSHub 生成，Reuters 通过 Google News 聚合，X 通过公开 RSS 服务"
             textSize = 12f
             setTextColor(0xFF68788A.toInt())
             setPadding(0, dp(2), 0, dp(10))
@@ -173,7 +174,7 @@ class MainActivity : Activity() {
         refreshing = true
         refreshButton.isEnabled = false
         refreshButton.text = "刷新中…"
-        statusView.text = "正在并行获取以色列时报、观察者网、BBC News、Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times、联合早报、德国之声 DW、新华社、自由亚洲电台、美国之音、GFW Report 和 X 公开内容"
+        statusView.text = "正在并行获取以色列时报、观察者网、BBC News、Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times、联合早报、德国之声 DW、新华社、自由亚洲电台、美国之音、首都之窗、GFW Report 和 X 公开内容"
         executor.execute {
             val results = executor.invokeAll(NEWS_FEEDS.map { feed ->
                 Callable {
