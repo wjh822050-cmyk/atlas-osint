@@ -261,7 +261,7 @@ class MainActivity : Activity() {
                     itemEvent = parser.next()
                     if (itemEvent == XmlPullParser.END_DOCUMENT) break
                 }
-                if (title.isNotBlank() && link.startsWith("https://")) {
+                if (title.isNotBlank() && (link.startsWith("https://") || link.startsWith("http://"))) {
                     results.add(NewsItem(title, link, description, parseDate(pubDate), setOf(sourceName)))
                 }
             }
