@@ -156,7 +156,10 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("美国国务院（外交安全）", "https://www.state.gov/rss-feed/diplomatic-security/feed/"),
     NewsFeed("美国国务院（国际条约与协定）", "https://www.state.gov/rss-feed/treaties-new/feed/"),
     NewsFeed("美国国务院（旅行警示）", "https://travel.state.gov/_res/rss/TAsTWs.xml"),
-    NewsFeed("X：@whyyoutouzhele（李老师不是你老师）", "https://teapawt.org/whyyoutouzhele/rss")
+    NewsFeed("X：@whyyoutouzhele（李老师不是你老师）", "https://teapawt.org/whyyoutouzhele/rss"),
+    NewsFeed("USGS 美国地质调查局（全球最近 1 小时地震，官方 Atom）", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.atom"),
+    NewsFeed("USGS 美国地质调查局（全球最近 1 天地震，官方 Atom）", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.atom"),
+    NewsFeed("USGS 美国地质调查局（全球显著地震，最近 1 周，官方 Atom）", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_week.atom")
 )
 
 private data class NewsItem(
