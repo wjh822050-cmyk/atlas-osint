@@ -108,6 +108,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("自由时报（全部新闻，官方 RSS）", "https://news.ltn.com.tw/rss/all.xml"),
     NewsFeed("海湾新闻 Gulf News（官方 RSS）", "https://gulfnews.com/feed"),
     NewsFeed("中国政府网（最新政策，RSSHub）", "https://rsshub.app/gov/zhengce/zuixin"),
+    NewsFeed("中国国防部（官方站点内容，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Amod.gov.cn%2Fgfbw%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
     NewsFeed("ISW（战争研究所，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Aunderstandingwar.org%2Fresearch+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen"),
     NewsFeed("GFW Report（官方 RSS）", "https://gfw.report/index.xml"),
     NewsFeed("国际特赦组织 Amnesty International（全球英文官方 RSS）", "https://www.amnesty.org/en/feed/?contentType=2564"),
@@ -173,7 +174,7 @@ class MainActivity : Activity() {
             setTextColor(0xFF172333.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "以色列时报（3 个 RSS 分类）+ 观察者网 + BBC NEWS（15 个分类）+ 中央社 CNA（11 个官方繁體中文 RSS 分类）+ SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + STRAITS TIMES + 联合早报 + DW + 新华社 + 自由亚洲电台 + 美国之音 + 首都之窗 + 联合国新闻（中文、英语、法语、西班牙语、阿拉伯语、俄语官方 RSS）+ GDELT DOC 2.0 + 自由时报 + 海湾新闻 Gulf News + RFI 法广（中文与英文官方 RSS）+ 中国政府网 + ISW + GFW Report + 国际特赦组织 Amnesty International + 腾讯新闻 + Liveuamap + 新京报 + Bellingcat + 克里姆林宫（官方 Atom）+ 乌克兰总统府 + 焦点 Focus（中文官方 RSS）+ 中国新闻网/中国新闻社（即时、国际、财经、要闻导读官方 RSS）+ 世界银行 World Bank Group + 界面新闻 + 央视网 + 国是直通车 + X · 新闻时间线"
+            text = "以色列时报（3 个 RSS 分类）+ 观察者网 + BBC NEWS（15 个分类）+ 中央社 CNA（11 个官方繁體中文 RSS 分类）+ SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + STRAITS TIMES + 联合早报 + DW + 新华社 + 自由亚洲电台 + 美国之音 + 首都之窗 + 联合国新闻（中文、英语、法语、西班牙语、阿拉伯语、俄语官方 RSS）+ GDELT DOC 2.0 + 自由时报 + 海湾新闻 Gulf News + RFI 法广（中文与英文官方 RSS）+ 中国政府网 + 中国国防部 + ISW + GFW Report + 国际特赦组织 Amnesty International + 腾讯新闻 + Liveuamap + 新京报 + Bellingcat + 克里姆林宫（官方 Atom）+ 乌克兰总统府 + 焦点 Focus（中文官方 RSS）+ 中国新闻网/中国新闻社（即时、国际、财经、要闻导读官方 RSS）+ 世界银行 World Bank Group + 界面新闻 + 央视网 + 国是直通车 + X · 新闻时间线"
             textSize = 13f
             setTextColor(0xFF536477.toInt())
             setPadding(0, dp(5), 0, dp(12))
@@ -196,7 +197,7 @@ class MainActivity : Activity() {
         controls.addView(refreshButton)
         root.addView(controls)
         root.addView(TextView(this).apply {
-            text = "以色列时报 3 个 RSS（官方站点 feed：全部新闻、以色列与地区、突发实时）+ 观察者网头条（RSSHub 第三方生成）+ BBC News 15 个 RSS 分类（Top/World/Asia/China/Europe/Middle East/US & Canada/Africa/UK/Politics/Business/Technology/Science/Health/Arts）+ 中央社 CNA 11 个官方繁體中文 RSS 分类（政治/国际/两岸/财经/科技/生活/社会/地方/文化/运动/娱乐）+ Sky News 9 分类 + CNN + Reuters + 大陆委员会 + 聚焦中国 + The Straits Times + 联合早报 + DW + 新华社（新华网新闻，由 RSSHub 生成）+ 自由亚洲电台普通话（官方 RSS）+ 美国之音中文（官方 RSS）+ 首都之窗（Google News RSS 聚合，内容来自北京市政府门户网站）+ 联合国新闻 UN News（六种联合国官方语言：中文、英语、法语、西班牙语、阿拉伯语、俄语，全部新闻 RSS）+ GDELT DOC 2.0（全球新闻检索，近 24 小时，官方 API RSS）+ 自由时报（官方 RSS，全部新闻）+ RFI 法广（中文与英文官方 RSS）+ 中国政府网（最新政策，RSSHub）+ ISW（战争研究所，Google News RSS 聚合）+ GFW Report（官方 RSS）+ 国际特赦组织 Amnesty International（全球英文官方 RSS）+ Liveuamap（Google News RSS 聚合）+ 新京报（Google News RSS 聚合，限定 bjnews.com.cn）+ Bellingcat（官方 RSS）+ 克里姆林宫（官方 Atom）+ 中国新闻网/中国新闻社（即时、国际、财经、要闻导读官方 RSS）+ X · 并行采集 · 时间倒序 · 去重；联合早报由 RSSHub 生成，Reuters 通过 Google News 聚合，X 通过公开 RSS 服务"
+            text = "以色列时报 3 个 RSS（官方站点 feed：全部新闻、以色列与地区、突发实时）+ 观察者网头条（RSSHub 第三方生成）+ BBC News 15 个 RSS 分类（Top/World/Asia/China/Europe/Middle East/US & Canada/Africa/UK/Politics/Business/Technology/Science/Health/Arts）+ 中央社 CNA 11 个官方繁體中文 RSS 分类（政治/国际/两岸/财经/科技/生活/社会/地方/文化/运动/娱乐）+ Sky News 9 分类 + CNN + Reuters + 大陆委员会 + 聚焦中国 + The Straits Times + 联合早报 + DW + 新华社（新华网新闻，由 RSSHub 生成）+ 自由亚洲电台普通话（官方 RSS）+ 美国之音中文（官方 RSS）+ 首都之窗（Google News RSS 聚合，内容来自北京市政府门户网站）+ 联合国新闻 UN News（六种联合国官方语言：中文、英语、法语、西班牙语、阿拉伯语、俄语，全部新闻 RSS）+ GDELT DOC 2.0（全球新闻检索，近 24 小时，官方 API RSS）+ 自由时报（官方 RSS，全部新闻）+ RFI 法广（中文与英文官方 RSS）+ 中国政府网（最新政策，RSSHub）+ 中国国防部（官方站点内容，Google News RSS 聚合）+ ISW（战争研究所，Google News RSS 聚合）+ GFW Report（官方 RSS）+ 国际特赦组织 Amnesty International（全球英文官方 RSS）+ Liveuamap（Google News RSS 聚合）+ 新京报（Google News RSS 聚合，限定 bjnews.com.cn）+ Bellingcat（官方 RSS）+ 克里姆林宫（官方 Atom）+ 中国新闻网/中国新闻社（即时、国际、财经、要闻导读官方 RSS）+ X · 并行采集 · 时间倒序 · 去重；联合早报由 RSSHub 生成，Reuters 通过 Google News 聚合，X 通过公开 RSS 服务"
             textSize = 12f
             setTextColor(0xFF68788A.toInt())
             setPadding(0, dp(2), 0, dp(10))
@@ -215,7 +216,7 @@ class MainActivity : Activity() {
         refreshing = true
         refreshButton.isEnabled = false
         refreshButton.text = "刷新中…"
-        statusView.text = "正在并行获取中央社 CNA（11 个官方繁體中文分类）、以色列时报、观察者网、BBC News、Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times、联合早报、德国之声 DW、新华社、自由亚洲电台、美国之音、首都之窗、联合国新闻（六种语言）、GDELT DOC 2.0、自由时报、海湾新闻 Gulf News、RFI 法广、中国政府网、ISW、GFW Report、国际特赦组织 Amnesty International、腾讯新闻、Liveuamap、新京报、Bellingcat、克里姆林宫、乌克兰总统府、中国新闻网/中国新闻社（即时/国际/财经/要闻导读）、世界银行 World Bank Group、界面新闻、央视网、国是直通车和 X 公开内容"
+        statusView.text = "正在并行获取中央社 CNA（11 个官方繁體中文分类）、以色列时报、观察者网、BBC News、Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times、联合早报、德国之声 DW、新华社、自由亚洲电台、美国之音、首都之窗、联合国新闻（六种语言）、GDELT DOC 2.0、自由时报、海湾新闻 Gulf News、RFI 法广、中国政府网、中国国防部、ISW、GFW Report、国际特赦组织 Amnesty International、腾讯新闻、Liveuamap、新京报、Bellingcat、克里姆林宫、乌克兰总统府、中国新闻网/中国新闻社（即时/国际/财经/要闻导读）、世界银行 World Bank Group、界面新闻、央视网、国是直通车和 X 公开内容"
         executor.execute {
             val results = executor.invokeAll(NEWS_FEEDS.map { feed ->
                 Callable {
