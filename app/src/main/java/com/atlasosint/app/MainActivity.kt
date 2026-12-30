@@ -103,6 +103,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("腾讯新闻（综合新闻，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Anews.qq.com%2Frain%2Fa%2F&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
     NewsFeed("Liveuamap（全球冲突与安全事件，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Aliveuamap.com%2Fen%2F+OR+site%3Aliveuamap.com%2F2026%2F&hl=en-US&gl=US&ceid=US%3Aen"),
     NewsFeed("Bellingcat（官方 RSS，调查报道与 OSINT）", "https://www.bellingcat.com/feed/"),
+    NewsFeed("乌克兰总统府（官方英文 RSS）", "https://www.president.gov.ua/en/rss/news/last.rss"),
     NewsFeed("焦点 Focus（中文官方 RSS）", "https://focus-news.info/zh/rss"),
     NewsFeed("世界银行 World Bank Group（官方新闻与博客，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Aworldbank.org%2Fen%2Fnews+OR+site%3Aworldbank.org%2Fnews%2F+OR+site%3Ablogs.worldbank.org&hl=en-US&gl=US&ceid=US%3Aen"),
     NewsFeed("界面新闻（全部新闻，官方 RSS）", "https://a.jiemian.com/index.php?m=article&a=rss"),
@@ -159,7 +160,7 @@ class MainActivity : Activity() {
             setTextColor(0xFF172333.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "以色列时报（3 个 RSS 分类）+ 观察者网 + BBC NEWS（15 个分类）+ SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + STRAITS TIMES + 联合早报 + DW + 新华社 + 自由亚洲电台 + 美国之音 + 首都之窗 + 联合国新闻（中文、英语、法语、西班牙语、阿拉伯语、俄语官方 RSS）+ GDELT DOC 2.0 + 自由时报 + 海湾新闻 Gulf News + RFI 法广（中文与英文官方 RSS）+ 中国政府网 + ISW + GFW Report + 国际特赦组织 Amnesty International + 腾讯新闻 + Liveuamap + Bellingcat + 焦点 Focus（中文官方 RSS）+ 中国新闻网/中国新闻社（即时、国际、财经、要闻导读官方 RSS）+ 世界银行 World Bank Group + 界面新闻 + 央视网 + 国是直通车 + X · 新闻时间线"
+            text = "以色列时报（3 个 RSS 分类）+ 观察者网 + BBC NEWS（15 个分类）+ SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + STRAITS TIMES + 联合早报 + DW + 新华社 + 自由亚洲电台 + 美国之音 + 首都之窗 + 联合国新闻（中文、英语、法语、西班牙语、阿拉伯语、俄语官方 RSS）+ GDELT DOC 2.0 + 自由时报 + 海湾新闻 Gulf News + RFI 法广（中文与英文官方 RSS）+ 中国政府网 + ISW + GFW Report + 国际特赦组织 Amnesty International + 腾讯新闻 + Liveuamap + Bellingcat + 乌克兰总统府 + 焦点 Focus（中文官方 RSS）+ 中国新闻网/中国新闻社（即时、国际、财经、要闻导读官方 RSS）+ 世界银行 World Bank Group + 界面新闻 + 央视网 + 国是直通车 + X · 新闻时间线"
             textSize = 13f
             setTextColor(0xFF536477.toInt())
             setPadding(0, dp(5), 0, dp(12))
@@ -201,7 +202,7 @@ class MainActivity : Activity() {
         refreshing = true
         refreshButton.isEnabled = false
         refreshButton.text = "刷新中…"
-        statusView.text = "正在并行获取以色列时报、观察者网、BBC News、Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times、联合早报、德国之声 DW、新华社、自由亚洲电台、美国之音、首都之窗、联合国新闻（六种语言）、GDELT DOC 2.0、自由时报、海湾新闻 Gulf News、RFI 法广、中国政府网、ISW、GFW Report、国际特赦组织 Amnesty International、腾讯新闻、Liveuamap、Bellingcat、中国新闻网/中国新闻社（即时/国际/财经/要闻导读）、世界银行 World Bank Group、界面新闻、央视网、国是直通车和 X 公开内容"
+        statusView.text = "正在并行获取以色列时报、观察者网、BBC News、Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times、联合早报、德国之声 DW、新华社、自由亚洲电台、美国之音、首都之窗、联合国新闻（六种语言）、GDELT DOC 2.0、自由时报、海湾新闻 Gulf News、RFI 法广、中国政府网、ISW、GFW Report、国际特赦组织 Amnesty International、腾讯新闻、Liveuamap、Bellingcat、乌克兰总统府、中国新闻网/中国新闻社（即时/国际/财经/要闻导读）、世界银行 World Bank Group、界面新闻、央视网、国是直通车和 X 公开内容"
         executor.execute {
             val results = executor.invokeAll(NEWS_FEEDS.map { feed ->
                 Callable {
