@@ -103,6 +103,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("腾讯新闻（综合新闻，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Anews.qq.com%2Frain%2Fa%2F&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
     NewsFeed("Liveuamap（全球冲突与安全事件，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Aliveuamap.com%2Fen%2F+OR+site%3Aliveuamap.com%2F2026%2F&hl=en-US&gl=US&ceid=US%3Aen"),
     NewsFeed("Bellingcat（官方 RSS，调查报道与 OSINT）", "https://www.bellingcat.com/feed/"),
+    NewsFeed("克里姆林宫（俄罗斯总统府，官方 Atom 全部动态）", "https://kremlin.ru/events/all/feed"),
     NewsFeed("乌克兰总统府（官方英文 RSS）", "https://www.president.gov.ua/en/rss/news/last.rss"),
     NewsFeed("焦点 Focus（中文官方 RSS）", "https://focus-news.info/zh/rss"),
     NewsFeed("世界银行 World Bank Group（官方新闻与博客，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Aworldbank.org%2Fen%2Fnews+OR+site%3Aworldbank.org%2Fnews%2F+OR+site%3Ablogs.worldbank.org&hl=en-US&gl=US&ceid=US%3Aen"),
@@ -160,7 +161,7 @@ class MainActivity : Activity() {
             setTextColor(0xFF172333.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "以色列时报（3 个 RSS 分类）+ 观察者网 + BBC NEWS（15 个分类）+ SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + STRAITS TIMES + 联合早报 + DW + 新华社 + 自由亚洲电台 + 美国之音 + 首都之窗 + 联合国新闻（中文、英语、法语、西班牙语、阿拉伯语、俄语官方 RSS）+ GDELT DOC 2.0 + 自由时报 + 海湾新闻 Gulf News + RFI 法广（中文与英文官方 RSS）+ 中国政府网 + ISW + GFW Report + 国际特赦组织 Amnesty International + 腾讯新闻 + Liveuamap + Bellingcat + 乌克兰总统府 + 焦点 Focus（中文官方 RSS）+ 中国新闻网/中国新闻社（即时、国际、财经、要闻导读官方 RSS）+ 世界银行 World Bank Group + 界面新闻 + 央视网 + 国是直通车 + X · 新闻时间线"
+            text = "以色列时报（3 个 RSS 分类）+ 观察者网 + BBC NEWS（15 个分类）+ SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + STRAITS TIMES + 联合早报 + DW + 新华社 + 自由亚洲电台 + 美国之音 + 首都之窗 + 联合国新闻（中文、英语、法语、西班牙语、阿拉伯语、俄语官方 RSS）+ GDELT DOC 2.0 + 自由时报 + 海湾新闻 Gulf News + RFI 法广（中文与英文官方 RSS）+ 中国政府网 + ISW + GFW Report + 国际特赦组织 Amnesty International + 腾讯新闻 + Liveuamap + Bellingcat + 克里姆林宫（官方 Atom）+ 乌克兰总统府 + 焦点 Focus（中文官方 RSS）+ 中国新闻网/中国新闻社（即时、国际、财经、要闻导读官方 RSS）+ 世界银行 World Bank Group + 界面新闻 + 央视网 + 国是直通车 + X · 新闻时间线"
             textSize = 13f
             setTextColor(0xFF536477.toInt())
             setPadding(0, dp(5), 0, dp(12))
@@ -183,7 +184,7 @@ class MainActivity : Activity() {
         controls.addView(refreshButton)
         root.addView(controls)
         root.addView(TextView(this).apply {
-            text = "以色列时报 3 个 RSS（官方站点 feed：全部新闻、以色列与地区、突发实时）+ 观察者网头条（RSSHub 第三方生成）+ BBC News 15 个 RSS 分类（Top/World/Asia/China/Europe/Middle East/US & Canada/Africa/UK/Politics/Business/Technology/Science/Health/Arts）+ Sky News 9 分类 + CNN + Reuters + 大陆委员会 + 聚焦中国 + The Straits Times + 联合早报 + DW + 新华社（新华网新闻，由 RSSHub 生成）+ 自由亚洲电台普通话（官方 RSS）+ 美国之音中文（官方 RSS）+ 首都之窗（Google News RSS 聚合，内容来自北京市政府门户网站）+ 联合国新闻 UN News（六种联合国官方语言：中文、英语、法语、西班牙语、阿拉伯语、俄语，全部新闻 RSS）+ GDELT DOC 2.0（全球新闻检索，近 24 小时，官方 API RSS）+ 自由时报（官方 RSS，全部新闻）+ RFI 法广（中文与英文官方 RSS）+ 中国政府网（最新政策，RSSHub）+ ISW（战争研究所，Google News RSS 聚合）+ GFW Report（官方 RSS）+ 国际特赦组织 Amnesty International（全球英文官方 RSS）+ Liveuamap（Google News RSS 聚合）+ Bellingcat（官方 RSS）+ 中国新闻网/中国新闻社（即时、国际、财经、要闻导读官方 RSS）+ X · 并行采集 · 时间倒序 · 去重；联合早报由 RSSHub 生成，Reuters 通过 Google News 聚合，X 通过公开 RSS 服务"
+            text = "以色列时报 3 个 RSS（官方站点 feed：全部新闻、以色列与地区、突发实时）+ 观察者网头条（RSSHub 第三方生成）+ BBC News 15 个 RSS 分类（Top/World/Asia/China/Europe/Middle East/US & Canada/Africa/UK/Politics/Business/Technology/Science/Health/Arts）+ Sky News 9 分类 + CNN + Reuters + 大陆委员会 + 聚焦中国 + The Straits Times + 联合早报 + DW + 新华社（新华网新闻，由 RSSHub 生成）+ 自由亚洲电台普通话（官方 RSS）+ 美国之音中文（官方 RSS）+ 首都之窗（Google News RSS 聚合，内容来自北京市政府门户网站）+ 联合国新闻 UN News（六种联合国官方语言：中文、英语、法语、西班牙语、阿拉伯语、俄语，全部新闻 RSS）+ GDELT DOC 2.0（全球新闻检索，近 24 小时，官方 API RSS）+ 自由时报（官方 RSS，全部新闻）+ RFI 法广（中文与英文官方 RSS）+ 中国政府网（最新政策，RSSHub）+ ISW（战争研究所，Google News RSS 聚合）+ GFW Report（官方 RSS）+ 国际特赦组织 Amnesty International（全球英文官方 RSS）+ Liveuamap（Google News RSS 聚合）+ Bellingcat（官方 RSS）+ 克里姆林宫（官方 Atom）+ 中国新闻网/中国新闻社（即时、国际、财经、要闻导读官方 RSS）+ X · 并行采集 · 时间倒序 · 去重；联合早报由 RSSHub 生成，Reuters 通过 Google News 聚合，X 通过公开 RSS 服务"
             textSize = 12f
             setTextColor(0xFF68788A.toInt())
             setPadding(0, dp(2), 0, dp(10))
@@ -202,7 +203,7 @@ class MainActivity : Activity() {
         refreshing = true
         refreshButton.isEnabled = false
         refreshButton.text = "刷新中…"
-        statusView.text = "正在并行获取以色列时报、观察者网、BBC News、Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times、联合早报、德国之声 DW、新华社、自由亚洲电台、美国之音、首都之窗、联合国新闻（六种语言）、GDELT DOC 2.0、自由时报、海湾新闻 Gulf News、RFI 法广、中国政府网、ISW、GFW Report、国际特赦组织 Amnesty International、腾讯新闻、Liveuamap、Bellingcat、乌克兰总统府、中国新闻网/中国新闻社（即时/国际/财经/要闻导读）、世界银行 World Bank Group、界面新闻、央视网、国是直通车和 X 公开内容"
+        statusView.text = "正在并行获取以色列时报、观察者网、BBC News、Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times、联合早报、德国之声 DW、新华社、自由亚洲电台、美国之音、首都之窗、联合国新闻（六种语言）、GDELT DOC 2.0、自由时报、海湾新闻 Gulf News、RFI 法广、中国政府网、ISW、GFW Report、国际特赦组织 Amnesty International、腾讯新闻、Liveuamap、Bellingcat、克里姆林宫、乌克兰总统府、中国新闻网/中国新闻社（即时/国际/财经/要闻导读）、世界银行 World Bank Group、界面新闻、央视网、国是直通车和 X 公开内容"
         executor.execute {
             val results = executor.invokeAll(NEWS_FEEDS.map { feed ->
                 Callable {
@@ -275,19 +276,36 @@ class MainActivity : Activity() {
         val results = mutableListOf<NewsItem>()
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
-            if (event == XmlPullParser.START_TAG && parser.name.equals("item", true)) {
+            if (event == XmlPullParser.START_TAG &&
+                (parser.name.equals("item", true) || parser.name.equals("entry", true))) {
+                val itemTag = parser.name
                 var title = ""
                 var link = ""
                 var description = ""
                 var pubDate = ""
                 var itemEvent = parser.next()
-                while (!(itemEvent == XmlPullParser.END_TAG && parser.name.equals("item", true))) {
+                while (!(itemEvent == XmlPullParser.END_TAG && parser.name.equals(itemTag, true))) {
                     if (itemEvent == XmlPullParser.START_TAG) {
                         when (parser.name.substringAfter(':').lowercase(Locale.ROOT)) {
                             "title" -> title = parser.nextText().trim()
-                            "link" -> link = parser.nextText().trim()
-                            "description" -> description = parser.nextText().trim()
-                            "pubdate", "date" -> pubDate = parser.nextText().trim()
+                            "link" -> {
+                                val href = parser.getAttributeValue(null, "href")
+                                val rel = parser.getAttributeValue(null, "rel")
+                                if (!href.isNullOrBlank() && (rel.isNullOrBlank() || rel == "alternate")) {
+                                    link = href.trim()
+                                    if (parser.next() == XmlPullParser.TEXT) parser.next()
+                                } else {
+                                    link = parser.nextText().trim()
+                                }
+                            }
+                            "description", "summary", "content" -> {
+                                val value = parser.nextText().trim()
+                                if (description.isBlank()) description = value
+                            }
+                            "pubdate", "published", "updated", "date" -> {
+                                val value = parser.nextText().trim()
+                                if (pubDate.isBlank() || parser.name.equals("published", true)) pubDate = value
+                            }
                         }
                     }
                     itemEvent = parser.next()
