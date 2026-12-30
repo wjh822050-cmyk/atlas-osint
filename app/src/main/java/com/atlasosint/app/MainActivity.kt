@@ -136,6 +136,21 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("中国新闻社（国际新闻，官方 RSS）", "https://www.chinanews.com.cn/rss/world.xml"),
     NewsFeed("中国新闻社（财经新闻，官方 RSS）", "https://www.chinanews.com.cn/rss/finance.xml"),
     NewsFeed("中国新闻网（要闻导读，官方 RSS）", "https://www.chinanews.com.cn/rss/importnews.xml"),
+    NewsFeed("美国国务院（新闻稿）", "https://www.state.gov/rss-feed/press-releases/feed/"),
+    NewsFeed("美国国务院（国务院发布汇总）", "https://www.state.gov/rss-feed/collected-department-releases/feed/"),
+    NewsFeed("美国国务院（每日新闻发布会）", "https://www.state.gov/rss-feed/department-press-briefings/feed/"),
+    NewsFeed("美国国务院（国务卿讲话）", "https://www.state.gov/rss-feed/secretarys-remarks/feed/"),
+    NewsFeed("美国国务院（公开日程）", "https://www.state.gov/rss-feed/public-schedule/feed/"),
+    NewsFeed("美国国务院（东亚与太平洋）", "https://www.state.gov/rss-feed/east-asia-and-the-pacific/feed/"),
+    NewsFeed("美国国务院（欧洲与欧亚）", "https://www.state.gov/rss-feed/europe-and-eurasia/feed/"),
+    NewsFeed("美国国务院（近东）", "https://www.state.gov/rss-feed/near-east/feed/"),
+    NewsFeed("美国国务院（南亚与中亚）", "https://www.state.gov/rss-feed/south-and-central-asia/feed/"),
+    NewsFeed("美国国务院（西半球）", "https://www.state.gov/rss-feed/western-hemisphere/feed/"),
+    NewsFeed("美国国务院（非洲）", "https://www.state.gov/rss-feed/africa/feed/"),
+    NewsFeed("美国国务院（国际组织）", "https://www.state.gov/rss-feed/international-organizations/feed/"),
+    NewsFeed("美国国务院（外交安全）", "https://www.state.gov/rss-feed/diplomatic-security/feed/"),
+    NewsFeed("美国国务院（国际条约与协定）", "https://www.state.gov/rss-feed/treaties-new/feed/"),
+    NewsFeed("美国国务院（旅行警示）", "https://travel.state.gov/_res/rss/TAsTWs.xml"),
     NewsFeed("X：@whyyoutouzhele（李老师不是你老师）", "https://teapawt.org/whyyoutouzhele/rss")
 )
 
