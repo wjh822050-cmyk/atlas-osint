@@ -162,7 +162,8 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("USGS 美国地质调查局（全球显著地震，最近 1 周，官方 Atom）", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_week.atom"),
     NewsFeed("印度时报 The Times of India（头条，官方 RSS）", "https://timesofindia.indiatimes.com/rssfeedstopstories.cms"),
     NewsFeed("印度时报 The Times of India（印度新闻，官方 RSS）", "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms"),
-    NewsFeed("印度时报 The Times of India（国际新闻，官方 RSS）", "https://timesofindia.indiatimes.com/rssfeeds/296589292.cms")
+    NewsFeed("印度时报 The Times of India（国际新闻，官方 RSS）", "https://timesofindia.indiatimes.com/rssfeeds/296589292.cms"),
+    NewsFeed("工商时报（全部新闻，官方繁體中文 RSS）", "https://www.ctee.com.tw/rss_web/livenews/ctee")
 )
 
 private data class NewsItem(
