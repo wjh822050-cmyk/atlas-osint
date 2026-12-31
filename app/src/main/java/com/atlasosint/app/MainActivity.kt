@@ -140,6 +140,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("中国新闻社（中新网即时新闻，官方 RSS）", "https://www.chinanews.com.cn/rss/scroll-news.xml"),
     NewsFeed("中国新闻社（国际新闻，官方 RSS）", "https://www.chinanews.com.cn/rss/world.xml"),
     NewsFeed("中国新闻社（财经新闻，官方 RSS）", "https://www.chinanews.com.cn/rss/finance.xml"),
+    NewsFeed("澎湃新闻（要闻，全文 RSS）", "https://feed.quanwenrss.com/feed/thepaper-latest.xml"),
     NewsFeed("中国新闻网（要闻导读，官方 RSS）", "https://www.chinanews.com.cn/rss/importnews.xml"),
     NewsFeed("美国国务院（新闻稿）", "https://www.state.gov/rss-feed/press-releases/feed/"),
     NewsFeed("美国国务院（国务院发布汇总）", "https://www.state.gov/rss-feed/collected-department-releases/feed/"),
