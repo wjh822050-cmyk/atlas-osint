@@ -165,7 +165,10 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("印度时报 The Times of India（国际新闻，官方 RSS）", "https://timesofindia.indiatimes.com/rssfeeds/296589292.cms"),
     NewsFeed("工商时报（全部新闻，官方繁體中文 RSS）", "https://www.ctee.com.tw/rss_web/livenews/ctee"),
     NewsFeed("纽约时报 The New York Times（首页，官方英文 RSS）", "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml"),
-    NewsFeed("纽约时报 The New York Times（世界，官方英文 RSS）", "https://rss.nytimes.com/services/xml/rss/nyt/World.xml")
+    NewsFeed("纽约时报 The New York Times（世界，官方英文 RSS）", "https://rss.nytimes.com/services/xml/rss/nyt/World.xml"),
+    NewsFeed("华盛顿邮报 The Washington Post（世界，官方 RSS）", "https://www.washingtonpost.com/arcio/rss/category/world/"),
+    NewsFeed("华盛顿邮报 The Washington Post（美国政治，官方 RSS）", "https://www.washingtonpost.com/arcio/rss/category/politics/"),
+    NewsFeed("华盛顿邮报 The Washington Post（美国国内，官方 RSS）", "https://www.washingtonpost.com/arcio/rss/category/national/"),
 )
 
 private data class NewsItem(
