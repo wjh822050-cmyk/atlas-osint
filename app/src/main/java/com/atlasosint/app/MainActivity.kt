@@ -185,6 +185,8 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var refreshButton: Button
     private lateinit var listContainer: LinearLayout
+    private lateinit var feedContainer: LinearLayout
+    private val feedStatusViews = mutableListOf<TextView>()
     private var refreshing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -237,8 +239,48 @@ class MainActivity : Activity() {
             setPadding(0, dp(2), 0, dp(10))
         })
         val scroll = ScrollView(this).apply { isFillViewport = true }
+        val scrollContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        feedContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        feedContainer.addView(TextView(this).apply {
+            text = "已配置来源（${NEWS_FEEDS.size}）"
+            textSize = 16f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(0xFF172333.toInt())
+            setPadding(0, dp(12), 0, dp(8))
+        })
+        feedStatusViews.clear()
+        NEWS_FEEDS.forEachIndexed { index, feed ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(9), dp(7), dp(9), dp(7))
+                setBackgroundColor(if (index % 2 == 0) 0xFFFFFFFF.toInt() else 0xFFF0F3F7.toInt())
+            }
+            row.addView(TextView(this).apply {
+                text = feed.name
+                textSize = 13f
+                setTextColor(0xFF26384B.toInt())
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            val state = TextView(this).apply {
+                text = "等待刷新"
+                textSize = 11f
+                setTextColor(0xFF738195.toInt())
+            }
+            feedStatusViews.add(state)
+            row.addView(state)
+            feedContainer.addView(row)
+        }
         listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(listContainer)
+        scrollContent.addView(feedContainer)
+        scrollContent.addView(TextView(this).apply {
+            text = "最新情报与新闻"
+            textSize = 16f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(0xFF172333.toInt())
+            setPadding(0, dp(16), 0, dp(8))
+        })
+        scrollContent.addView(listContainer)
+        scroll.addView(scrollContent)
         root.addView(scroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
@@ -248,6 +290,7 @@ class MainActivity : Activity() {
     private fun refreshNews() {
         if (refreshing || isFinishing) return
         refreshing = true
+        feedStatusViews.forEach { it.text = "获取中…"; it.setTextColor(0xFF356B91.toInt()) }
         refreshButton.isEnabled = false
         refreshButton.text = "刷新中…"
         statusView.text = "正在并行获取中央社 CNA（11 个官方繁體中文分类）、以色列时报、观察者网、BBC News、Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times、联合早报、德国之声 DW、新华社、自由亚洲电台、美国之音、首都之窗、联合国新闻（六种语言）、GDELT DOC 2.0、自由时报、海湾新闻 Gulf News、RFI 法广、中国政府网、中国国防部、中国司法部、中国教育部（新闻/政府信息公开/政策文件）、美国司法部、美国国防部（8 个官方 RSS 分类）、美国国务院（15 个官方 RSS 分类）、ISW、GFW Report、国际特赦组织 Amnesty International、腾讯新闻、Liveuamap、新京报、Bellingcat、克里姆林宫、乌克兰总统府、中国新闻网/中国新闻社（即时/国际/财经/要闻导读）、世界银行 World Bank Group、界面新闻、央视网、国是直通车、印度时报 The Times of India（3 个官方 RSS）和 X 公开内容"
@@ -274,6 +317,12 @@ class MainActivity : Activity() {
 
             mainHandler.post {
                 if (!isFinishing) {
+                    results.forEachIndexed { index, result ->
+                        feedStatusViews.getOrNull(index)?.apply {
+                            text = if (result.error == null) "成功 · ${result.items.size} 条" else "失败"
+                            setTextColor(if (result.error == null) 0xFF28734A.toInt() else 0xFFB54735.toInt())
+                        }
+                    }
                     renderItems(merged)
                     val failed = results.filter { it.error != null }
                     statusView.text = "完成 ${successful.size}/${NEWS_FEEDS.size} 个来源 · ${merged.size} 条去重新闻 · ${clockNow()}" +
