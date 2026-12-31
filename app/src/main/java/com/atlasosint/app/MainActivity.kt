@@ -210,10 +210,10 @@ class MainActivity : Activity() {
             setTextColor(0xFF172333.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "以色列时报（3 个 RSS 分类）+ 观察者网 + BBC NEWS（15 个分类）+ 中央社 CNA（11 个官方繁體中文 RSS 分类）+ SKY NEWS + CNN + REUTERS + 大陆委员会 + 聚焦中国 + STRAITS TIMES + 联合早报 + DW + 新华社 + 自由亚洲电台 + 美国之音 + 首都之窗 + 联合国新闻（中文、英语、法语、西班牙语、阿拉伯语、俄语官方 RSS）+ GDELT DOC 2.0 + 自由时报 + 海湾新闻 Gulf News + RFI 法广（中文与英文官方 RSS）+ 中国政府网 + 中国国防部 + 中国司法部 + 中国教育部（新闻/政府信息公开/政策文件）+ 美国司法部（官方新闻稿）+ 美国国防部（新闻/公告/新闻稿/演讲/文字记录/合同/专题/照片）+ 美国国务院（15 个官方 RSS 分类）+ ISW + GFW Report + 国际特赦组织 Amnesty International + 腾讯新闻 + Liveuamap + 新京报 + Bellingcat + 克里姆林宫（官方 Atom）+ 乌克兰总统府 + 焦点 Focus（中文官方 RSS）+ 中国新闻网/中国新闻社（即时、国际、财经、要闻导读官方 RSS）+ 世界银行 World Bank Group + 界面新闻 + 央视网 + 国是直通车 + 印度时报 The Times of India（头条/印度/国际 3 个官方 RSS）+ X · 新闻时间线"
+            text = "已接入 \${NEWS_FEEDS.size} 个公开信息来源。下方直接列出来源名称、订阅地址和刷新状态。"
             textSize = 13f
             setTextColor(0xFF536477.toInt())
-            setPadding(0, dp(5), 0, dp(12))
+            setPadding(0, dp(5), 0, dp(8))
         })
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -232,12 +232,6 @@ class MainActivity : Activity() {
         }
         controls.addView(refreshButton)
         root.addView(controls)
-        root.addView(TextView(this).apply {
-            text = "以色列时报 3 个 RSS（官方站点 feed：全部新闻、以色列与地区、突发实时）+ 观察者网头条（RSSHub 第三方生成）+ BBC News 15 个 RSS 分类（Top/World/Asia/China/Europe/Middle East/US & Canada/Africa/UK/Politics/Business/Technology/Science/Health/Arts）+ 中央社 CNA 11 个官方繁體中文 RSS 分类（政治/国际/两岸/财经/科技/生活/社会/地方/文化/运动/娱乐）+ Sky News 9 分类 + CNN + Reuters + 大陆委员会 + 聚焦中国 + The Straits Times + 联合早报 + DW + 新华社（新华网新闻，由 RSSHub 生成）+ 自由亚洲电台普通话（官方 RSS）+ 美国之音中文（官方 RSS）+ 首都之窗（Google News RSS 聚合，内容来自北京市政府门户网站）+ 联合国新闻 UN News（六种联合国官方语言：中文、英语、法语、西班牙语、阿拉伯语、俄语，全部新闻 RSS）+ GDELT DOC 2.0（全球新闻检索，近 24 小时，官方 API RSS）+ 自由时报（官方 RSS，全部新闻）+ RFI 法广（中文与英文官方 RSS）+ 中国政府网（最新政策，RSSHub）+ 中国国防部（官方站点内容，Google News RSS 聚合）+ ISW（战争研究所，Google News RSS 聚合）+ GFW Report（官方 RSS）+ 国际特赦组织 Amnesty International（全球英文官方 RSS）+ Liveuamap（Google News RSS 聚合）+ 新京报（Google News RSS 聚合，限定 bjnews.com.cn）+ Bellingcat（官方 RSS）+ 克里姆林宫（官方 Atom）+ 中国新闻网/中国新闻社（即时、国际、财经、要闻导读官方 RSS）+ 印度时报 The Times of India（头条/印度/国际 3 个官方 RSS）+ X · 并行采集 · 时间倒序 · 去重；联合早报由 RSSHub 生成，Reuters 通过 Google News 聚合，X 通过公开 RSS 服务"
-            textSize = 12f
-            setTextColor(0xFF68788A.toInt())
-            setPadding(0, dp(2), 0, dp(10))
-        })
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val scrollContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         feedContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -256,11 +250,21 @@ class MainActivity : Activity() {
                 setPadding(dp(9), dp(7), dp(9), dp(7))
                 setBackgroundColor(if (index % 2 == 0) 0xFFFFFFFF.toInt() else 0xFFF0F3F7.toInt())
             }
-            row.addView(TextView(this).apply {
+            val sourceInfo = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            sourceInfo.addView(TextView(this).apply {
                 text = feed.name
                 textSize = 13f
+                setTypeface(null, Typeface.BOLD)
                 setTextColor(0xFF26384B.toInt())
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            })
+            sourceInfo.addView(TextView(this).apply {
+                text = feed.url
+                textSize = 10f
+                setTextColor(0xFF738195.toInt())
+            })
+            row.addView(sourceInfo, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             val state = TextView(this).apply {
                 text = "等待刷新"
                 textSize = 11f
