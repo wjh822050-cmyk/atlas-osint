@@ -181,7 +181,7 @@ private data class FeedResult(
 
 class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val executor: ExecutorService = Executors.newFixedThreadPool(NEWS_FEEDS.size + 1)
+    private val executor: ExecutorService = Executors.newFixedThreadPool(12)
     private lateinit var statusView: TextView
     private lateinit var refreshButton: Button
     private lateinit var listContainer: LinearLayout
@@ -267,8 +267,7 @@ class MainActivity : Activity() {
                     val failed = results.filter { it.error != null }
                     statusView.text = "更新于 ${clockNow()} · ${merged.size} 条"
                     if (failed.isNotEmpty()) {
-                        val details = failed.joinToString("；") { "${it.feed.name}: ${it.error}" }
-                        addText("来源异常：$details", 12f, 0xFF9A4B32.toInt())
+                        statusView.text += " · ${failed.size} 个来源暂不可用"
                     }
                 }
                 finishRefresh()
