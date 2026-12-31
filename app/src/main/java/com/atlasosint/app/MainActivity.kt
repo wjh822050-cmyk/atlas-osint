@@ -267,7 +267,7 @@ class MainActivity : Activity() {
                     val failed = results.filter { it.error != null }
                     statusView.text = "更新于 ${clockNow()} · ${merged.size} 条"
                     if (failed.isNotEmpty()) {
-                        statusView.text += " · ${failed.size} 个来源暂不可用"
+                        statusView.text = "${statusView.text} · ${failed.size} 个来源暂不可用"
                     }
                 }
                 finishRefresh()
