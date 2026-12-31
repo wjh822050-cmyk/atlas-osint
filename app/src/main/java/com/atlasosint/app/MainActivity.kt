@@ -135,8 +135,8 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("焦点 Focus（中文官方 RSS）", "https://focus-news.info/zh/rss"),
     NewsFeed("世界银行 World Bank Group（官方新闻与博客，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Aworldbank.org%2Fen%2Fnews+OR+site%3Aworldbank.org%2Fnews%2F+OR+site%3Ablogs.worldbank.org&hl=en-US&gl=US&ceid=US%3Aen"),
     NewsFeed("界面新闻（全部新闻，官方 RSS）", "https://a.jiemian.com/index.php?m=article&a=rss"),
-    NewsFeed("央视网 CCTV（新闻频道，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Acctv.com%2Fnews%2F+OR+site%3Anews.cctv.com%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
-    NewsFeed("央视网（新闻频道，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Anews.cctv.com+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("央视网 CCTV（新闻频道，RSSHub 转换源）", "https://rsshub.app/cctv/news"),
+
     NewsFeed("国是直通车（Google News RSS 聚合）", "https://news.google.com/rss/search?q=%22%E5%9B%BD%E6%98%AF%E7%9B%B4%E9%80%9A%E8%BD%A6%22&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
     NewsFeed("中国新闻社（中新网即时新闻，官方 RSS）", "https://www.chinanews.com.cn/rss/scroll-news.xml"),
     NewsFeed("中国新闻社（国际新闻，官方 RSS）", "https://www.chinanews.com.cn/rss/world.xml"),
