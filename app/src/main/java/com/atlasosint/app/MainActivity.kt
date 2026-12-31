@@ -263,7 +263,7 @@ class MainActivity : Activity() {
 
             mainHandler.post {
                 if (!isFinishing) {
-                    renderItems(merged)
+                    renderItems(merged.take(250))
                     val failed = results.filter { it.error != null }
                     statusView.text = "更新于 ${clockNow()} · ${merged.size} 条"
                     if (failed.isNotEmpty()) {
