@@ -109,6 +109,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("海湾新闻 Gulf News（官方 RSS）", "https://gulfnews.com/feed"),
     NewsFeed("中国政府网（最新政策，RSSHub）", "https://rsshub.app/gov/zhengce/zuixin"),
     NewsFeed("中国国防部（官方站点内容，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Amod.gov.cn%2Fgfbw%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("央广军事（央广网军事频道，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Amilitary.cnr.cn%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
     NewsFeed("中国司法部（官方站点新闻，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Amoj.gov.cn%2Fpub%2Fsfbgw%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
     NewsFeed("中国教育部（官方新闻，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Amoe.gov.cn%2Fjyb_xwfb%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
     NewsFeed("中国教育部（政府信息公开，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Amoe.gov.cn%2Fjyb_xxgk%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
