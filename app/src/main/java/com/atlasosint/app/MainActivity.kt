@@ -239,7 +239,7 @@ class MainActivity : Activity() {
         refreshing = true
         refreshButton.isEnabled = false
         refreshButton.text = "刷新中…"
-        statusView.text = "正在并行获取中央社 CNA（11 个官方繁體中文分类）、以色列时报、观察者网、BBC News、Sky News、CNN、Reuters、大陆委员会、聚焦中国、The Straits Times、联合早报、德国之声 DW、新华社、自由亚洲电台、美国之音、首都之窗、联合国新闻（六种语言）、GDELT DOC 2.0、自由时报、海湾新闻 Gulf News、RFI 法广、中国政府网、中国国防部、中国司法部、中国教育部（新闻/政府信息公开/政策文件）、美国司法部、美国国防部（8 个官方 RSS 分类）、美国国务院（15 个官方 RSS 分类）、ISW、GFW Report、国际特赦组织 Amnesty International、腾讯新闻、Liveuamap、新京报、Bellingcat、克里姆林宫、乌克兰总统府、中国新闻网/中国新闻社（即时/国际/财经/要闻导读）、世界银行 World Bank Group、界面新闻、央视网、国是直通车、印度时报 The Times of India（3 个官方 RSS）和 X 公开内容"
+        statusView.text = "正在刷新时间线…"
         executor.execute {
             val results = executor.invokeAll(NEWS_FEEDS.map { feed ->
                 Callable {
@@ -265,8 +265,7 @@ class MainActivity : Activity() {
                 if (!isFinishing) {
                     renderItems(merged)
                     val failed = results.filter { it.error != null }
-                    statusView.text = "完成 ${successful.size}/${NEWS_FEEDS.size} 个来源 · ${merged.size} 条去重新闻 · ${clockNow()}" +
-                        if (failed.isEmpty()) "" else " · 失败 ${failed.size} 个"
+                    statusView.text = "更新于 ${clockNow()} · ${merged.size} 条"
                     if (failed.isNotEmpty()) {
                         val details = failed.joinToString("；") { "${it.feed.name}: ${it.error}" }
                         addText("来源异常：$details", 12f, 0xFF9A4B32.toInt())
