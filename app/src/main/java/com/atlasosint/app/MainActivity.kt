@@ -169,6 +169,10 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("华盛顿邮报 The Washington Post（世界，官方 RSS）", "https://www.washingtonpost.com/arcio/rss/category/world/"),
     NewsFeed("华盛顿邮报 The Washington Post（美国政治，官方 RSS）", "https://www.washingtonpost.com/arcio/rss/category/politics/"),
     NewsFeed("华盛顿邮报 The Washington Post（美国国内，官方 RSS）", "https://www.washingtonpost.com/arcio/rss/category/national/"),
+    NewsFeed("华尔街日报 The Wall Street Journal（世界，官方 RSS）", "https://feeds.content.dowjones.io/public/rss/RSSWorldNews"),
+    NewsFeed("华尔街日报 The Wall Street Journal（美国，官方 RSS）", "https://feeds.content.dowjones.io/public/rss/RSSUSnews"),
+    NewsFeed("华尔街日报 The Wall Street Journal（美国商业，官方 RSS）", "https://feeds.content.dowjones.io/public/rss/WSJcomUSBusiness"),
+    NewsFeed("华尔街日报 The Wall Street Journal（市场，官方 RSS）", "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain"),
 )
 
 private data class NewsItem(
