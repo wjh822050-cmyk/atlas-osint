@@ -165,6 +165,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("印度时报 The Times of India（头条，官方 RSS）", "https://timesofindia.indiatimes.com/rssfeedstopstories.cms"),
     NewsFeed("印度时报 The Times of India（印度新闻，官方 RSS）", "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms"),
     NewsFeed("印度时报 The Times of India（国际新闻，官方 RSS）", "https://timesofindia.indiatimes.com/rssfeeds/296589292.cms"),
+    NewsFeed("大纪元时报（中国大陆新闻，中文 RSS）", "https://feed.epochtimes.com/gb/nsc413.htm/feed"),
     NewsFeed("工商时报（全部新闻，官方繁體中文 RSS）", "https://www.ctee.com.tw/rss_web/livenews/ctee"),
     NewsFeed("明慧网（官方 RSS，仅供海外读者）", "https://www.minghui.org/index.xml"),
     NewsFeed("上观新闻（Google 新闻 RSS，限定 shobserver.com）", "https://news.google.com/rss/search?q=site%3Ashobserver.com+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
