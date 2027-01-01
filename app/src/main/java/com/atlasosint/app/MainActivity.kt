@@ -115,6 +115,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("联合国新闻 Новости ООН（Русский，官方 RSS）", "https://news.un.org/feed/subscribe/ru/news/all/rss.xml"),
     NewsFeed("GDELT DOC 2.0（全球新闻检索，近 24 小时）", "https://api.gdeltproject.org/api/v2/doc/doc?query=(war%20OR%20conflict%20OR%20military%20OR%20politics%20OR%20election%20OR%20diplomacy%20OR%20sanctions%20OR%20protest%20OR%20crisis%20OR%20attack%20OR%20strike%20OR%20Taiwan%20OR%20Ukraine%20OR%20Russia%20OR%20China%20OR%20Israel%20OR%20Iran)&mode=ArtList&format=rss&maxrecords=75&timespan=1d&sort=DateDesc"),
     NewsFeed("自由时报（全部新闻，官方 RSS）", "https://news.ltn.com.tw/rss/all.xml"),
+    NewsFeed("自由追新闻（自由时报官方 YouTube 视频新闻，Atom）", "https://www.youtube.com/feeds/videos.xml?channel_id=UCXN1qQ7whGVP5JbgqS-4x_A"),
     NewsFeed("海湾新闻 Gulf News（官方 RSS）", "https://gulfnews.com/feed"),
     NewsFeed("中国政府网（最新政策，RSSHub）", "https://rsshub.app/gov/zhengce/zuixin"),
     NewsFeed("中国国防部（官方站点内容，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Amod.gov.cn%2Fgfbw%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
