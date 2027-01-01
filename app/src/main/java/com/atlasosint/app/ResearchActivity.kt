@@ -1,0 +1,217 @@
+package com.atlasosint.app
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+
+private data class ResearchEvidence(
+    val title:String, val source:String, val url:String, val date:String, val summary:String,
+    var status:String="待核验", var note:String=""
+)
+private data class ResearchTask(
+    var question:String, var scope:String, val evidence:MutableList<ResearchEvidence> = mutableListOf(),
+    var assessment:String="", var gaps:String="", var indicators:String=""
+)
+
+class ResearchActivity: Activity() {
+    private val prefs by lazy { getSharedPreferences("atlas_connected_research", Context.MODE_PRIVATE) }
+    private val tasks= mutableListOf<ResearchTask>()
+    private var selected=0
+    private var page=0
+    private val handler=Handler(Looper.getMainLooper())
+    private val pool=Executors.newFixedThreadPool(12)
+    private lateinit var root:LinearLayout
+    private lateinit var body:LinearLayout
+    private lateinit var status:TextView
+    private var running=false
+
+    override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); load(); build(); render() }
+    private fun build() {
+        window.statusBarColor=0xFF172333.toInt(); window.navigationBarColor=0xFF172333.toInt()
+        root=LinearLayout(this).apply { orientation=1; setBackgroundColor(0xFFF2F5F8.toInt()) }
+        val head=LinearLayout(this).apply { orientation=1; setPadding(dp(16),dp(12),dp(16),dp(8)); setBackgroundColor(0xFF172333.toInt()) }
+        head.addView(txt("ATLAS OSINT · 研究工作台",20,true,0xFFFFFFFF.toInt()))
+        head.addView(txt("研究目标 → 来源搜集 → 证据库 → 核验评估 → 报告",11,false,0xFFB8C6D5.toInt()))
+        root.addView(head)
+        val nav=LinearLayout(this).apply { orientation=0; setBackgroundColor(-1) }
+        listOf("研究目标","来源搜集","证据核验","分析评估","研究报告").forEachIndexed { i,n -> nav.addView(Button(this).apply { text=n; isAllCaps=false; textSize=10f; setOnClickListener { page=i; render() } },LinearLayout.LayoutParams(0,-2,1f)) }
+        root.addView(nav)
+        status=txt("本地研究库 · 来源来自项目已配置的 RSS/API 清单",11,false,0xFF607184.toInt()); status.setPadding(dp(12),dp(6),dp(12),dp(6)); root.addView(status)
+        val sc=ScrollView(this); body=LinearLayout(this).apply { orientation=1; setPadding(dp(14),dp(6),dp(14),dp(24)) }; sc.addView(body); root.addView(sc,LinearLayout.LayoutParams(-1,0,1f)); setContentView(root)
+    }
+    private fun render() { body.removeAllViews(); when(page){0->targetPage();1->collectPage();2->verifyPage();3->analysisPage();else->reportPage()} }
+    private fun active()=if(selected in tasks.indices) tasks[selected] else null
+    private fun targetPage() {
+        heading("建立研究任务")
+        val q=field("研究问题，例如：中国近期在台湾海峡周边的军事活动",3,active()?.question.orEmpty())
+        val scope=field("时间 / 地点 / 研究范围（可选）",2,active()?.scope.orEmpty())
+        button(if(active()==null) "创建研究任务" else "保存研究目标") {
+            if(q.text.toString().isBlank()){ toast("先填写研究问题"); return@button }
+            if(active()==null){ tasks.add(ResearchTask(q.text.toString().trim(),scope.text.toString().trim())); selected=tasks.lastIndex }
+            else { active()!!.question=q.text.toString().trim(); active()!!.scope=scope.text.toString().trim() }
+            save(); page=1; render()
+        }
+        heading("当前任务与流程状态")
+        tasks.forEachIndexed { i,t ->
+            card("任务：${t.question}","范围：${t.scope.ifBlank{"未限定"}}\n来源证据：${t.evidence.size} 条\n核验记录：${t.evidence.count{it.status!="待核验"}} 条") {
+                selected=i; save(); page=1; render()
+            }
+        }
+        if(active()!=null) button("继续当前研究 →"){page=1;render()}
+    }
+    private fun collectPage() {
+        val t=active() ?: run { empty("请先建立研究目标"); return }
+        heading("来源搜集 · 当前研究任务"); info(t.question)
+        info("已配置来源：${NEWS_FEEDS.size} 个 RSS / Atom / API 入口。搜集时按研究目标匹配来源名称和报道内容；不相关来源不会作为证据。")
+        info("来源选择规则：自动优先匹配目标词与来源名称；也可选择全部已配置来源扩大搜集。")
+        button(if(running) "正在搜集…" else "按研究目标搜集相关来源") { collect(false) }
+        button("扩大范围：搜集全部已配置来源") { collect(true) }
+        info("本次任务证据：${t.evidence.size} 条 · 涉及来源：${t.evidence.map{it.source}.distinct().size} 个")
+        t.evidence.sortedByDescending{it.date}.take(15).forEach { card(it.title,"${it.source} · ${it.date}\n${it.summary.take(220)}") { open(it.url) } }
+        button("进入证据核验 →"){page=2;render()}
+    }
+    private fun collect(all:Boolean) {
+        val t=active() ?: return
+        if(running) return
+        running=true; status.text="正在连接来源并并行搜集…"; render()
+        val terms=t.question.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter{it.length>=2}.distinct()
+        val feeds=if(all) NEWS_FEEDS else NEWS_FEEDS.filter { f ->
+            val n=f.name.lowercase(Locale.ROOT)
+            terms.any{n.contains(it)} || relevantFeed(n,t.question)
+        }
+        val chosen=if(feeds.isEmpty()) NEWS_FEEDS.take(30) else feeds
+        val done=AtomicInteger(0); val found=java.util.Collections.synchronizedList(mutableListOf<ResearchEvidence>())
+        val failures=java.util.Collections.synchronizedList(mutableListOf<String>())
+        chosen.forEach { feed -> pool.execute {
+            try {
+                val c=URL(feed.url).openConnection() as HttpURLConnection
+                c.connectTimeout=6000; c.readTimeout=9000; c.setRequestProperty("User-Agent","ATLAS-OSINT/1.0")
+                try {
+                    if(c.responseCode !in 200..299) throw Exception("HTTP ${c.responseCode}")
+                    val p=XmlPullParserFactory.newInstance().newPullParser(); p.setInput(c.inputStream,"UTF-8")
+                    var ev=p.eventType
+                    while(ev!=XmlPullParser.END_DOCUMENT) {
+                        if(ev==XmlPullParser.START_TAG && (p.name=="item"||p.name=="entry")) {
+                            var title=""; var link=""; var desc=""; var date=""
+                            val end=p.name
+                            var x=p.next()
+                            while(!(x==XmlPullParser.END_TAG&&p.name==end)&&x!=XmlPullParser.END_DOCUMENT) {
+                                if(x==XmlPullParser.START_TAG) when(p.name.substringAfter(':').lowercase(Locale.ROOT)) {
+                                    "title"->title=p.nextText().trim()
+                                    "link"->{ val href=p.getAttributeValue(null,"href"); link=if(!href.isNullOrBlank()) href else p.nextText().trim() }
+                                    "description","summary","content"->{val v=p.nextText().trim();if(desc.isBlank())desc=v}
+                                    "pubdate","published","updated","date"->date=p.nextText().trim()
+                                }
+                                x=p.next()
+                            }
+                            val hay="$title $desc".lowercase(Locale.ROOT)
+                            val matched=all || terms.any{it.length>=2&&hay.contains(it)}
+                            if(title.isNotBlank()&&link.startsWith("http")&&matched) found.add(ResearchEvidence(title,feed.name,link,date,android.text.Html.fromHtml(desc,0).toString()))
+                        }
+                        ev=p.next()
+                    }
+                } finally { c.disconnect() }
+            } catch(e:Exception) { failures.add(feed.name+": "+(e.message?: "采集失败")) }
+            val n=done.incrementAndGet()
+            handler.post { if(!isFinishing) status.text="搜集进度：$n/${chosen.size} 个来源 · 命中 ${found.size} 条 · 失败 ${failures.size} 个" }
+            if(n==chosen.size) handler.post {
+                val old=t.evidence.associateBy{it.url}
+                found.forEach{ if(!old.containsKey(it.url)) t.evidence.add(0,it) }
+                save(); running=false
+                status.text="搜集完成：新增 ${found.count{!old.containsKey(it.url)}} 条；来源成功 ${chosen.size-failures.size}/${chosen.size}；失败 ${failures.size}"
+                render()
+            }
+        } }
+    }
+    private fun relevantFeed(name:String,q:String):Boolean {
+        val s=q.lowercase(Locale.ROOT)
+        val groups=listOf(
+            listOf("taiwan","台湾","台海","两岸","海峡","中華民國","大陆委员会","中央社","straits times","mac.gov"),
+            listOf("china","中国","北京","中共","新华社","国防部","外交部","chinafocus","chinanews"),
+            listOf("military","军事","军机","军舰","defense","defence","isw","understandingwar","liveuamap"),
+            listOf("ukraine","乌克兰","russia","俄罗斯","kremlin","president.gov.ua"),
+            listOf("earthquake","地震","usgs","气象","灾害","weather")
+        )
+        return groups.any{g->g.any{s::contains}&&g.any{name::contains}}
+    }
+    private fun verifyPage() {
+        val t=active()?:run{empty("请先建立研究目标");return}; heading("证据核验 · ${t.evidence.size} 条")
+        info("每条证据都直接来自搜集阶段的来源链接。状态由你根据原文和独立来源判断；系统不会把单一报道伪装成已证实事实。")
+        t.evidence.forEach { e ->
+            val c=LinearLayout(this).apply{orientation=1;setPadding(dp(10),dp(8),dp(10),dp(8));setBackgroundColor(-1)}
+            c.addView(txt(e.title,14,true,0xFF24364A.toInt())); c.addView(txt("${e.source} · ${e.date}",10,false,0xFF65778A.toInt()))
+            c.addView(txt(e.summary.take(300),12,false,0xFF34465A.toInt()))
+            c.addView(Button(this).apply{text="打开原始来源";isAllCaps=false;setOnClickListener{open(e.url)}})
+            c.addView(Button(this).apply{text="核验状态：${e.status}（点击切换）";isAllCaps=false;setOnClickListener{e.status=when(e.status){"待核验"->"独立来源印证";"独立来源印证"->"存在冲突";"存在冲突"->"无法确认";else->"待核验"};save();render()}})
+            val note=EditText(this).apply{hint="核验依据 / 第二来源链接 / 矛盾点";setText(e.note);minLines=2}
+            c.addView(note); c.addView(Button(this).apply{text="保存核验说明";isAllCaps=false;setOnClickListener{e.note=note.text.toString();save();toast("已保存")}})
+            body.addView(c); spacer()
+        }
+        button("进入分析评估 →"){page=3;render()}
+    }
+    private fun analysisPage() {
+        val t=active()?:run{empty("请先建立研究目标");return}; heading("分析与初步评估")
+        val corroborated=t.evidence.count{it.status=="独立来源印证"}; val conflict=t.evidence.count{it.status=="存在冲突"}
+        val sources=t.evidence.map{it.source}.distinct().size
+        info("搜集命中：${t.evidence.size} 条；来源覆盖：${sources} 个；独立印证标记：${corroborated} 条；存在冲突：${conflict} 条；待核验：${t.evidence.count{it.status=="待核验"}} 条。")
+        info("初步评估只统计真实采集记录和人工核验状态，不自动推断事实可信度。来源数量不等于独立来源数量。")
+        val a=field("分析判断：已确认事实、主要趋势、可能解释与判断依据",4,t.assessment)
+        val g=field("信息缺口：尚未回答的问题、缺少的来源或证据",3,t.gaps)
+        val n=field("后续观察指标：下一步需要跟踪什么",3,t.indicators)
+        button("保存评估并生成报告"){t.assessment=a.text.toString();t.gaps=g.text.toString();t.indicators=n.text.toString();save();page=4;render()}
+    }
+    private fun reportPage() {
+        val t=active()?:run{empty("请先建立研究目标");return}; heading("研究报告")
+        val report=buildString {
+            append("ATLAS OSINT 研究报告\n生成时间：").append(SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.getDefault()).format(Date())).append("\n\n")
+            append("一、研究问题\n").append(t.question).append("\n研究范围：").append(t.scope).append("\n\n")
+            append("二、搜集统计\n证据条数：").append(t.evidence.size).append("\n来源数：").append(t.evidence.map{it.source}.distinct().size).append("\n")
+            append("三、证据清单\n")
+            t.evidence.forEachIndexed{i,e->append(i+1).append(". ").append(e.title).append("\n来源：").append(e.source).append("\n时间：").append(e.date).append("\n状态：").append(e.status).append("\n摘要：").append(e.summary).append("\n原文：").append(e.url).append("\n核验说明：").append(e.note).append("\n\n")}
+            append("四、分析判断\n").append(t.assessment).append("\n\n五、信息缺口\n").append(t.gaps).append("\n\n六、后续观察\n").append(t.indicators)
+            append("\n\n方法说明：报告只包含本任务实际采集的来源记录及人工判断；未检索的领域不会被标记为已覆盖。")
+        }
+        val box=txt(report,12,false,0xFF26384B.toInt());box.setTextIsSelectable(true);cardView(box)
+        button("复制 / 分享完整报告"){startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,report);putExtra(Intent.EXTRA_SUBJECT,"ATLAS OSINT 研究报告")},"导出报告"))}
+        button("返回分析评估"){page=3;render()}
+    }
+    private fun buildReport(t:ResearchTask)=""
+    private fun load(){try{val a=JSONArray(prefs.getString("tasks","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);val t=ResearchTask(o.optString("q"),o.optString("s"));val es=o.optJSONArray("e")?:JSONArray();for(j in 0 until es.length()){val e=es.getJSONObject(j);t.evidence.add(ResearchEvidence(e.optString("t"),e.optString("s"),e.optString("u"),e.optString("d"),e.optString("x"),e.optString("v","待核验"),e.optString("n")))};t.assessment=o.optString("a");t.gaps=o.optString("g");t.indicators=o.optString("i");tasks.add(t)};selected=prefs.getInt("selected",0).coerceIn(0,(tasks.size-1).coerceAtLeast(0))}catch(_:Exception){tasks.clear()}}
+    private fun save(){val a=JSONArray();tasks.forEach{t->val o=JSONObject().put("q",t.question).put("s",t.scope).put("a",t.assessment).put("g",t.gaps).put("i",t.indicators);val es=JSONArray();t.evidence.forEach{e->es.put(JSONObject().put("t",e.title).put("s",e.source).put("u",e.url).put("d",e.date).put("x",e.summary).put("v",e.status).put("n",e.note))};o.put("e",es);a.put(o)};prefs.edit().putString("tasks",a.toString()).putInt("selected",selected).apply()}
+    private fun field(h:String,l:Int,v:String="")=EditText(this).apply{hint=h;minLines=l;setText(v);textSize=13f;gravity=Gravity.TOP;setPadding(dp(10),dp(8),dp(10),dp(8));setBackgroundColor(-1);body.addView(this,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4);bottomMargin=dp(4)})}
+    private fun heading(s:String){body.addView(txt(s,16,true,0xFF24364A.toInt()))}
+    private fun info(s:String){body.addView(txt(s,12,false,0xFF586B7F.toInt()))}
+    private fun txt(s:String,size:Int,b:Boolean,color:Int)=TextView(this).apply{text=s;textSize=size.toFloat();setTextColor(color);if(b)setTypeface(null,Typeface.BOLD);setPadding(dp(3),dp(5),dp(3),dp(5))}
+    private fun button(s:String,fn:()->Unit){body.addView(Button(this).apply{text=s;isAllCaps=false;setOnClickListener{fn()}},LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4);bottomMargin=dp(4)})}
+    private fun card(title:String,detail:String,fn:()->Unit){val c=LinearLayout(this).apply{orientation=1;setPadding(dp(10),dp(8),dp(10),dp(8));setBackgroundColor(-1);setOnClickListener{fn()}};c.addView(txt(title,13,true,0xFF26384B.toInt()));c.addView(txt(detail,11,false,0xFF65778A.toInt()));body.addView(c);spacer()}
+    private fun cardView(v:TextView){val c=LinearLayout(this).apply{setPadding(dp(12),dp(10),dp(12),dp(10));setBackgroundColor(-1);addView(v)};body.addView(c)}
+    private fun empty(s:String){info(s);button("返回研究目标"){page=0;render()}}
+    private fun spacer(){body.addView(TextView(this),LinearLayout.LayoutParams(1,dp(7)))}
+    private fun open(url:String){try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}catch(_:Exception){toast("无法打开来源链接")}}
+    private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
+    private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+    override fun onDestroy(){pool.shutdownNow();super.onDestroy()}
+}
