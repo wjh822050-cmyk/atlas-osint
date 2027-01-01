@@ -314,29 +314,7 @@ class MainActivity : Activity() {
         refreshButton.text = "手动刷新"
     }
 
-    private fun downloadAndParse(feed: NewsFeed): List<NewsItem> {
-        if (feed.url == JIMU_API_URL) return downloadJimuNews(feed.name)
-        val connection = (URL(feed.url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 5000
-            readTimeout = 8000
-            useCaches = false
-            setRequestProperty("User-Agent", "ATLAS-OSINT/0.46 Android RSS Reader")
-            setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
-            setRequestProperty("Accept-Encoding", "gzip")
-        }
-        try {
-            val code = connection.responseCode
-            if (code !in 200..299) throw IllegalStateException("HTTP $code")
-            val raw = BufferedInputStream(connection.inputStream)
-            val stream: InputStream = if (
-                connection.contentEncoding.equals("gzip", ignoreCase = true)
-            ) GZIPInputStream(raw) else raw
-            return stream.use { parseRss(it, feed.name) }
-        } finally {
-            connection.disconnect()
-        }
-    }
+    private fun downloadAndParse(feed: NewsFeed): List<NewsItem> = FeedRepository.downloadAndParse(feed)
 
     private fun parseRss(input: InputStream, sourceName: String): List<NewsItem> {
         val parser = XmlPullParserFactory.newInstance().newPullParser()
