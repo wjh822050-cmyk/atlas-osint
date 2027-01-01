@@ -197,6 +197,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("卢森堡 RTL Today（卢森堡本地新闻，官方 RSS）", "https://today.rtl.lu/news/luxembourg.rss"),
     NewsFeed("看看新闻 Knews（近 7 天，Google 新闻 RSS 聚合，限定 kankanews.com）", "https://news.google.com/rss/search?q=site%3Akankanews.com+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
     NewsFeed("半岛电视台 Al Jazeera English（官方综合新闻 RSS）", "https://www.aljazeera.com/xml/rss/all.xml"),
+    NewsFeed("安娜多鲁通讯社 Anadolu Agency（英文综合新闻，官方 RSS）", "https://www.aa.com.tr/en/rss/default?cat=live"),
 )
 
 private data class NewsItem(
