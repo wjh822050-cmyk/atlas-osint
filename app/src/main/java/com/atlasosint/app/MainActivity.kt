@@ -378,8 +378,8 @@ class MainActivity : Activity() {
 
     private fun downloadJimuNews(sourceName: String): List<NewsItem> {
         val requestTime = System.currentTimeMillis()
-        val firstHash = md5("hbrb-app-amc\\$" + requestTime)
-        val token = md5("h5Client-id\\$" + firstHash + "\\$" + requestTime)
+        val firstHash = md5("hbrb-app-amc\$" + requestTime)
+        val token = md5("h5Client-id\$" + firstHash + "\$" + requestTime)
         val body = "focusNo=5&publishFlag=1&pageNo=1&pageSize=20&column=1476"
         val connection = (URL(JIMU_API_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
