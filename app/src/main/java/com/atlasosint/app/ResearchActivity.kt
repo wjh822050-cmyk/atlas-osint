@@ -166,7 +166,7 @@ class ResearchActivity: Activity() {
             c.addView(note); c.addView(Button(this).apply{text="保存核验说明";isAllCaps=false;setOnClickListener{e.note=note.text.toString();save();toast("已保存")}})
             body.addView(c); spacer()
         }
-        button(if(t.verificationReviewed) "进入分析评估 →" else "完成本轮证据核验，进入分析 →") { if(t.evidence.isEmpty()){toast("当前没有证据，无法完成核验步骤");return@button}; t.verificationReviewed=true; t.completedStep=maxOf(t.completedStep,2); save(); page=3; render() }
+        button(if(t.verificationReviewed) "进入分析评估 →" else "完成本轮证据核验，进入分析 →") { if(t.evidence.isEmpty()){toast("当前没有证据，无法完成核验步骤");return@button}; val pending=t.evidence.count{it.status=="待核验"}; if(pending>0){toast("还有 $pending 条证据未标记核验结果，请逐条处理");return@button}; t.verificationReviewed=true; t.completedStep=maxOf(t.completedStep,2); save(); page=3; render() }
     }
     private fun analysisPage() {
         val t=active()?:run{empty("请先建立研究目标");return}; heading("分析与初步评估")
@@ -177,7 +177,7 @@ class ResearchActivity: Activity() {
         val a=field("分析判断：已确认事实、主要趋势、可能解释与判断依据",4,t.assessment)
         val g=field("信息缺口：尚未回答的问题、缺少的来源或证据",3,t.gaps)
         val n=field("后续观察指标：下一步需要跟踪什么",3,t.indicators)
-        button("保存分析并进入报告 →"){t.assessment=a.text.toString();t.gaps=g.text.toString();t.indicators=n.text.toString();t.completedStep=maxOf(t.completedStep,3);save();page=4;render()}
+        button("保存分析并进入报告 →"){if(a.text.toString().isBlank()){toast("请先填写分析判断，再进入报告");return@button};t.assessment=a.text.toString();t.gaps=g.text.toString();t.indicators=n.text.toString();t.completedStep=maxOf(t.completedStep,3);save();page=4;render()}
     }
     private fun reportPage() {
         val t=active()?:run{empty("请先建立研究目标");return}; heading("研究报告")
