@@ -1,8 +1,8 @@
-name: Android Taiwan Strait verified-data build
+name: Android empty-shell build
 
 on:
   push:
-    branches: [main, reset/empty-atlas-shell, feature/taiwan-strait-target-profile, feature/taiwan-strait-verified-data]
+    branches: [main, restore-160-sources-empty-shell]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -49,13 +49,13 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           mkdir -p dist
-          cp "$APK" dist/atlas-osint-taiwan-strait-verified-data.apk
-          sha256sum dist/atlas-osint-taiwan-strait-verified-data.apk | tee dist/SHA256SUMS.txt
+          cp "$APK" dist/atlas-osint-empty-shell.apk
+          sha256sum dist/atlas-osint-empty-shell.apk | tee dist/SHA256SUMS.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          name: atlas-osint-taiwan-strait-verified-data
+          name: atlas-osint-empty-shell
           path: dist/*
           if-no-files-found: error
           retention-days: 30
