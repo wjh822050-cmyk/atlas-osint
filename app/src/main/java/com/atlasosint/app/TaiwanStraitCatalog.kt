@@ -62,5 +62,14 @@ object TaiwanStraitCatalog {
         TaiwanSource("台湾能源部门统计","八、能源与关键资源","https://www.moeaea.gov.tw/","官方统计","网页 / 下载","能源进口、发电及供应统计；库存数据公开程度有限。"),
         TaiwanSource("台湾经济部门产业统计","七、半导体与关键产业","https://www.moea.gov.tw/","官方统计","网页 / 下载","产业和生产统计；需区分总体产业数据与台海关联影响。"),
         TaiwanSource("台湾数字发展部门","九、通信与网络基础设施","https://moda.gov.tw/","官方公告与资料","网页 / 文件","海缆、通信韧性及资安相关公开信息。")
+
+        TaiwanSource("台湾能源署：天然气供需月资料","八、能源与关键资源","https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=135","政府开放数据 / 免费","CSV","官方月度天然气供需统计；统计滞后，作为能源安全基线，不代表实时供应。"),
+        TaiwanSource("台湾能源署：LNG进口来源月资料","八、能源与关键资源","https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=239","政府开放数据 / 免费","CSV","按来源国统计LNG进口量；按月更新，不等于LNG船舶实时到港。"),
+        TaiwanSource("台湾能源署：月发电量统计","八、能源与关键资源","https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=171","政府开放数据 / 免费","CSV","按发电类型统计月发电量；只作能源供应背景基线。"),
+        TaiwanSource("台湾民航局：国际及两岸定期航线载客率","五、航空与空中交通","https://www.caa.gov.tw/FileAtt.ashx?id=30678&lang=1","政府开放数据 / 免费","CSV文件","月度历史数据；官方数据集资源字段标示Name、Version、Time、Path，需核验文件内层结构后再自动解析。"),
+        TaiwanSource("台湾民航局：机场国际、两岸与国内航线运营量","五、航空与空中交通","https://www.caa.gov.tw/FileAtt.ashx?id=30682&lang=1","政府开放数据 / 免费","CSV文件","机场运营量月度数据；保留国际、两岸、国内分类及统计口径。"),
+        TaiwanSource("台湾陆委会：两岸贸易统计","六、经济、贸易与金融","https://www.mac.gov.tw/big5/data/CSESM/32.zip","政府公开统计 / 免费","ZIP档案","两岸经济统计月报历史资料；压缩包尚未接入自动解析，不能标记为实时接口。"),
+        TaiwanSource("台湾海关：进口大陆及香港主要货品","六、经济、贸易与金融","https://openapi.mof.gov.tw/OAM/swagger-ui.html","政府开放API目录","OAS / API","可按商品分类查询进口统计；需先确定具体接口与参数，不把普通海关总额当成两岸贸易。"),
+        TaiwanSource("台湾海关：进出口总额统计","六、经济、贸易与金融","https://opendata.customs.gov.tw/data/6053/csv.csv","政府开放数据 / 免费","CSV","全国进出口月度总额，仅作宏观背景；不直接代表两岸贸易。"),
     )
 }
