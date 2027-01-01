@@ -1,8 +1,8 @@
-name: Android empty-shell build
+name: Android target-profile build
 
 on:
   push:
-    branches: [main, reset/empty-atlas-shell]
+    branches: [main, reset/empty-atlas-shell, feature/taiwan-strait-target-profile]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -49,8 +49,8 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           mkdir -p dist
-          cp "$APK" dist/atlas-osint-empty-shell-debug.apk
-          sha256sum dist/atlas-osint-empty-shell-debug.apk | tee dist/SHA256SUMS.txt
+          cp "$APK" dist/atlas-osint-taiwan-strait-debug.apk
+          sha256sum dist/atlas-osint-taiwan-strait-debug.apk | tee dist/SHA256SUMS.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
