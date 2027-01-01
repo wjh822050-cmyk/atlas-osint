@@ -102,7 +102,7 @@ class ResearchActivity: Activity() {
             val n=f.name.lowercase(Locale.ROOT)
             terms.any{n.contains(it)} || relevantFeed(n,t.question)
         }
-        val chosen=if(feeds.isEmpty()) NEWS_FEEDS.take(30) else feeds
+        val chosen=if(feeds.isEmpty()) NEWS_FEEDS else feeds
         val done=AtomicInteger(0); val found=java.util.Collections.synchronizedList(mutableListOf<ResearchEvidence>())
         val failures=java.util.Collections.synchronizedList(mutableListOf<String>())
         chosen.forEach { feed -> pool.execute {
@@ -148,7 +148,7 @@ class ResearchActivity: Activity() {
             listOf("ukraine","乌克兰","russia","俄罗斯","kremlin","president.gov.ua"),
             listOf("earthquake","地震","usgs","气象","灾害","weather")
         )
-        return groups.any{g->g.any{s::contains}&&g.any{name::contains}}
+        return groups.any { group -> group.any { keyword -> s.contains(keyword) } && group.any { keyword -> name.contains(keyword) } }
     }
     private fun verifyPage() {
         val t=active()?:run{empty("请先建立研究目标");return}; heading("证据核验 · ${t.evidence.size} 条")
