@@ -198,6 +198,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("看看新闻 Knews（近 7 天，Google 新闻 RSS 聚合，限定 kankanews.com）", "https://news.google.com/rss/search?q=site%3Akankanews.com+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
     NewsFeed("半岛电视台 Al Jazeera English（官方综合新闻 RSS）", "https://www.aljazeera.com/xml/rss/all.xml"),
     NewsFeed("安娜多鲁通讯社 Anadolu Agency（英文综合新闻，官方 RSS）", "https://www.aa.com.tr/en/rss/default?cat=live"),
+    NewsFeed("WAFA 巴勒斯坦通讯社（英文新闻，Google News 站点限定 RSS）", "https://news.google.com/rss/search?q=site%3Aenglish.wafa.ps%2FPages%2FDetails+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen"),
 )
 
 private data class NewsItem(
