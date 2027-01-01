@@ -105,6 +105,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("美国之音中文（官方 RSS）", "https://www.voachinese.com/api/zm_yql-vomx-tpeybti"),
     NewsFeed("首都之窗（Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Abeijing.gov.cn%2Fywdt%2Fyaowen+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
     NewsFeed("RFI 法广（中文，官方 RSS）", "https://www.rfi.fr/cn/rss"),
+    NewsFeed("France Télévisions旗下 franceinfo（综合新闻，官方 RSS）", "https://www.franceinfo.fr/titres.rss"),
     NewsFeed("RFI（English，官方 RSS）", "https://www.rfi.fr/en/rss"),
     NewsFeed("联合国新闻 UN News（中文全部新闻，官方 RSS）", "https://news.un.org/feed/subscribe/zh/news/all/rss.xml"),
     NewsFeed("联合国新闻 UN News（English All News，官方 RSS）", "https://news.un.org/feed/subscribe/en/news/all/rss.xml"),
