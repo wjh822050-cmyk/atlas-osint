@@ -144,11 +144,12 @@ class MainActivity : Activity() {
             "台海军事活动 CSV" to { fetchMilitaryCsv() },
             "NODASS 海洋观测" to { fetchNodassObservation() },
             "USGS 地震事件" to { fetchEarthquakes() },
-            "台海海况模型" to { fetchMarineForecast() }
+            "台海海况模型" to { fetchMarineForecast() },
+            "台湾商港船舶月度统计" to { fetchPortTraffic() }
         )
         val done = AtomicInteger(0)
         val failures = java.util.Collections.synchronizedList(mutableListOf<String>())
-        status.text = "正在刷新4组结构化数据…"
+        status.text = "正在刷新" + jobs.size + "组结构化数据…"
         jobs.forEach { job ->
             pool.execute {
                 try {
@@ -163,14 +164,14 @@ class MainActivity : Activity() {
                 val count = done.incrementAndGet()
                 ui.post {
                     if (!isFinishing) {
-                        status.text = "刷新进度 $count/4 · 已保存 " + synchronized(items) { items.size } + " 条结构化记录"
+                        status.text = "刷新进度 $count/" + jobs.size + " · 已保存 " + synchronized(items) { items.size } + " 条结构化记录"
                         renderTimeline()
                         if (count == jobs.size) {
                             refreshing = false
                             refreshButton.isEnabled = true
                             refreshButton.text = "手动刷新"
                             status.text = if (failures.isEmpty()) {
-                                "刷新完成 · 本机保存 " + synchronized(items) { items.size } + " 条 · 4组接口均完成解析"
+                                "刷新完成 · 本机保存 " + synchronized(items) { items.size } + " 条 · " + jobs.size + "组接口均完成解析"
                             } else {
                                 "刷新完成但有缺口：" + failures.joinToString("；")
                             }
@@ -205,7 +206,7 @@ class MainActivity : Activity() {
         val csv = read(sourceUrl)
         val rows = parseCsv(csv)
         if (rows.size < 2) throw IllegalStateException("CSV没有有效数据行")
-        val header = rows.first().map { it.trim().lowercase(Locale.ROOT).replace(" ", "_") }
+        val header = rows.first().map { it.trim().removePrefix("\uFEFF").lowercase(Locale.ROOT).replace(" ", "_") }
         fun value(row: List<String>, vararg keys: String): String {
             val index = header.indexOfFirst { h -> keys.any { h.contains(it) } }
             return if (index >= 0 && index < row.size) row[index].trim() else ""
@@ -255,28 +256,56 @@ class MainActivity : Activity() {
     }
 
     private fun fetchNodassObservation(): List<DataItem> {
-        val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("GMT+08:00") }
-        val end = date.format(Date())
-        val start = date.format(Date(System.currentTimeMillis() - 2L * 24 * 60 * 60 * 1000))
-        val url = "https://nodass.namr.gov.tw/noapi/namr/v1/obs/Vector_NAMR_FB_35A0003/data/?date1=$start&date2=$end"
-        val body = read(url)
-        val array = JSONArray(body)
-        val out = mutableListOf<DataItem>()
-        for (i in 0 until array.length()) {
-            val o = array.optJSONObject(i) ?: continue
-            val time = o.optString("DateTime", o.optString("time"))
-            val fields = listOf(
-                "風速" to "Wind_Speed", "陣風" to "Wind_Gust_Speed",
-                "浪高" to "Wave_Height_Significant", "浪向" to "Wave_Main_Direction",
-                "海溫" to "Sea_Temperature", "流速" to "Current_Speed"
-            ).mapNotNull { (label, key) ->
-                if (!o.isNull(key)) "$label：${o.opt(key)}" else null
+        val directoryUrl = "https://nodass.namr.gov.tw/noapi/namr/v1/obs/stations/CWA"
+        val stations = JSONArray(read(directoryUrl))
+        val candidates = mutableListOf<JSONObject>()
+        for (i in 0 until stations.length()) {
+            val station = stations.optJSONObject(i) ?: continue
+            val lat = station.optDouble("CenterLatitude", Double.NaN)
+            val lon = station.optDouble("CenterLongitude", Double.NaN)
+            val type = station.optString("StationTypeID")
+            if (!lat.isNaN() && !lon.isNaN() && lat in 22.5..26.5 && lon in 119.3..121.0 && type in listOf("FB", "TG")) {
+                candidates.add(station)
             }
-            if (fields.isEmpty()) continue
-            val id = "nodass:" + time + ":" + o.optString("StationID")
-            out.add(DataItem(id, "海洋观测站数据 · ${o.optString("StationID")}", "十六、海洋、气象与自然环境", "NODASS / 台湾国家海洋研究院", url, parseDate(time), "观测时间：$time · " + fields.joinToString(" · ") + " · 位置：${o.optString("CenterLatitude")}, ${o.optString("CenterLongitude")}", "公开观测站数据；以站点、实测时间和字段为准"))
         }
-        if (out.isEmpty()) throw IllegalStateException("所选观测站在查询时间段没有可用记录")
+        val selected = candidates.sortedBy {
+            kotlin.math.abs(it.optDouble("CenterLatitude") - 24.0) +
+                kotlin.math.abs(it.optDouble("CenterLongitude") - 120.0)
+        }.take(4)
+        if (selected.isEmpty()) throw IllegalStateException("NODASS没有返回台海范围内的观测站")
+        val taiwanDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("GMT+08:00") }
+        val out = mutableListOf<DataItem>()
+        selected.forEach { station ->
+            val latest = station.optString("LatestDate")
+            val access = station.optString("AccessURL")
+            if (latest.isBlank() || access.isBlank()) return@forEach
+            val latestTime = parseDate(latest)
+            val startDate = taiwanDate.format(Date((latestTime - 86400000L).coerceAtLeast(0L)))
+            val dataUrl = access.trimEnd('/') + "?date1=$startDate&date2=$latest"
+            val records = JSONArray(read(dataUrl))
+            for (i in 0 until records.length()) {
+                val o = records.optJSONObject(i) ?: continue
+                val time = o.optString("DateTime", o.optString("time"))
+                val fields = listOf(
+                    "风速" to "Wind_Speed", "阵风" to "Wind_Gust_Speed",
+                    "有效浪高" to "Wave_Height_Significant", "浪向" to "Wave_Main_Direction",
+                    "海温" to "Sea_Temperature", "潮位" to "Tide_Height",
+                    "流速" to "Current_Speed", "流向" to "Current_Direction"
+                ).mapNotNull { (label, key) ->
+                    if (!o.isNull(key)) "$label：${o.opt(key)}" else null
+                }
+                if (fields.isEmpty()) continue
+                val stationId = station.optString("StationID")
+                val stationName = station.optString("StationNameLocal", station.optString("StationName"))
+                val id = "nodass:$stationId:$time"
+                val staleDays = ((System.currentTimeMillis() - latestTime) / 86400000L).coerceAtLeast(0L)
+                val quality = if (staleDays > 7L) "历史观测基线；站点目录最新日期为 $latest，不代表实时海况" else "公开站点观测；以站点、实测时间和字段为准"
+                val detail = "观测站：$stationName ($stationId) · 观测时间：$time · " +
+                    fields.joinToString(" · ") + " · 位置：${o.optString("CenterLatitude")}, ${o.optString("CenterLongitude")}"
+                out.add(DataItem(id, "海洋观测 · $stationName · $time", "十六、海洋、气象与自然环境", "NODASS / 台湾气象部门观测站", dataUrl, parseDate(time), detail, quality))
+            }
+        }
+        if (out.isEmpty()) throw IllegalStateException("台海范围内的观测站在其最新可用日期没有返回有效记录")
         return out
     }
 
@@ -302,6 +331,51 @@ class MainActivity : Activity() {
             out.add(DataItem(id, "地震事件 · M$mag · $place", "十六、海洋、气象与自然环境", "USGS", p.optString("url"), time, "震中：$lat, $lon · 深度：$depth km · USGS事件时间：${formatTime(time)}。仅作为自然环境观测，不自动判定为台海局势事件。", "USGS公开地震目录；以事件页为原始记录"))
         }
         return out
+    }
+
+    private fun fetchPortTraffic(): List<DataItem> {
+        val url = "https://imarine.motcmpb.gov.tw/api/opendata/ship/m"
+        val body = read(url).trim()
+        val rows = if (body.startsWith("[")) {
+            JSONArray(body)
+        } else {
+            val obj = JSONObject(body)
+            obj.optJSONArray("data") ?: obj.optJSONArray("result") ?: obj.optJSONArray("records")
+                ?: throw IllegalStateException("港口API没有返回data/result/records数组")
+        }
+        val out = mutableListOf<DataItem>()
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            val keys = row.keys()
+            val values = mutableListOf<String>()
+            var year = ""
+            var month = ""
+            var port = ""
+            var shipType = ""
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = row.opt(key)
+                if (value == null || value == JSONObject.NULL) continue
+                val rendered = value.toString()
+                if (rendered.isBlank() || rendered == "null") continue
+                values.add("$key：$rendered")
+                val k = key.lowercase(Locale.ROOT)
+                if (year.isBlank() && (k == "year" || k.contains("年份"))) year = rendered
+                if (month.isBlank() && (k == "month" || k.contains("月份"))) month = rendered
+                if (port.isBlank() && (k.contains("taiwan_port") || k.contains("port_name") || k.contains("港口"))) port = rendered
+                if (shipType.isBlank() && (k.contains("ship_type") || k.contains("vessel_type") || k.contains("船舶種類") || k.contains("船種"))) shipType = rendered
+            }
+            if (values.isEmpty()) continue
+            val period = listOf(year, month).filter { it.isNotBlank() }.joinToString("-")
+            val title = "台湾商港船舶进出统计" + if (period.isNotBlank()) " · $period" else ""
+            val id = "port:" + row.toString().hashCode()
+            val time = if (year.length == 4 && month.isNotBlank()) parseDate("$year-${month.padStart(2, '0')}-01") else 0L
+            val detail = listOf("港口：$port", "船型：$shipType").filter { it.substringAfter("：").isNotBlank() }.joinToString(" · ") +
+                if (values.isNotEmpty()) " · " + values.joinToString(" · ") else ""
+            out.add(DataItem(id, title, "四、海上交通与航运", "台湾交通部门航港局 iMarine", url, time, detail, "官方开放月度/不定期统计；不是实时AIS轨迹"))
+        }
+        if (out.isEmpty()) throw IllegalStateException("港口API没有返回可解析的统计记录")
+        return out.take(200)
     }
 
     private fun fetchMarineForecast(): List<DataItem> {
