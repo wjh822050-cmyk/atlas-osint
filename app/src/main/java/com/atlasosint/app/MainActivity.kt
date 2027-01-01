@@ -2,524 +2,572 @@ package com.atlasosint.app
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.Html
 import android.view.Gravity
-import android.widget.*
-import org.json.JSONArray
-import org.json.JSONObject
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
+import java.io.BufferedInputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
+import java.security.MessageDigest
+import org.json.JSONObject
 import java.net.URL
-import java.nio.charset.Charset
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.GZIPInputStream
 
-private data class DataItem(
-    val id: String,
+private data class NewsFeed(val name: String, val url: String)
+
+private const val JIMU_API_URL = "https://yth.ctdsb.net/amc/client/listContentByColumn"
+
+private val NEWS_FEEDS = listOf(
+    NewsFeed("极目新闻（官网实时新闻列表）", JIMU_API_URL),
+    NewsFeed("中央社 CNA（政治，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/politics"),
+    NewsFeed("中央社 CNA（國際，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/intworld"),
+    NewsFeed("中央社 CNA（兩岸，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/mainland"),
+    NewsFeed("中央社 CNA（財經，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/finance"),
+    NewsFeed("中央社 CNA（科技，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/technology"),
+    NewsFeed("中央社 CNA（生活，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/lifehealth"),
+    NewsFeed("中央社 CNA（社會，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/social"),
+    NewsFeed("中央社 CNA（地方，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/local"),
+    NewsFeed("中央社 CNA（文化，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/culture"),
+    NewsFeed("中央社 CNA（運動，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/sport"),
+    NewsFeed("中央社 CNA（娛樂，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/stars"),
+    NewsFeed("BBC News（Top Stories）", "https://feeds.bbci.co.uk/news/rss.xml"),
+    NewsFeed("BBC World Service（Global News Podcast，官方 RSS）", "https://podcasts.files.bbci.co.uk/p02nq0gn.rss"),
+    NewsFeed("BBC News（World）", "https://feeds.bbci.co.uk/news/world/rss.xml"),
+    NewsFeed("BBC News（Asia）", "https://feeds.bbci.co.uk/news/world/asia/rss.xml"),
+    NewsFeed("BBC News（China）", "https://feeds.bbci.co.uk/news/world/asia/china/rss.xml"),
+    NewsFeed("BBC News（Europe）", "https://feeds.bbci.co.uk/news/world/europe/rss.xml"),
+    NewsFeed("BBC News（Middle East）", "https://feeds.bbci.co.uk/news/world/middle_east/rss.xml"),
+    NewsFeed("BBC News（US & Canada）", "https://feeds.bbci.co.uk/news/world/us_and_canada/rss.xml"),
+    NewsFeed("BBC News（Africa）", "https://feeds.bbci.co.uk/news/world/africa/rss.xml"),
+    NewsFeed("BBC News（UK）", "https://feeds.bbci.co.uk/news/uk/rss.xml"),
+    NewsFeed("BBC News（Politics）", "https://feeds.bbci.co.uk/news/politics/rss.xml"),
+    NewsFeed("BBC News（Business）", "https://feeds.bbci.co.uk/news/business/rss.xml"),
+    NewsFeed("BBC News（Technology）", "https://feeds.bbci.co.uk/news/technology/rss.xml"),
+    NewsFeed("BBC News（Science & Environment）", "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"),
+    NewsFeed("BBC News（Health）", "https://feeds.bbci.co.uk/news/health/rss.xml"),
+    NewsFeed("BBC News（Entertainment & Arts）", "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml"),
+    NewsFeed("以色列时报 The Times of Israel（全部新闻）", "https://www.timesofisrael.com/feed/"),
+    NewsFeed("以色列时报（以色列与地区）", "https://www.timesofisrael.com/israel-and-the-region/feed/"),
+    NewsFeed("以色列时报（突发与实时报道）", "https://www.timesofisrael.com/feed/?post_type=liveblog_entry"),
+    NewsFeed("观察者网（头条）", "https://rsshub.app/guancha/headline"),
+    NewsFeed("Sky News（综合新闻）", "https://feeds.skynews.com/feeds/rss/home.xml"),
+    NewsFeed("Sky News（英国新闻）", "https://feeds.skynews.com/feeds/rss/uk.xml"),
+    NewsFeed("Sky News（国际新闻）", "https://feeds.skynews.com/feeds/rss/world.xml"),
+    NewsFeed("Sky News（美国新闻）", "https://feeds.skynews.com/feeds/rss/us.xml"),
+    NewsFeed("Sky News（商业财经）", "https://feeds.skynews.com/feeds/rss/business.xml"),
+    NewsFeed("Sky News（政治新闻）", "https://feeds.skynews.com/feeds/rss/politics.xml"),
+    NewsFeed("Sky News（科技新闻）", "https://feeds.skynews.com/feeds/rss/technology.xml"),
+    NewsFeed("Sky News（娱乐新闻）", "https://feeds.skynews.com/feeds/rss/entertainment.xml"),
+    NewsFeed("Sky News（奇闻新闻）", "https://feeds.skynews.com/feeds/rss/strange.xml"),
+    NewsFeed("CNN", "https://news.google.com/rss/search?q=when:24h+site:cnn.com+-intitle:sitemap+-site:cnn.com/business/calculators&hl=en-US&gl=US&ceid=US:en"),
+    NewsFeed("ITV News（英国与国际新闻，网站限定 RSS）", "https://news.google.com/rss/search?q=site%3Aitv.com%2Fnews+when%3A7d&hl=en-GB&gl=GB&ceid=GB%3Aen"),
+    NewsFeed("Channel 4 News（官方 RSS）", "https://www.channel4.com/news/feed"),
+    NewsFeed("Reuters (Google News)", "https://news.google.com/rss/search?q=site%3Areuters.com+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen"),
+    NewsFeed("大陆委员会（官方新闻）", "https://www.mac.gov.tw/OpenData.aspx?SN=FB01D469347C76A7"),
+    NewsFeed("聚焦中国（官方 RSS）", "https://chinafocus.news/rss.xml"),
+    NewsFeed("The Straits Times（Singapore）", "https://www.straitstimes.com/news/singapore/rss.xml"),
+    NewsFeed("The Straits Times（Asia）", "https://www.straitstimes.com/news/asia/rss.xml"),
+    NewsFeed("The Straits Times（World）", "https://www.straitstimes.com/news/world/rss.xml"),
+    NewsFeed("The Straits Times（Opinion）", "https://www.straitstimes.com/news/opinion/rss.xml"),
+    NewsFeed("The Straits Times（Life）", "https://www.straitstimes.com/news/life/rss.xml"),
+    NewsFeed("The Straits Times（Business）", "https://www.straitstimes.com/news/business/rss.xml"),
+    NewsFeed("The Straits Times（Sport）", "https://www.straitstimes.com/news/sport/rss.xml"),
+    NewsFeed("The Straits Times（Tech）", "https://www.straitstimes.com/news/tech/rss.xml"),
+    NewsFeed("The Straits Times（Multimedia）", "https://www.straitstimes.com/news/multimedia/rss.xml"),
+    NewsFeed("The Straits Times（Newsletter）", "https://www.straitstimes.com/news/newsletter/rss.xml"),
+    NewsFeed("联合早报（中港台即时）", "https://rsshub.app/zaobao/realtime/china"),
+    NewsFeed("联合早报（国际即时）", "https://rsshub.app/zaobao/realtime/world"),
+    NewsFeed("联合早报（财经即时）", "https://rsshub.app/zaobao/realtime/zfinance"),
+    NewsFeed("联合早报（东南亚新闻）", "https://rsshub.app/zaobao/znews/sea"),
+    NewsFeed("德国之声 DW（中文全部新闻）", "https://rss.dw.com/rdf/rss-chi-all"),
+    NewsFeed("DW（English Top Stories）", "https://rss.dw.com/rdf/rss-en-top"),
+    NewsFeed("DW（English World）", "https://rss.dw.com/rdf/rss-en-world"),
+    NewsFeed("DW（English Asia）", "https://rss.dw.com/rdf/rss-en-asia"),
+    NewsFeed("新华社新闻（新华网，RSSHub 生成）", "https://plink.anyfeeder.com/newscn/whxw"),
+    NewsFeed("自由亚洲电台（普通话，官方 RSS）", "https://www.rfa.org/arc/outboundfeeds/mandarin/rss/"),
+    NewsFeed("美国之音中文（官方 RSS）", "https://www.voachinese.com/api/zm_yql-vomx-tpeybti"),
+    NewsFeed("首都之窗（Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Abeijing.gov.cn%2Fywdt%2Fyaowen+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("RFI 法广（中文，官方 RSS）", "https://www.rfi.fr/cn/rss"),
+    NewsFeed("France Télévisions旗下 franceinfo（综合新闻，官方 RSS）", "https://www.franceinfo.fr/titres.rss"),
+    NewsFeed("RFI（English，官方 RSS）", "https://www.rfi.fr/en/rss"),
+    NewsFeed("联合国新闻 UN News（中文全部新闻，官方 RSS）", "https://news.un.org/feed/subscribe/zh/news/all/rss.xml"),
+    NewsFeed("联合国新闻 UN News（English All News，官方 RSS）", "https://news.un.org/feed/subscribe/en/news/all/rss.xml"),
+    NewsFeed("联合国新闻 ONU Info（Français，官方 RSS）", "https://news.un.org/feed/subscribe/fr/news/all/rss.xml"),
+    NewsFeed("联合国新闻 Noticias ONU（Español，官方 RSS）", "https://news.un.org/feed/subscribe/es/news/all/rss.xml"),
+    NewsFeed("联合国新闻 أخبار الأمم المتحدة（العربية，官方 RSS）", "https://news.un.org/feed/subscribe/ar/news/all/rss.xml"),
+    NewsFeed("联合国新闻 Новости ООН（Русский，官方 RSS）", "https://news.un.org/feed/subscribe/ru/news/all/rss.xml"),
+    NewsFeed("GDELT DOC 2.0（全球新闻检索，近 24 小时）", "https://api.gdeltproject.org/api/v2/doc/doc?query=(war%20OR%20conflict%20OR%20military%20OR%20politics%20OR%20election%20OR%20diplomacy%20OR%20sanctions%20OR%20protest%20OR%20crisis%20OR%20attack%20OR%20strike%20OR%20Taiwan%20OR%20Ukraine%20OR%20Russia%20OR%20China%20OR%20Israel%20OR%20Iran)&mode=ArtList&format=rss&maxrecords=75&timespan=1d&sort=DateDesc"),
+    NewsFeed("自由时报（全部新闻，官方 RSS）", "https://news.ltn.com.tw/rss/all.xml"),
+    NewsFeed("自由追新闻（自由时报官方 YouTube 视频新闻，Atom）", "https://www.youtube.com/feeds/videos.xml?channel_id=UCXN1qQ7whGVP5JbgqS-4x_A"),
+    NewsFeed("海湾新闻 Gulf News（官方 RSS）", "https://gulfnews.com/feed"),
+    NewsFeed("中国政府网（最新政策，RSSHub）", "https://rsshub.app/gov/zhengce/zuixin"),
+    NewsFeed("中国国防部（官方站点内容，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Amod.gov.cn%2Fgfbw%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("央广军事（央广网军事频道，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Amilitary.cnr.cn%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("中国司法部（官方站点新闻，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Amoj.gov.cn%2Fpub%2Fsfbgw%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("中国教育部（官方新闻，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Amoe.gov.cn%2Fjyb_xwfb%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("中国教育部（政府信息公开，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Amoe.gov.cn%2Fjyb_xxgk%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("中国教育部（政策文件，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Amoe.gov.cn%2Fsrcsite%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("美国司法部（官方新闻稿，justice.gov）", "https://news.google.com/rss/search?q=site%3Ajustice.gov%2Fopa%2Fpr+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen"),
+    NewsFeed("美国国防部（官方新闻）", "https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?max=10&ContentType=1&Site=945"),
+    NewsFeed("美国国防部（官方公告）", "https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=2&Site=945&max=10"),
+    NewsFeed("美国国防部（官方新闻稿）", "https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=9&Site=945&max=10"),
+    NewsFeed("美国国防部（官方演讲）", "https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=11&Site=945&max=10"),
+    NewsFeed("美国国防部（官方文字记录）", "https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=13&Site=945&max=10"),
+    NewsFeed("美国国防部（合同公告）", "https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=400&Site=945&max=10"),
+    NewsFeed("美国国防部（专题报道）", "https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=800&Site=945&max=10"),
+    NewsFeed("美国国防部（官方照片）", "https://www.war.gov/desktopmodules/imagegallery/dgovfeeds/leadphotos.ashx?SMPI=1096&ModuleId=579&TabId=131"),
+    NewsFeed("ISW（战争研究所，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Aunderstandingwar.org%2Fresearch+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen"),
+    NewsFeed("GFW Report（官方 RSS）", "https://gfw.report/index.xml"),
+    NewsFeed("国际特赦组织 Amnesty International（全球英文官方 RSS）", "https://www.amnesty.org/en/feed/?contentType=2564"),
+    NewsFeed("腾讯新闻（综合新闻，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Anews.qq.com%2Frain%2Fa%2F&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("Liveuamap（全球冲突与安全事件，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Aliveuamap.com%2Fen%2F+OR+site%3Aliveuamap.com%2F2026%2F&hl=en-US&gl=US&ceid=US%3Aen"),
+    NewsFeed("新京报（Google News RSS 聚合，来源限定 bjnews.com.cn）", "https://news.google.com/rss/search?q=site%3Abjnews.com.cn%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("Bellingcat（官方 RSS，调查报道与 OSINT）", "https://www.bellingcat.com/feed/"),
+    NewsFeed("克里姆林宫（俄罗斯总统府，官方 Atom 全部动态）", "https://kremlin.ru/events/all/feed"),
+    NewsFeed("乌克兰总统府（官方英文 RSS）", "https://www.president.gov.ua/en/rss/news/last.rss"),
+    NewsFeed("焦点 Focus（中文官方 RSS）", "https://focus-news.info/zh/rss"),
+    NewsFeed("世界银行 World Bank Group（官方新闻与博客，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Aworldbank.org%2Fen%2Fnews+OR+site%3Aworldbank.org%2Fnews%2F+OR+site%3Ablogs.worldbank.org&hl=en-US&gl=US&ceid=US%3Aen"),
+    NewsFeed("界面新闻（全部新闻，官方 RSS）", "https://a.jiemian.com/index.php?m=article&a=rss"),
+    NewsFeed("央视网 CCTV（新闻频道，RSSHub 转换源）", "https://rsshub.app/cctv/news"),
+
+    NewsFeed("国是直通车（Google News RSS 聚合）", "https://news.google.com/rss/search?q=%22%E5%9B%BD%E6%98%AF%E7%9B%B4%E9%80%9A%E8%BD%A6%22&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("中国新闻社（中新网即时新闻，官方 RSS）", "https://www.chinanews.com.cn/rss/scroll-news.xml"),
+    NewsFeed("中国新闻社（国际新闻，官方 RSS）", "https://www.chinanews.com.cn/rss/world.xml"),
+    NewsFeed("中国新闻社（财经新闻，官方 RSS）", "https://www.chinanews.com.cn/rss/finance.xml"),
+    NewsFeed("澎湃新闻（要闻，全文 RSS）", "https://feed.quanwenrss.com/feed/thepaper-latest.xml"),
+    NewsFeed("中国新闻网（要闻导读，官方 RSS）", "https://www.chinanews.com.cn/rss/importnews.xml"),
+    NewsFeed("美国国务院（新闻稿）", "https://www.state.gov/rss-feed/press-releases/feed/"),
+    NewsFeed("美国国务院（国务院发布汇总）", "https://www.state.gov/rss-feed/collected-department-releases/feed/"),
+    NewsFeed("美国国务院（每日新闻发布会）", "https://www.state.gov/rss-feed/department-press-briefings/feed/"),
+    NewsFeed("美国国务院（国务卿讲话）", "https://www.state.gov/rss-feed/secretarys-remarks/feed/"),
+    NewsFeed("美国国务院（公开日程）", "https://www.state.gov/rss-feed/public-schedule/feed/"),
+    NewsFeed("美国国务院（东亚与太平洋）", "https://www.state.gov/rss-feed/east-asia-and-the-pacific/feed/"),
+    NewsFeed("美国国务院（欧洲与欧亚）", "https://www.state.gov/rss-feed/europe-and-eurasia/feed/"),
+    NewsFeed("美国国务院（近东）", "https://www.state.gov/rss-feed/near-east/feed/"),
+    NewsFeed("美国国务院（南亚与中亚）", "https://www.state.gov/rss-feed/south-and-central-asia/feed/"),
+    NewsFeed("美国国务院（西半球）", "https://www.state.gov/rss-feed/western-hemisphere/feed/"),
+    NewsFeed("美国国务院（非洲）", "https://www.state.gov/rss-feed/africa/feed/"),
+    NewsFeed("美国国务院（国际组织）", "https://www.state.gov/rss-feed/international-organizations/feed/"),
+    NewsFeed("美国国务院（外交安全）", "https://www.state.gov/rss-feed/diplomatic-security/feed/"),
+    NewsFeed("美国国务院（国际条约与协定）", "https://www.state.gov/rss-feed/treaties-new/feed/"),
+    NewsFeed("美国国务院（旅行警示）", "https://travel.state.gov/_res/rss/TAsTWs.xml"),
+    NewsFeed("X：@whyyoutouzhele（李老师不是你老师）", "https://teapawt.org/whyyoutouzhele/rss"),
+    NewsFeed("USGS 美国地质调查局（全球最近 1 小时地震，官方 Atom）", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.atom"),
+    NewsFeed("USGS 美国地质调查局（全球最近 1 天地震，官方 Atom）", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.atom"),
+    NewsFeed("USGS 美国地质调查局（全球显著地震，最近 1 周，官方 Atom）", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_week.atom"),
+    NewsFeed("印度时报 The Times of India（头条，官方 RSS）", "https://timesofindia.indiatimes.com/rssfeedstopstories.cms"),
+    NewsFeed("印度时报 The Times of India（印度新闻，官方 RSS）", "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms"),
+    NewsFeed("印度时报 The Times of India（国际新闻，官方 RSS）", "https://timesofindia.indiatimes.com/rssfeeds/296589292.cms"),
+    NewsFeed("大纪元时报（中国大陆新闻，中文 RSS）", "https://feed.epochtimes.com/gb/nsc413.htm/feed"),
+    NewsFeed("工商时报（全部新闻，官方繁體中文 RSS）", "https://www.ctee.com.tw/rss_web/livenews/ctee"),
+    NewsFeed("中华网（国内新闻，RSSHub）", "https://rsshub.app/china/news/domestic"),
+    NewsFeed("中华网（国际新闻，RSSHub）", "https://rsshub.app/china/news/international"),
+    NewsFeed("中华网（社会新闻，RSSHub）", "https://rsshub.app/china/news/social"),
+    NewsFeed("中华网（新闻100，RSSHub）", "https://rsshub.app/china/news/news100"),
+    NewsFeed("紫牛新闻（Google 新闻 RSS，限定紫牛新闻官方站点）", "https://news.google.com/rss/search?q=site%3Awap.yzwb.net+OR+site%3Ayzwb.net+%22%E7%B4%AB%E7%89%9B%E6%96%B0%E9%97%BB%22&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("明慧网（官方 RSS，仅供海外读者）", "https://www.minghui.org/index.xml"),
+    NewsFeed("上观新闻（Google 新闻 RSS，限定 shobserver.com）", "https://news.google.com/rss/search?q=site%3Ashobserver.com+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("纽约时报 The New York Times（首页，官方英文 RSS）", "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml"),
+    NewsFeed("纽约时报 The New York Times（世界，官方英文 RSS）", "https://rss.nytimes.com/services/xml/rss/nyt/World.xml"),
+    NewsFeed("华盛顿邮报 The Washington Post（世界，官方 RSS）", "https://www.washingtonpost.com/arcio/rss/category/world/"),
+    NewsFeed("华盛顿邮报 The Washington Post（美国政治，官方 RSS）", "https://www.washingtonpost.com/arcio/rss/category/politics/"),
+    NewsFeed("华盛顿邮报 The Washington Post（美国国内，官方 RSS）", "https://www.washingtonpost.com/arcio/rss/category/national/"),
+    NewsFeed("华尔街日报 The Wall Street Journal（世界，官方 RSS）", "https://feeds.content.dowjones.io/public/rss/RSSWorldNews"),
+    NewsFeed("华尔街日报 The Wall Street Journal（美国，官方 RSS）", "https://feeds.content.dowjones.io/public/rss/RSSUSnews"),
+    NewsFeed("华尔街日报 The Wall Street Journal（美国商业，官方 RSS）", "https://feeds.content.dowjones.io/public/rss/WSJcomUSBusiness"),
+    NewsFeed("卢森堡 RTL Today（头条，官方 RSS）", "https://today.rtl.lu/rss/feed/headlines.rss"),
+    NewsFeed("卢森堡 RTL Today（国际新闻，官方 RSS）", "https://today.rtl.lu/news/world.rss"),
+    NewsFeed("卢森堡 RTL Today（卢森堡本地新闻，官方 RSS）", "https://today.rtl.lu/news/luxembourg.rss"),
+    NewsFeed("看看新闻 Knews（近 7 天，Google 新闻 RSS 聚合，限定 kankanews.com）", "https://news.google.com/rss/search?q=site%3Akankanews.com+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("半岛电视台 Al Jazeera English（官方综合新闻 RSS）", "https://www.aljazeera.com/xml/rss/all.xml"),
+)
+
+private data class NewsItem(
     val title: String,
-    val domain: String,
-    val source: String,
-    val url: String,
-    val observedAt: Long,
-    val detail: String,
-    val quality: String
+    val link: String,
+    val summary: String,
+    val publishedAt: Long,
+    val sourceNames: Set<String>
+)
+
+private data class FeedResult(
+    val feed: NewsFeed,
+    val items: List<NewsItem>,
+    val error: String? = null
 )
 
 class MainActivity : Activity() {
-    private val pool = Executors.newFixedThreadPool(6)
-    private val ui = Handler(Looper.getMainLooper())
-    private val prefs by lazy { getSharedPreferences("taiwan_strait_data", MODE_PRIVATE) }
-    private val items = LinkedHashMap<String, DataItem>()
-    private lateinit var root: LinearLayout
-    private lateinit var status: TextView
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val executor: ExecutorService = Executors.newFixedThreadPool(12)
+    private lateinit var statusView: TextView
     private lateinit var refreshButton: Button
-    private lateinit var timeline: LinearLayout
+    private lateinit var listContainer: LinearLayout
     private var refreshing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = 0xFF202A36.toInt()
         window.navigationBarColor = 0xFF202A36.toInt()
-        loadSaved()
-        home()
+        buildScreen()
+        refreshNews()
     }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private fun text(value: String, size: Float = 13f, bold: Boolean = false, color: Int = 0xFF243447.toInt()) =
-        TextView(this).apply {
-            text = value
-            textSize = size
-            setTextColor(color)
-            if (bold) setTypeface(null, android.graphics.Typeface.BOLD)
-            setPadding(dp(4), dp(5), dp(4), dp(5))
+    private fun buildScreen() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(0xFFF5F7FA.toInt())
         }
-
-    private fun page() = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(14), dp(10), dp(14), dp(14))
-        setBackgroundColor(0xFFF3F6F9.toInt())
-    }
-
-    private fun home() {
-        root = page()
-        root.addView(text("ATLAS OSINT", 23f, true))
-        root.addView(text("目标驱动的公开数据搜集与核验", 12f, false, 0xFF738195.toInt()))
-        root.addView(text("台海局势  ›", 21f, true, 0xFF145A86.toInt()).apply {
-            setPadding(dp(16), dp(18), dp(16), dp(18))
-            setBackgroundColor(-1)
-            setOnClickListener { target() }
-        })
-        root.addView(text("覆盖18个关联领域。只把有明确来源、观测时间和统计口径的数据作为事实记录。"))
-        setContentView(root)
-    }
-
-    private fun target() {
-        root = page()
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        bar.addView(text("‹  台海局势", 21f, true).apply { setOnClickListener { home() } }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(this).apply {
+            text = "ATLAS OSINT"
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(0xFF172333.toInt())
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
         refreshButton = Button(this).apply {
             text = "手动刷新"
             isAllCaps = false
-            setOnClickListener { refreshAll() }
+            setOnClickListener { refreshNews() }
         }
-        bar.addView(refreshButton)
-        root.addView(bar)
-        status = text("数据保存在本机。打开专题后自动刷新一次。")
-        root.addView(status)
-        root.addView(text("一、结构化观测数据", 16f, true))
-        root.addView(text("只有实际解析出字段和值才进入数据时间线；HTTP 200 或网页响应本身不算数据。", 11f, false, 0xFF66758A.toInt()))
-        timeline = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(timeline)
-        root.addView(text("二、18个关联领域", 16f, true))
-        TaiwanStraitCatalog.domains.forEach { domain ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(7), dp(10), dp(7))
-                setBackgroundColor(-1)
-            }
-            card.addView(text(domain.name, 14f, true))
-            val detail = text(domain.indicators.joinToString(" · "), 11f, false, 0xFF536477.toInt())
-            detail.visibility = android.view.View.GONE
-            card.addView(detail)
-            card.addView(text(domain.boundary, 10f, false, 0xFF738195.toInt()))
-            card.setOnClickListener {
-                detail.visibility = if (detail.visibility == android.view.View.VISIBLE) android.view.View.GONE else android.view.View.VISIBLE
-            }
-            root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        header.addView(refreshButton)
+        root.addView(header)
+        statusView = TextView(this).apply {
+            text = "打开时自动刷新"
+            textSize = 11f
+            setTextColor(0xFF738195.toInt())
+            setPadding(dp(2), 0, 0, dp(5))
         }
-        root.addView(text("三、公开数据源与接入边界", 16f, true))
-        TaiwanStraitCatalog.sources.forEach { source ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(9), dp(6), dp(9), dp(6))
-                setBackgroundColor(-1)
-                setOnClickListener {
-                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.url))) } catch (_: Exception) {}
-                }
-            }
-            card.addView(text(source.name, 12f, true))
-            card.addView(text(source.domain + " · " + source.access + " · " + source.method, 10f, false, 0xFF356B91.toInt()))
-            card.addView(text(source.note, 10f, false, 0xFF66758A.toInt()))
-            root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
-        }
-        val scroll = ScrollView(this)
-        scroll.addView(root)
-        setContentView(scroll)
-        renderTimeline()
-        refreshAll()
+        root.addView(statusView)
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(listContainer)
+        root.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        setContentView(root)
     }
 
-    private fun refreshAll() {
-        if (refreshing) return
+    private fun refreshNews() {
+        if (refreshing || isFinishing) return
         refreshing = true
         refreshButton.isEnabled = false
         refreshButton.text = "刷新中…"
-        val jobs = listOf<Pair<String, () -> List<DataItem>>>(
-            "台海军事活动 CSV" to { fetchMilitaryCsv() },
-            "NODASS 海洋观测" to { fetchNodassObservation() },
-            "USGS 地震事件" to { fetchEarthquakes() },
-            "台海海况模型" to { fetchMarineForecast() },
-            "台湾商港船舶月度统计" to { fetchPortTraffic() },
-            "天然气供需月统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=135", "天然气供需月统计", "八、能源与关键资源", "台湾能源署", "energy-gas", "官方月度统计基线；不自动推断台海局势造成的变化") },
-            "LNG进口来源月统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=239", "LNG进口来源月统计", "八、能源与关键资源", "台湾能源署", "energy-lng", "官方月度来源国统计基线；不代表实时船舶到港") },
-            "月发电量统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=171", "月发电量统计", "八、能源与关键资源", "台湾能源署", "energy-power", "官方月度发电统计基线；不自动归因于台海局势") }
-        )
-        val done = AtomicInteger(0)
-        val failures = java.util.Collections.synchronizedList(mutableListOf<String>())
-        status.text = "正在刷新" + jobs.size + "组结构化数据…"
-        jobs.forEach { job ->
-            pool.execute {
-                try {
-                    val found = job.second()
-                    synchronized(items) {
-                        found.forEach { items[it.id] = it }
-                        trimAndSave()
+        statusView.text = "正在刷新时间线…"
+        executor.execute {
+            val results = executor.invokeAll(NEWS_FEEDS.map { feed ->
+                Callable {
+                    try {
+                        FeedResult(feed, downloadAndParse(feed))
+                    } catch (error: Exception) {
+                        FeedResult(feed, emptyList(), error.message ?: error.javaClass.simpleName)
                     }
-                } catch (e: Exception) {
-                    failures.add(job.first + "：" + (e.message ?: "采集或解析失败"))
                 }
-                val count = done.incrementAndGet()
-                ui.post {
-                    if (!isFinishing) {
-                        status.text = "刷新进度 $count/" + jobs.size + " · 已保存 " + synchronized(items) { items.size } + " 条结构化记录"
-                        renderTimeline()
-                        if (count == jobs.size) {
-                            refreshing = false
-                            refreshButton.isEnabled = true
-                            refreshButton.text = "手动刷新"
-                            status.text = if (failures.isEmpty()) {
-                                "刷新完成 · 本机保存 " + synchronized(items) { items.size } + " 条 · " + jobs.size + "组接口均完成解析"
-                            } else {
-                                "刷新完成但有缺口：" + failures.joinToString("；")
+            }).map { it.get() }
+
+            val successful = results.filter { it.error == null }
+            val merged = results.flatMap { it.items }
+                .groupBy { normalizeLink(it.link) }
+                .values
+                .map { duplicates ->
+                    val first = duplicates.first()
+                    first.copy(sourceNames = duplicates.flatMap { it.sourceNames }.toSet())
+                }
+                .sortedByDescending { it.publishedAt }
+
+            mainHandler.post {
+                if (!isFinishing) {
+                    renderItems(merged.take(250))
+                    val failed = results.filter { it.error != null }
+                    statusView.text = "更新于 ${clockNow()} · ${merged.size} 条"
+                    if (failed.isNotEmpty()) {
+                        statusView.text = "${statusView.text} · ${failed.size} 个来源暂不可用"
+                    }
+                }
+                finishRefresh()
+            }
+        }
+    }
+
+    private fun finishRefresh() {
+        refreshing = false
+        refreshButton.isEnabled = true
+        refreshButton.text = "手动刷新"
+    }
+
+    private fun downloadAndParse(feed: NewsFeed): List<NewsItem> {
+        if (feed.url == JIMU_API_URL) return downloadJimuNews(feed.name)
+        val connection = (URL(feed.url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 5000
+            readTimeout = 8000
+            useCaches = false
+            setRequestProperty("User-Agent", "ATLAS-OSINT/0.46 Android RSS Reader")
+            setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
+            setRequestProperty("Accept-Encoding", "gzip")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            val raw = BufferedInputStream(connection.inputStream)
+            val stream: InputStream = if (
+                connection.contentEncoding.equals("gzip", ignoreCase = true)
+            ) GZIPInputStream(raw) else raw
+            return stream.use { parseRss(it, feed.name) }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun parseRss(input: InputStream, sourceName: String): List<NewsItem> {
+        val parser = XmlPullParserFactory.newInstance().newPullParser()
+        parser.setInput(input, null)
+        val results = mutableListOf<NewsItem>()
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            if (event == XmlPullParser.START_TAG &&
+                (parser.name.equals("item", true) || parser.name.equals("entry", true))) {
+                val itemTag = parser.name
+                var title = ""
+                var link = ""
+                var description = ""
+                var pubDate = ""
+                var itemEvent = parser.next()
+                while (!(itemEvent == XmlPullParser.END_TAG && parser.name.equals(itemTag, true))) {
+                    if (itemEvent == XmlPullParser.START_TAG) {
+                        when (parser.name.substringAfter(':').lowercase(Locale.ROOT)) {
+                            "title" -> title = parser.nextText().trim()
+                            "link" -> {
+                                val href = parser.getAttributeValue(null, "href")
+                                val rel = parser.getAttributeValue(null, "rel")
+                                if (!href.isNullOrBlank() && (rel.isNullOrBlank() || rel == "alternate")) {
+                                    link = href.trim()
+                                    if (parser.next() == XmlPullParser.TEXT) parser.next()
+                                } else {
+                                    link = parser.nextText().trim()
+                                }
+                            }
+                            "description", "summary", "content" -> {
+                                val value = parser.nextText().trim()
+                                if (description.isBlank()) description = value
+                            }
+                            "pubdate", "published", "updated", "date" -> {
+                                val value = parser.nextText().trim()
+                                if (pubDate.isBlank() || parser.name.equals("published", true)) pubDate = value
                             }
                         }
                     }
+                    itemEvent = parser.next()
+                    if (itemEvent == XmlPullParser.END_DOCUMENT) break
+                }
+                if (title.isNotBlank() && (link.startsWith("https://") || link.startsWith("http://"))) {
+                    results.add(NewsItem(title, link, description, parseDate(pubDate), setOf(sourceName)))
                 }
             }
+            event = parser.next()
         }
+        return results
     }
 
-    private fun connection(url: String): HttpURLConnection =
-        (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 9000
-            readTimeout = 15000
+
+    private fun downloadJimuNews(sourceName: String): List<NewsItem> {
+        val requestTime = System.currentTimeMillis()
+        val firstHash = md5("hbrb-app-amc\$" + requestTime)
+        val token = md5("h5Client-id\$" + firstHash + "\$" + requestTime)
+        val body = "focusNo=5&publishFlag=1&pageNo=1&pageSize=20&column=1476"
+        val connection = (URL(JIMU_API_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 5000
+            readTimeout = 8000
+            doOutput = true
             useCaches = false
-            setRequestProperty("User-Agent", "ATLAS-OSINT/0.49 Android")
-            setRequestProperty("Accept", "application/json,text/csv,text/plain,*/*")
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+            setRequestProperty("Accept", "application/json, text/javascript, */*; q=0.01")
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+            setRequestProperty("Referer", "https://www.ctdsb.net/")
+            setRequestProperty("token", token)
+            setRequestProperty("requestTime", requestTime.toString())
         }
-
-    private fun read(url: String): String {
-        val c = connection(url)
         try {
-            val code = c.responseCode
-            if (code !in 200..299) throw IllegalStateException("HTTP $code")
-            return c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } finally { c.disconnect() }
-    }
-
-    private fun fetchMilitaryCsv(): List<DataItem> {
-        val sourceUrl = "https://taiwanstraitwatch.org/data/daily.csv"
-        val csv = read(sourceUrl)
-        val rows = parseCsv(csv)
-        if (rows.size < 2) throw IllegalStateException("CSV没有有效数据行")
-        val header = rows.first().map { it.trim().removePrefix("\uFEFF").lowercase(Locale.ROOT).replace(" ", "_") }
-        fun value(row: List<String>, vararg keys: String): String {
-            val index = header.indexOfFirst { h -> keys.any { h.contains(it) } }
-            return if (index >= 0 && index < row.size) row[index].trim() else ""
-        }
-        val out = mutableListOf<DataItem>()
-        rows.drop(1).takeLast(90).forEach { row ->
-            val date = value(row, "report_date", "date")
-            val aircraft = value(row, "aircraft_sorties", "pla_aircraft", "aircraft")
-            val median = value(row, "median_line", "adiz", "crossed")
-            val ships = value(row, "navy_ships", "pla_navy", "navy")
-            val official = value(row, "official_ships", "official")
-            if (date.isBlank() || listOf(aircraft, median, ships, official).all { it.isBlank() }) return@forEach
-            val original = value(row, "mnd_report_url", "source_url", "url")
-            val link = original.ifBlank { "https://www.mnd.gov.tw/English/Publication.aspx" }
-            val detail = "报告日期：$date · 军机架次：${aircraft.ifBlank { "未提供" }} · 越线/进入ADIZ：${median.ifBlank { "未提供" }} · 海军舰艇：${ships.ifBlank { "未提供" }} · 公务船：${official.ifBlank { "未提供" }}。数据由 Taiwan Strait Watch 根据台湾防务部门通报结构化整理。"
-            out.add(DataItem("mnd:$date", "台海周边军事活动 · $date", "一、军事与安全", "Taiwan Strait Watch / 台湾防务部门", link, parseDate(date), detail, "二次结构化；原始事实来源为台湾防务部门每日通报"))
-        }
-        if (out.isEmpty()) throw IllegalStateException("CSV字段名或数据结构与预期不符；未将原始文本伪装成数据")
-        return out
-    }
-
-    private fun parseCsv(input: String): List<List<String>> {
-        val rows = mutableListOf<List<String>>()
-        val row = mutableListOf<String>()
-        val cell = StringBuilder()
-        var quoted = false
-        var i = 0
-        while (i < input.length) {
-            val ch = input[i]
-            when {
-                ch == '"' && quoted && i + 1 < input.length && input[i + 1] == '"' -> { cell.append('"'); i++ }
-                ch == '"' -> quoted = !quoted
-                ch == ',' && !quoted -> { row.add(cell.toString()); cell.setLength(0) }
-                (ch == '\n' || ch == '\r') && !quoted -> {
-                    row.add(cell.toString()); cell.setLength(0)
-                    if (row.any { it.isNotBlank() }) rows.add(row.toList())
-                    row.clear()
-                    if (ch == '\r' && i + 1 < input.length && input[i + 1] == '\n') i++
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("极目新闻 API HTTP $code")
+            val raw = connection.inputStream.use { String(it.readBytes(), Charsets.UTF_8) }
+            val root = JSONObject(raw)
+            if (root.optInt("suc") != 1) {
+                throw IllegalStateException("极目新闻 API 返回失败")
+            }
+            val contentList = root.optJSONObject("data")?.optJSONArray("contentList")
+                ?: return emptyList()
+            val now = System.currentTimeMillis()
+            val cutoff = now - 30L * 24L * 60L * 60L * 1000L
+            val results = mutableListOf<NewsItem>()
+            for (index in 0 until contentList.length()) {
+                val item = contentList.optJSONObject(index) ?: continue
+                val type = item.optInt("contentType")
+                if (type !in setOf(5, 6, 9, 11)) continue
+                val title = item.optString("title").trim()
+                if (title.isBlank()) continue
+                val publishedText = item.optString("publishDetailedTime")
+                    .ifBlank { item.optString("creationTime") }
+                val publishedAt = try {
+                    SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).apply {
+                        isLenient = false
+                        timeZone = TimeZone.getTimeZone("Asia/Shanghai")
+                    }.parse(publishedText)?.time ?: 0L
+                } catch (_: Exception) {
+                    0L
                 }
-                else -> cell.append(ch)
-            }
-            i++
-        }
-        row.add(cell.toString())
-        if (row.any { it.isNotBlank() }) rows.add(row.toList())
-        return rows
-    }
-
-    private fun fetchNodassObservation(): List<DataItem> {
-        val directoryUrl = "https://nodass.namr.gov.tw/noapi/namr/v1/obs/stations/CWA"
-        val stations = JSONArray(read(directoryUrl))
-        val candidates = mutableListOf<JSONObject>()
-        for (i in 0 until stations.length()) {
-            val station = stations.optJSONObject(i) ?: continue
-            val lat = station.optDouble("CenterLatitude", Double.NaN)
-            val lon = station.optDouble("CenterLongitude", Double.NaN)
-            val type = station.optString("StationTypeID")
-            if (!lat.isNaN() && !lon.isNaN() && lat in 22.5..26.5 && lon in 119.3..121.0 && type in listOf("FB", "TG")) {
-                candidates.add(station)
-            }
-        }
-        val selected = candidates.sortedBy {
-            kotlin.math.abs(it.optDouble("CenterLatitude") - 24.0) +
-                kotlin.math.abs(it.optDouble("CenterLongitude") - 120.0)
-        }.take(4)
-        if (selected.isEmpty()) throw IllegalStateException("NODASS没有返回台海范围内的观测站")
-        val taiwanDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("GMT+08:00") }
-        val out = mutableListOf<DataItem>()
-        selected.forEach { station ->
-            val latest = station.optString("LatestDate")
-            val access = station.optString("AccessURL")
-            if (latest.isBlank() || access.isBlank()) return@forEach
-            val latestTime = parseDate(latest)
-            val startDate = taiwanDate.format(Date((latestTime - 86400000L).coerceAtLeast(0L)))
-            val dataUrl = access.trimEnd('/') + "?date1=$startDate&date2=$latest"
-            val records = JSONArray(read(dataUrl))
-            for (i in 0 until records.length()) {
-                val o = records.optJSONObject(i) ?: continue
-                val time = o.optString("DateTime", o.optString("time"))
-                val fields = listOf(
-                    "风速" to "Wind_Speed", "阵风" to "Wind_Gust_Speed",
-                    "有效浪高" to "Wave_Height_Significant", "浪向" to "Wave_Main_Direction",
-                    "海温" to "Sea_Temperature", "潮位" to "Tide_Height",
-                    "流速" to "Current_Speed", "流向" to "Current_Direction"
-                ).mapNotNull { (label, key) ->
-                    if (!o.isNull(key)) "$label：${o.opt(key)}" else null
+                if (publishedAt < cutoff) continue
+                val contentId = item.optLong("contentId")
+                val channelId = item.optInt("channelId", 1476)
+                val creationMonth = item.optString("creationTime").take(7).replace("-", "")
+                val rawLink = when (type) {
+                    5, 6, 9, 11 -> if (contentId > 0L && creationMonth.length == 6) {
+                        "/c${channelId}_${creationMonth}/${contentId}.html"
+                    } else item.optString("shareUrl")
+                    else -> item.optString("shareUrl")
                 }
-                if (fields.isEmpty()) continue
-                val stationId = station.optString("StationID")
-                val stationName = station.optString("StationNameLocal", station.optString("StationName"))
-                val id = "nodass:$stationId:$time"
-                val staleDays = ((System.currentTimeMillis() - latestTime) / 86400000L).coerceAtLeast(0L)
-                val quality = if (staleDays > 7L) "历史观测基线；站点目录最新日期为 $latest，不代表实时海况" else "公开站点观测；以站点、实测时间和字段为准"
-                val detail = "观测站：$stationName ($stationId) · 观测时间：$time · " +
-                    fields.joinToString(" · ") + " · 位置：${o.optString("CenterLatitude")}, ${o.optString("CenterLongitude")}"
-                out.add(DataItem(id, "海洋观测 · $stationName · $time", "十六、海洋、气象与自然环境", "NODASS / 台湾气象部门观测站", dataUrl, parseDate(time), detail, quality))
+                val link = when {
+                    rawLink.startsWith("https://") || rawLink.startsWith("http://") -> rawLink
+                    rawLink.startsWith("/") -> "https://www.ctdsb.net$rawLink"
+                    else -> ""
+                }
+                if (link.isBlank()) continue
+                val summary = item.optString("summarySth")
+                    .ifBlank { item.optString("summary") }
+                    .ifBlank { item.optString("introduction") }
+                val source = item.optString("source").ifBlank { sourceName }
+                results.add(NewsItem(title, link, summary, publishedAt, setOf(source)))
             }
+            return results
+        } finally {
+            connection.disconnect()
         }
-        if (out.isEmpty()) throw IllegalStateException("台海范围内的观测站在其最新可用日期没有返回有效记录")
-        return out
     }
 
-    private fun readCsv(url: String): String {
-        val c = connection(url)
-        try {
-            val code = c.responseCode
-            if (code !in 200..299) throw IllegalStateException("HTTP $code")
-            val bytes = c.inputStream.use { it.readBytes() }
-            var value = String(bytes, Charsets.UTF_8)
-            if (value.count { it == '\uFFFD' } > 2) value = String(bytes, Charset.forName("Big5"))
-            return value
-        } finally { c.disconnect() }
+    private fun md5(value: String): String {
+        val digest = MessageDigest.getInstance("MD5").digest(value.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { byte -> "%02x".format(Locale.US, byte.toInt() and 0xff) }
     }
 
-    private fun fetchCsvDataset(
-        url: String,
-        label: String,
-        domain: String,
-        source: String,
-        idPrefix: String,
-        quality: String
-    ): List<DataItem> {
-        val rows = parseCsv(readCsv(url))
-        if (rows.size < 2) throw IllegalStateException("$label：CSV没有有效数据行")
-        val header = rows.first().mapIndexed { index, value ->
-            value.trim().removePrefix("\uFEFF").ifBlank { "字段${index + 1}" }
-        }
-        val out = mutableListOf<DataItem>()
-        rows.drop(1).takeLast(120).forEach { row ->
-            val pairs = header.indices.mapNotNull { index ->
-                val value = row.getOrNull(index)?.trim().orEmpty()
-                if (value.isBlank() || value == "NA" || value == "null") null else header[index] to value
-            }
-            if (pairs.size < 2) return@forEach
-            val period = pairs.firstOrNull { (key, _) ->
-                val k = key.lowercase(Locale.ROOT)
-                k.contains("date") || k.contains("time") || k.contains("year") ||
-                    k.contains("month") || key.contains("日期") || key.contains("年月") ||
-                    key.contains("年度") || key.contains("月份") || key.contains("時間")
-            }?.second.orEmpty()
-            val observed = parseDate(period)
-            val detail = pairs.joinToString(" · ") { "${it.first}：${it.second}" }
-            val rowKey = row.joinToString("|")
-            val title = label + if (period.isNotBlank()) " · $period" else ""
-            out.add(DataItem("$idPrefix:${rowKey.hashCode()}", title, domain, source, url, observed, detail, quality))
-        }
-        if (out.isEmpty()) throw IllegalStateException("$label：CSV未解析出有效统计行")
-        return out
-    }
-
-    private fun fetchEarthquakes(): List<DataItem> {
-        val url = "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=" +
-            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(System.currentTimeMillis() - 7L * 86400000)) +
-            "&minlatitude=20&maxlatitude=28&minlongitude=115&maxlongitude=130&orderby=time&limit=50"
-        val root = JSONObject(read(url))
-        val features = root.optJSONArray("features") ?: JSONArray()
-        val out = mutableListOf<DataItem>()
-        for (i in 0 until features.length()) {
-            val f = features.optJSONObject(i) ?: continue
-            val p = f.optJSONObject("properties") ?: continue
-            val g = f.optJSONObject("geometry")?.optJSONArray("coordinates") ?: continue
-            if (g.length() < 3) continue
-            val time = p.optLong("time")
-            val place = p.optString("place")
-            val mag = p.opt("mag")?.toString() ?: "未知"
-            val lon = g.optDouble(0)
-            val lat = g.optDouble(1)
-            val depth = g.optDouble(2)
-            val id = "usgs:" + f.optString("id")
-            out.add(DataItem(id, "地震事件 · M$mag · $place", "十六、海洋、气象与自然环境", "USGS", p.optString("url"), time, "震中：$lat, $lon · 深度：$depth km · USGS事件时间：${formatTime(time)}。仅作为自然环境观测，不自动判定为台海局势事件。", "USGS公开地震目录；以事件页为原始记录"))
-        }
-        return out
-    }
-
-    private fun fetchPortTraffic(): List<DataItem> {
-        val url = "https://imarine.motcmpb.gov.tw/api/opendata/ship/m"
-        val body = read(url).trim()
-        val rows = if (body.startsWith("[")) {
-            JSONArray(body)
-        } else {
-            val obj = JSONObject(body)
-            obj.optJSONArray("data") ?: obj.optJSONArray("result") ?: obj.optJSONArray("records")
-                ?: throw IllegalStateException("港口API没有返回data/result/records数组")
-        }
-        val out = mutableListOf<DataItem>()
-        for (i in 0 until rows.length()) {
-            val row = rows.optJSONObject(i) ?: continue
-            val keys = row.keys()
-            val values = mutableListOf<String>()
-            var year = ""
-            var month = ""
-            var port = ""
-            var shipType = ""
-            while (keys.hasNext()) {
-                val key = keys.next()
-                val value = row.opt(key)
-                if (value == null || value == JSONObject.NULL) continue
-                val rendered = value.toString()
-                if (rendered.isBlank() || rendered == "null") continue
-                values.add("$key：$rendered")
-                val k = key.lowercase(Locale.ROOT)
-                if (year.isBlank() && (k == "year" || k.contains("年份"))) year = rendered
-                if (month.isBlank() && (k == "month" || k.contains("月份"))) month = rendered
-                if (port.isBlank() && (k.contains("taiwan_port") || k.contains("port_name") || k.contains("港口"))) port = rendered
-                if (shipType.isBlank() && (k.contains("ship_type") || k.contains("vessel_type") || k.contains("船舶種類") || k.contains("船種"))) shipType = rendered
-            }
-            if (values.isEmpty()) continue
-            val period = listOf(year, month).filter { it.isNotBlank() }.joinToString("-")
-            val title = "台湾商港船舶进出统计" + if (period.isNotBlank()) " · $period" else ""
-            val id = "port:" + row.toString().hashCode()
-            val time = if (year.length == 4 && month.isNotBlank()) parseDate("$year-${month.padStart(2, '0')}-01") else 0L
-            val detail = listOf("港口：$port", "船型：$shipType").filter { it.substringAfter("：").isNotBlank() }.joinToString(" · ") +
-                if (values.isNotEmpty()) " · " + values.joinToString(" · ") else ""
-            out.add(DataItem(id, title, "四、海上交通与航运", "台湾交通部门航港局 iMarine", url, time, detail, "官方开放月度/不定期统计；不是实时AIS轨迹"))
-        }
-        if (out.isEmpty()) throw IllegalStateException("港口API没有返回可解析的统计记录")
-        return out.take(200)
-    }
-
-    private fun fetchMarineForecast(): List<DataItem> {
-        val url = "https://marine-api.open-meteo.com/v1/marine?latitude=24&longitude=120.5&hourly=wave_height,wave_direction,wave_period&forecast_days=1&timezone=Asia%2FTaipei"
-        val root = JSONObject(read(url))
-        val hourly = root.optJSONObject("hourly") ?: throw IllegalStateException("缺少hourly数据")
-        val times = hourly.optJSONArray("time") ?: JSONArray()
-        val heights = hourly.optJSONArray("wave_height") ?: JSONArray()
-        val directions = hourly.optJSONArray("wave_direction") ?: JSONArray()
-        val periods = hourly.optJSONArray("wave_period") ?: JSONArray()
-        val out = mutableListOf<DataItem>()
-        val count = minOf(times.length(), heights.length(), directions.length(), periods.length(), 24)
-        for (i in 0 until count) {
-            val time = times.optString(i)
-            if (heights.isNull(i) && directions.isNull(i) && periods.isNull(i)) continue
-            val detail = "预测时间：$time · 有效波高：${heights.opt(i)} m · 波向：${directions.opt(i)}° · 波周期：${periods.opt(i)} s · 网格：24.0°N, 120.5°E"
-            out.add(DataItem("marine:$time", "台海海况模型预报 · $time", "十六、海洋、气象与自然环境", "Open-Meteo Marine", url, parseDate(time), detail, "数值天气/海洋模型预报；不是浮标实测值"))
-        }
-        if (out.isEmpty()) throw IllegalStateException("海况接口没有返回有效数值")
-        return out
-    }
+    private fun normalizeLink(link: String): String =
+        Uri.parse(link).buildUpon().fragment(null).build().toString().trimEnd('/')
 
     private fun parseDate(value: String): Long {
         if (value.isBlank()) return 0L
-        val patterns = listOf("yyyy-MM-dd'T'HH:mm:ssXXX", "yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy/MM/dd", "yyyy/MM", "yyyy-MM", "yyyy年MM月", "yyyy-MM-dd")
-        for (pattern in patterns) try {
-            return SimpleDateFormat(pattern, Locale.US).apply { isLenient = true; timeZone = TimeZone.getTimeZone("GMT") }.parse(value)?.time ?: 0L
-        } catch (_: Exception) {}
+        val patterns = listOf(
+            "EEE, dd MMM yyyy HH:mm:ss zzz",
+            "EEE, dd MMM yyyy HH:mm:ss Z",
+            "dd MMM yyyy HH:mm:ss zzz",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        )
+        for (pattern in patterns) {
+            try {
+                val formatter = SimpleDateFormat(pattern, Locale.US).apply {
+                    isLenient = false
+                    timeZone = TimeZone.getTimeZone("GMT")
+                }
+                val parsed = formatter.parse(value)
+                if (parsed != null) return parsed.time
+            } catch (_: Exception) {
+                // Try the next common RSS date format.
+            }
+        }
         return 0L
     }
 
-    private fun formatTime(time: Long): String =
-        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(time))
-
-    private fun loadSaved() {
-        try {
-            val array = JSONArray(prefs.getString("items", "[]"))
-            for (i in 0 until array.length()) {
-                val o = array.optJSONObject(i) ?: continue
-                val item = DataItem(
-                    o.optString("id"), o.optString("title"), o.optString("domain"),
-                    o.optString("source"), o.optString("url"), o.optLong("observedAt"),
-                    o.optString("detail"), o.optString("quality")
-                )
-                if (item.id.isNotBlank()) items[item.id] = item
-            }
-        } catch (_: Exception) {}
-    }
-
-    private fun trimAndSave() {
-        val sorted = items.values.sortedByDescending { it.observedAt }.take(800)
-        items.clear()
-        sorted.forEach { items[it.id] = it }
-        val array = JSONArray()
-        sorted.forEach { item ->
-            array.put(JSONObject().apply {
-                put("id", item.id); put("title", item.title); put("domain", item.domain)
-                put("source", item.source); put("url", item.url); put("observedAt", item.observedAt)
-                put("detail", item.detail); put("quality", item.quality)
-            })
-        }
-        prefs.edit().putString("items", array.toString()).apply()
-    }
-
-    private fun renderTimeline() {
-        if (!::timeline.isInitialized) return
-        timeline.removeAllViews()
-        val snapshot = synchronized(items) { items.values.sortedByDescending { it.observedAt }.take(250) }
-        if (snapshot.isEmpty()) {
-            timeline.addView(text("暂无已解析数据。点击刷新后，失败的接口会显示具体原因。", 11f, false, 0xFF738195.toInt()))
+    private fun renderItems(items: List<NewsItem>) {
+        listContainer.removeAllViews()
+        if (items.isEmpty()) {
+            addText("当前没有可显示的新闻。请检查网络或稍后手动刷新。", 15f, 0xFF536477.toInt())
             return
         }
-        snapshot.forEach { item ->
+        items.forEach { item ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(7), dp(10), dp(7))
-                setBackgroundColor(-1)
-                setOnClickListener {
-                    if (item.url.startsWith("http")) try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) } catch (_: Exception) {}
+                setPadding(dp(13), dp(12), dp(13), dp(12))
+                setBackgroundColor(0xFFFFFFFF.toInt())
+            }
+            card.addView(TextView(this).apply {
+                text = item.title
+                textSize = 16f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(0xFF172333.toInt())
+            })
+            card.addView(TextView(this).apply {
+                text = item.sourceNames.sorted().joinToString(" · ")
+                textSize = 11f
+                setTextColor(0xFF356B91.toInt())
+                setPadding(0, dp(5), 0, dp(2))
+            })
+            card.addView(TextView(this).apply {
+                text = if (item.publishedAt > 0L) formatDate(item.publishedAt) else "发布时间未提供"
+                textSize = 11f
+                setTextColor(0xFF738195.toInt())
+                setPadding(0, dp(2), 0, dp(6))
+            })
+            if (item.summary.isNotBlank()) {
+                card.addView(TextView(this).apply {
+                    text = Html.fromHtml(item.summary, Html.FROM_HTML_MODE_COMPACT).toString().trim()
+                    textSize = 13f
+                    setTextColor(0xFF46566A.toInt())
+                    maxLines = 4
+                })
+            }
+            card.setOnClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.link)))
+                } catch (_: Exception) {
+                    statusView.text = "无法打开新闻链接"
                 }
             }
-            card.addView(text(item.title, 13f, true))
-            card.addView(text(item.domain + " · " + item.source, 10f, false, 0xFF356B91.toInt()))
-            card.addView(text(if (item.observedAt > 0) formatTime(item.observedAt) else "来源未提供统一时间", 10f, false, 0xFF738195.toInt()))
-            card.addView(text(item.detail, 11f))
-            card.addView(text("数据性质：${item.quality}", 10f, false, 0xFF66758A.toInt()))
-            timeline.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+            listContainer.addView(card, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(9) })
         }
     }
 
+    private fun addText(value: String, size: Float, color: Int) {
+        listContainer.addView(TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            setPadding(dp(4), dp(14), dp(4), dp(14))
+        })
+    }
+
+    private fun formatDate(timestamp: Long): String =
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
+
+    private fun clockNow(): String =
+        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     override fun onDestroy() {
-        pool.shutdownNow()
+        executor.shutdownNow()
         super.onDestroy()
     }
 }
