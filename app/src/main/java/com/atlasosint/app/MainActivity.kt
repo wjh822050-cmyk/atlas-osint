@@ -30,11 +30,11 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.zip.GZIPInputStream
 
-private data class NewsFeed(val name: String, val url: String)
+internal data class NewsFeed(val name: String, val url: String)
 
 private const val JIMU_API_URL = "https://yth.ctdsb.net/amc/client/listContentByColumn"
 
-private val NEWS_FEEDS = listOf(
+internal val NEWS_FEEDS = listOf(
     NewsFeed("极目新闻（官网实时新闻列表）", JIMU_API_URL),
     NewsFeed("中央社 CNA（政治，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/politics"),
     NewsFeed("中央社 CNA（國際，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/intworld"),
@@ -198,7 +198,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("看看新闻 Knews（近 7 天，Google 新闻 RSS 聚合，限定 kankanews.com）", "https://news.google.com/rss/search?q=site%3Akankanews.com+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
 )
 
-private data class NewsItem(
+internal data class NewsItem(
     val title: String,
     val link: String,
     val summary: String,
@@ -314,29 +314,7 @@ class MainActivity : Activity() {
         refreshButton.text = "手动刷新"
     }
 
-    private fun downloadAndParse(feed: NewsFeed): List<NewsItem> {
-        if (feed.url == JIMU_API_URL) return downloadJimuNews(feed.name)
-        val connection = (URL(feed.url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 5000
-            readTimeout = 8000
-            useCaches = false
-            setRequestProperty("User-Agent", "ATLAS-OSINT/0.46 Android RSS Reader")
-            setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
-            setRequestProperty("Accept-Encoding", "gzip")
-        }
-        try {
-            val code = connection.responseCode
-            if (code !in 200..299) throw IllegalStateException("HTTP $code")
-            val raw = BufferedInputStream(connection.inputStream)
-            val stream: InputStream = if (
-                connection.contentEncoding.equals("gzip", ignoreCase = true)
-            ) GZIPInputStream(raw) else raw
-            return stream.use { parseRss(it, feed.name) }
-        } finally {
-            connection.disconnect()
-        }
-    }
+    private fun downloadAndParse(feed: NewsFeed): List<NewsItem> = FeedRepository.downloadAndParse(feed)
 
     private fun parseRss(input: InputStream, sourceName: String): List<NewsItem> {
         val parser = XmlPullParserFactory.newInstance().newPullParser()
