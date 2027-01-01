@@ -195,7 +195,8 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("卢森堡 RTL Today（头条，官方 RSS）", "https://today.rtl.lu/rss/feed/headlines.rss"),
     NewsFeed("卢森堡 RTL Today（国际新闻，官方 RSS）", "https://today.rtl.lu/news/world.rss"),
     NewsFeed("卢森堡 RTL Today（卢森堡本地新闻，官方 RSS）", "https://today.rtl.lu/news/luxembourg.rss"),
-    NewsFeed("看看新闻 Knews（近 7 天，Google 新闻 RSS 聚合，限定 kankanews.com）", "https://news.google.com/rss/search?q=site%3Akankanews.com+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"    NewsFeed("人口与社会统计 · Eurostat（人口与社会条件：统计新闻稿，官方 Atom）", "https://ec.europa.eu/eurostat/en/search?p_p_id=estatsearchportlet_WAR_estatsearchportlet&p_p_lifecycle=2&p_p_state=maximized&p_p_mode=view&p_p_resource_id=atom&_estatsearchportlet_WAR_estatsearchportlet_theme=PER_POPSOC&_estatsearchportlet_WAR_estatsearchportlet_collection=CAT_PREREL"),
+    NewsFeed("看看新闻 Knews（近 7 天，Google 新闻 RSS 聚合，限定 kankanews.com）", "https://news.google.com/rss/search?q=site%3Akankanews.com+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
+    NewsFeed("人口与社会统计 · Eurostat（人口与社会条件：统计新闻稿，官方 Atom）", "https://ec.europa.eu/eurostat/en/search?p_p_id=estatsearchportlet_WAR_estatsearchportlet&p_p_lifecycle=2&p_p_state=maximized&p_p_mode=view&p_p_resource_id=atom&_estatsearchportlet_WAR_estatsearchportlet_theme=PER_POPSOC&_estatsearchportlet_WAR_estatsearchportlet_collection=CAT_PREREL"),
     NewsFeed("人口与社会统计 · Eurostat（人口与社会条件：官方新闻）", "https://ec.europa.eu/eurostat/en/search?p_p_id=estatsearchportlet_WAR_estatsearchportlet&p_p_lifecycle=2&p_p_state=maximized&p_p_mode=view&p_p_resource_id=atom&_estatsearchportlet_WAR_estatsearchportlet_theme=PER_POPSOC&_estatsearchportlet_WAR_estatsearchportlet_collection=CAT_EURNEW"),
     NewsFeed("人口与社会统计 · Eurostat（人口与社会条件：数据集更新，官方 Atom）", "https://ec.europa.eu/eurostat/en/search?p_p_id=estatsearchportlet_WAR_estatsearchportlet&p_p_lifecycle=2&p_p_state=maximized&p_p_mode=view&p_p_resource_id=atom&_estatsearchportlet_WAR_estatsearchportlet_theme=PER_POPSOC&_estatsearchportlet_WAR_estatsearchportlet_collection=dataset"),
     NewsFeed("人口与社会统计 · 美国人口普查局（官方新闻稿）", "https://www.census.gov/content/census/en/newsroom/press-releases.xml"),
@@ -210,7 +211,6 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("人口与社会统计 · 国际劳工组织 ILO（就业、失业与劳动条件）", "https://news.google.com/rss/search?q=site%3Ailo.org+%28employment+OR+unemployment+OR+wages+OR+labour+statistics%29+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen"),
     NewsFeed("人口与社会统计 · 世界卫生组织 WHO（人口健康与卫生统计）", "https://news.google.com/rss/search?q=site%3Awho.int+%28health+statistics+OR+mortality+OR+life+expectancy+OR+population+health%29+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen"),
     NewsFeed("人口与社会统计 · 联合国教科文组织 UNESCO UIS（教育与文化统计）", "https://news.google.com/rss/search?q=site%3Auis.unesco.org+%28education+statistics+OR+literacy+OR+enrolment%29+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen"),
-),
 )
 
 private data class NewsItem(
