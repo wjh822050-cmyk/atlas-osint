@@ -107,33 +107,14 @@ class ResearchActivity: Activity() {
         val failures=java.util.Collections.synchronizedList(mutableListOf<String>())
         chosen.forEach { feed -> pool.execute {
             try {
-                val c=URL(feed.url).openConnection() as HttpURLConnection
-                c.connectTimeout=6000; c.readTimeout=9000; c.setRequestProperty("User-Agent","ATLAS-OSINT/1.0")
-                try {
-                    if(c.responseCode !in 200..299) throw Exception("HTTP ${c.responseCode}")
-                    val p=XmlPullParserFactory.newInstance().newPullParser(); p.setInput(c.inputStream,"UTF-8")
-                    var ev=p.eventType
-                    while(ev!=XmlPullParser.END_DOCUMENT) {
-                        if(ev==XmlPullParser.START_TAG && (p.name=="item"||p.name=="entry")) {
-                            var title=""; var link=""; var desc=""; var date=""
-                            val end=p.name
-                            var x=p.next()
-                            while(!(x==XmlPullParser.END_TAG&&p.name==end)&&x!=XmlPullParser.END_DOCUMENT) {
-                                if(x==XmlPullParser.START_TAG) when(p.name.substringAfter(':').lowercase(Locale.ROOT)) {
-                                    "title"->title=p.nextText().trim()
-                                    "link"->{ val href=p.getAttributeValue(null,"href"); link=if(!href.isNullOrBlank()) href else p.nextText().trim() }
-                                    "description","summary","content"->{val v=p.nextText().trim();if(desc.isBlank())desc=v}
-                                    "pubdate","published","updated","date"->date=p.nextText().trim()
-                                }
-                                x=p.next()
-                            }
-                            val hay="$title $desc".lowercase(Locale.ROOT)
-                            val matched=all || terms.any{it.length>=2&&hay.contains(it)}
-                            if(title.isNotBlank()&&link.startsWith("http")&&matched) found.add(ResearchEvidence(title,feed.name,link,date,android.text.Html.fromHtml(desc,0).toString()))
-                        }
-                        ev=p.next()
+                val items=FeedRepository.downloadAndParse(feed)
+                items.forEach { item ->
+                    val hay=(item.title+" "+item.summary).lowercase(Locale.ROOT)
+                    if(all || terms.any { hay.contains(it) }) {
+                        val date=if(item.publishedAt>0L) SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.ROOT).format(Date(item.publishedAt)) else ""
+                        found.add(ResearchEvidence(item.title,item.sourceNames.joinToString(" · "),item.link,date,item.summary))
                     }
-                } finally { c.disconnect() }
+                }
             } catch(e:Exception) { failures.add(feed.name+": "+(e.message?: "采集失败")) }
             val n=done.incrementAndGet()
             handler.post { if(!isFinishing) status.text="搜集进度：$n/${chosen.size} 个来源 · 命中 ${found.size} 条 · 失败 ${failures.size} 个" }
