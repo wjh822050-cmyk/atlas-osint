@@ -1,142 +1,399 @@
 package com.atlasosint.app
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.widget.*
+import org.json.JSONArray
 import org.json.JSONObject
-import org.xmlpull.v1.XmlPullParserFactory
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-private data class Feed(val name:String,val domain:String,val url:String,val kind:String="rss",val note:String="")
-private data class Item(val title:String,val source:String,val domain:String,val url:String,val time:Long,val detail:String="")
+private data class DataItem(
+    val id: String,
+    val title: String,
+    val domain: String,
+    val source: String,
+    val url: String,
+    val observedAt: Long,
+    val detail: String,
+    val quality: String
+)
 
-class MainActivity:Activity(){
- private val pool=Executors.newFixedThreadPool(12)
- private val ui=Handler(Looper.getMainLooper())
- private val data=LinkedHashMap<String,Item>()
- private lateinit var root:LinearLayout
- private lateinit var status:TextView
- private lateinit var list:LinearLayout
- private lateinit var refresh:Button
- private var busy=false
- private val feeds by lazy { makeFeeds() }
- private fun enc(s:String)=URLEncoder.encode(s,"UTF-8")
- private fun g(q:String)="https://news.google.com/rss/search?q="+enc(q)+"&hl=zh-TW&gl=TW&ceid=TW:zh-Hant"
- private fun makeFeeds()=listOf(
-  Feed("台湾国防部 PLA 活动通报","军事与安全",g("site:mnd.gov.tw/en/news/plaact OR site:mnd.gov.tw/news/plaactlist")),
-  Feed("中国国防部","军事与安全",g("site:mod.gov.cn 台湾 OR 台海 军事")),
-  Feed("美国国防部","军事与安全",g("site:war.gov Taiwan Strait OR Taiwan")),
-  Feed("美国印太司令部","军事与安全",g("site:pacom.mil Taiwan Strait OR Taiwan")),
-  Feed("日本防卫省","军事与安全",g("site:mod.go.jp Taiwan Strait OR Taiwan")),
-  Feed("菲律宾国防部","军事与安全",g("site:dnd.gov.ph Taiwan Strait OR Taiwan")),
-  Feed("中央社 CNA 两岸","新闻与媒体","https://feeds.feedburner.com/rsscna/mainland"),
-  Feed("中央社 CNA 国际","新闻与媒体","https://feeds.feedburner.com/rsscna/intworld"),
-  Feed("Reuters","新闻与媒体",g("site:reuters.com Taiwan Strait OR Taiwan China")),
-  Feed("Associated Press","新闻与媒体",g("site:apnews.com Taiwan Strait OR Taiwan China")),
-  Feed("BBC","新闻与媒体",g("site:bbc.com/news Taiwan Strait OR Taiwan China")),
-  Feed("德国之声 DW 亚洲","新闻与媒体","https://rss.dw.com/rdf/rss-en-asia"),
-  Feed("台湾外交部","政府与外交",g("site:mofa.gov.tw Taiwan Strait")),
-  Feed("中国外交部","政府与外交",g("site:fmprc.gov.cn Taiwan Strait OR Taiwan")),
-  Feed("美国国务院","政府与外交",g("site:state.gov Taiwan Strait")),
-  Feed("日本外务省","政府与外交",g("site:mofa.go.jp Taiwan Strait OR Taiwan")),
-  Feed("菲律宾外交部","政府与外交",g("site:dfa.gov.ph Taiwan Strait OR Taiwan")),
-  Feed("台湾海巡署","海上活动",g("site:cga.gov.tw 台湾 海巡")),
-  Feed("日本海上保安厅","海上活动",g("site:kaiho.mlit.go.jp Taiwan OR East China Sea")),
-  Feed("Taiwan Security Monitor","研究与OSINT",g("site:tsm.schar.gmu.edu Taiwan Strait")),
-  Feed("中山大学 Taiwan Strait Monitor","研究与OSINT",g("site:ips.nsysu.edu.tw/en/explore/strait")),
-  Feed("CSIS ChinaPower","研究与OSINT",g("site:chinapower.csis.org Taiwan Strait")),
-  Feed("ADS-B.lol 实时航空位置","航空活动","https://api.adsb.lol/v2/lat/24.0/lon/121.0/dist/250","adsb"),
-  Feed("OpenSky Network 航空状态","航空活动","https://opensky-network.org/api/states/all?lamin=20&lomin=115&lamax=28&lomax=125","opensky","覆盖取决于接收站；军机可能不可见"),
-  Feed("OONI 台湾网络测量","网络空间","https://api.ooni.io/api/v1/measurements?probe_cc=TW&limit=20","json"),
-  Feed("RIPE Atlas 台湾公开测量","网络空间","https://atlas.ripe.net/api/v2/measurements/?country=TW&status=2&limit=20","json"),
-  Feed("OpenStreetMap Overpass 地理接口","地图与地理空间","https://overpass-api.de/api/interpreter?data="+enc("[out:json][timeout:20];node(24,119,26,123);out count;"),"json"),
-  Feed("台湾周边海况与海浪 Open-Meteo","气象与海洋环境","https://marine-api.open-meteo.com/v1/marine?latitude=24&longitude=121&hourly=wave_height,wave_direction,wave_period&forecast_days=3","json"),
-  Feed("USGS 台湾周边地震事件","地震与自然灾害","https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minlatitude=20&maxlatitude=28&minlongitude=115&maxlongitude=130&orderby=time","json"),
-  Feed("台湾海关与贸易动态","经济与供应链",g("site:customs.gov.tw 台湾 海关 贸易")),
-  Feed("台湾港口与航运物流","经济与供应链",g("Taiwan port shipping logistics trade")),
-  Feed("海底电缆状态公开资料","网络与关键基础设施","https://submarinecablestatus.com/data-and-sources","reference","公开资料与状态地图；部分实时状态来自第三方"),
-  Feed("NASA FIRMS 卫星热点","卫星与遥感","https://firms.modaps.eosdis.nasa.gov/","locked","需要免费 MAP_KEY 才能调用数据 API"),
-  Feed("Copernicus Sentinel 卫星影像","卫星与遥感","https://dataspace.copernicus.eu/","locked","影像检索/下载需要注册及认证"),
-  Feed("GEBCO 海底地形数据","地图与地理空间","https://www.gebco.net/data_and_products/gridded_bathymetry_data/","reference","公开下载型地理数据，不是实时事件流"),
-  Feed("AIS 船舶动态","海上活动","https://aisstream.io/","locked","需要 API key；商业 AIS 覆盖受供应商授权限制"),
-  Feed("Cloudflare Radar","网络空间","https://radar.cloudflare.com/","locked","API 需要 Cloudflare API Token")
- )
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=0xFF202A36.toInt();window.navigationBarColor=0xFF202A36.toInt();home()}
- private fun base()=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(10),dp(14),dp(10));setBackgroundColor(0xFFF3F6F9.toInt())}
- private fun txt(s:String,size:Float=13f,bold:Boolean=false,color:Int=0xFF243447.toInt())=TextView(this).apply{text=s;textSize=size;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD);setPadding(dp(3),dp(5),dp(3),dp(5))}
- private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
- private fun home(){root=base();root.addView(txt("ATLAS OSINT",23f,true));root.addView(txt("研究目标",12f,false,0xFF738195.toInt()));root.addView(txt("台海局势  ›",21f,true,0xFF145A86.toInt()).apply{setPadding(dp(16),dp(18),dp(16),dp(18));setBackgroundColor(-1);setOnClickListener{target()}});root.addView(txt("点击目标进入专题页面。系统按目标配置各领域公开数据来源。"));setContentView(root)}
- private fun target(){
-  root=base()
-  val bar=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
-  bar.addView(txt("‹  台海局势",21f,true).apply{setOnClickListener{home()}},LinearLayout.LayoutParams(0,dp(48),1f))
-  refresh=Button(this).apply{text="手动刷新";isAllCaps=false;setOnClickListener{refreshAll()}}
-  bar.addView(refresh);root.addView(bar)
-  status=txt("打开页面自动刷新。");root.addView(status)
-  root.addView(txt("已配置的信息领域",15f,true))
-  feeds.groupBy{it.domain}.forEach{(d,fs)->root.addView(txt(d+" · "+fs.count{it.kind!="locked"&&it.kind!="reference"}+" 个可直接采集 · "+fs.count{it.kind=="locked"||it.kind=="reference"}+" 个需密钥/下载/交互",12f))}
-  root.addView(txt("统一时间线（最新在前）",16f,true))
-  val sc=ScrollView(this);list=LinearLayout(this).apply{orientation=1};sc.addView(list);root.addView(sc,LinearLayout.LayoutParams(-1,0,1f));setContentView(root);render();refreshAll()
- }
- private fun refreshAll(){
-  if(busy)return
-  busy=true
-  val active=feeds.filter{it.kind=="rss"||it.kind=="adsb"||it.kind=="opensky"||it.kind=="json"}
-  val done=AtomicInteger(0);refresh.isEnabled=false;refresh.text="刷新中…";status.text="正在并行刷新 "+active.size+" 个公开接口…"
-  active.forEach{f->pool.execute{
-   try{val found=when(f.kind){"rss"->rss(f);"adsb"->adsb(f);"opensky"->opensky(f);else->jsonFeed(f)}
-    synchronized(data){found.forEach{v->val k=if(v.url.isNotBlank())v.url+v.title else v.title;if(!data.containsKey(k))data[k]=v}}
-   }catch(_:Exception){}
-   val n=done.incrementAndGet()
-   ui.post{if(!isFinishing){status.text="刷新进度 "+n+"/"+active.size+" · 已汇总 "+data.size+" 条";render();if(n==active.size)finishRefresh()}}
-  }}
- }
- private fun finishRefresh(){busy=false;refresh.isEnabled=true;refresh.text="手动刷新";status.text="刷新完成 · "+data.size+" 条 · 需密钥/下载/交互的来源已单独标明"}
- private fun connection(url:String)=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="GET";connectTimeout=7000;readTimeout=10000;useCaches=false;setRequestProperty("User-Agent","ATLAS-OSINT/0.48 Android");setRequestProperty("Accept","application/rss+xml, application/atom+xml, application/xml, application/json, */*")}
- private fun rss(f:Feed):List<Item>{
-  val c=connection(f.url);try{if(c.responseCode !in 200..299)return emptyList()
-   val p=XmlPullParserFactory.newInstance().newPullParser();p.setInput(c.inputStream,null);val out=mutableListOf<Item>();var e=p.eventType
-   while(e!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT){
-    if(e==org.xmlpull.v1.XmlPullParser.START_TAG&&(p.name.equals("item",true)||p.name.equals("entry",true))){
-     val tag=p.name;var title="";var link="";var date="";var desc="";var x=p.next()
-     while(!(x==org.xmlpull.v1.XmlPullParser.END_TAG&&p.name.equals(tag,true))){
-      if(x==org.xmlpull.v1.XmlPullParser.START_TAG)when(p.name.substringAfter(':').lowercase(Locale.ROOT)){
-       "title"->title=p.nextText().trim()
-       "link"->{val h=p.getAttributeValue(null,"href");if(!h.isNullOrBlank()){link=h;if(p.next()==org.xmlpull.v1.XmlPullParser.TEXT)p.next()}else link=p.nextText().trim()}
-       "pubdate","published","updated","date"->date=p.nextText().trim()
-       "description","summary"->if(desc.isBlank())desc=p.nextText().trim()
-      }
-      x=p.next();if(x==org.xmlpull.v1.XmlPullParser.END_DOCUMENT)break
-     }
-     if(title.isNotBlank())out.add(Item(title,f.name,f.domain,link,parseDate(date),desc))
-    };e=p.next()
-   };return out
-  }finally{c.disconnect()}
- }
- private fun adsb(f:Feed):List<Item>{
-  val c=connection(f.url);try{if(c.responseCode !in 200..299)return emptyList();val j=JSONObject(c.inputStream.bufferedReader().use{it.readText()});val a=j.optJSONArray("ac")?:return emptyList();val out=mutableListOf<Item>();val now=System.currentTimeMillis()
-   for(i in 0 until a.length()){val v=a.optJSONObject(i)?:continue;val lat=v.optDouble("lat",Double.NaN);val lon=v.optDouble("lon",Double.NaN);if(lat.isNaN()||lon.isNaN())continue;val call=v.optString("flight").trim().ifBlank{v.optString("hex")};val detail="位置 "+lat+", "+lon+" · 高度 "+v.optString("alt_baro")+" ft · 速度 "+v.optString("gs")+" kt";out.add(Item("ADS-B 航空器 "+call,f.name,f.domain,f.url,now,detail))}
-   return out
-  }finally{c.disconnect()}
- }
- private fun opensky(f:Feed):List<Item>{
-  val c=connection(f.url);try{if(c.responseCode !in 200..299)return emptyList();val j=JSONObject(c.inputStream.bufferedReader().use{it.readText()});val a=j.optJSONArray("states")?:return emptyList();val out=mutableListOf<Item>();val now=System.currentTimeMillis()
-   for(i in 0 until a.length()){val v=a.optJSONArray(i)?:continue;val lat=v.optDouble(6,Double.NaN);val lon=v.optDouble(5,Double.NaN);if(lat.isNaN()||lon.isNaN())continue;out.add(Item("OpenSky 航空器 "+v.optString(1).trim(),f.name,f.domain,f.url,now,"位置 "+lat+", "+lon+" · 高度 "+v.optString(7)+" m"))};return out
-  }finally{c.disconnect()}
- }
- private fun jsonFeed(f:Feed):List<Item>{
-  val c=connection(f.url);try{if(c.responseCode !in 200..299)return emptyList();val body=c.inputStream.bufferedReader().use{it.readText()};return listOf(Item(f.name+"：公开接口响应",f.name,f.domain,f.url,System.currentTimeMillis(),body.take(400)))}finally{c.disconnect()}
- }
- private fun parseDate(s:String):Long{if(s.isBlank())return 0;val patterns=listOf("EEE, dd MMM yyyy HH:mm:ss zzz","EEE, dd MMM yyyy HH:mm:ss Z","yyyy-MM-dd'T'HH:mm:ssXXX","yyyy-MM-dd'T'HH:mm:ss'Z'","yyyy-MM-dd HH:mm:ss");for(p in patterns)try{return SimpleDateFormat(p,Locale.US).apply{isLenient=true;timeZone=TimeZone.getTimeZone("GMT")}.parse(s)?.time?:0}catch(_:Exception){};return 0}
- private fun render(){if(!::list.isInitialized)return;list.removeAllViews();val rows=synchronized(data){data.values.sortedByDescending{it.time}.take(400)};if(rows.isEmpty())list.addView(txt("正在等待首次采集结果。"));rows.forEach{v->val card=LinearLayout(this).apply{orientation=1;setPadding(dp(10),dp(8),dp(10),dp(8));setBackgroundColor(-1);setOnClickListener{if(v.url.startsWith("http"))try{startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(v.url)))}catch(_:Exception){}}};card.addView(txt(v.title,14f,true));card.addView(txt(v.domain+" · "+v.source,11f,false,0xFF356B91.toInt()));card.addView(txt(if(v.time>0)SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.getDefault()).format(Date(v.time)) else "来源未提供发布时间",10f,false,0xFF738195.toInt()));if(v.detail.isNotBlank())card.addView(txt(v.detail.take(400),11f));list.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})}}
- override fun onDestroy(){pool.shutdownNow();super.onDestroy()}
+class MainActivity : Activity() {
+    private val pool = Executors.newFixedThreadPool(6)
+    private val ui = Handler(Looper.getMainLooper())
+    private val prefs by lazy { getSharedPreferences("taiwan_strait_data", MODE_PRIVATE) }
+    private val items = LinkedHashMap<String, DataItem>()
+    private lateinit var root: LinearLayout
+    private lateinit var status: TextView
+    private lateinit var refreshButton: Button
+    private lateinit var timeline: LinearLayout
+    private var refreshing = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = 0xFF202A36.toInt()
+        window.navigationBarColor = 0xFF202A36.toInt()
+        loadSaved()
+        home()
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun text(value: String, size: Float = 13f, bold: Boolean = false, color: Int = 0xFF243447.toInt()) =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(dp(4), dp(5), dp(4), dp(5))
+        }
+
+    private fun page() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(14), dp(10), dp(14), dp(14))
+        setBackgroundColor(0xFFF3F6F9.toInt())
+    }
+
+    private fun home() {
+        root = page()
+        root.addView(text("ATLAS OSINT", 23f, true))
+        root.addView(text("目标驱动的公开数据搜集与核验", 12f, false, 0xFF738195.toInt()))
+        root.addView(text("台海局势  ›", 21f, true, 0xFF145A86.toInt()).apply {
+            setPadding(dp(16), dp(18), dp(16), dp(18))
+            setBackgroundColor(-1)
+            setOnClickListener { target() }
+        })
+        root.addView(text("覆盖18个关联领域。只把有明确来源、观测时间和统计口径的数据作为事实记录。"))
+        setContentView(root)
+    }
+
+    private fun target() {
+        root = page()
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        bar.addView(text("‹  台海局势", 21f, true).apply { setOnClickListener { home() } }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        refreshButton = Button(this).apply {
+            text = "手动刷新"
+            isAllCaps = false
+            setOnClickListener { refreshAll() }
+        }
+        bar.addView(refreshButton)
+        root.addView(bar)
+        status = text("数据保存在本机。打开专题后自动刷新一次。")
+        root.addView(status)
+        root.addView(text("一、结构化观测数据", 16f, true))
+        root.addView(text("只有实际解析出字段和值才进入数据时间线；HTTP 200 或网页响应本身不算数据。", 11f, false, 0xFF66758A.toInt()))
+        timeline = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(timeline)
+        root.addView(text("二、18个关联领域", 16f, true))
+        TaiwanStraitCatalog.domains.forEach { domain ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                setBackgroundColor(-1)
+            }
+            card.addView(text(domain.name, 14f, true))
+            val detail = text(domain.indicators.joinToString(" · "), 11f, false, 0xFF536477.toInt())
+            detail.visibility = android.view.View.GONE
+            card.addView(detail)
+            card.addView(text(domain.boundary, 10f, false, 0xFF738195.toInt()))
+            card.setOnClickListener {
+                detail.visibility = if (detail.visibility == android.view.View.VISIBLE) android.view.View.GONE else android.view.View.VISIBLE
+            }
+            root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        }
+        root.addView(text("三、公开数据源与接入边界", 16f, true))
+        TaiwanStraitCatalog.sources.forEach { source ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(9), dp(6), dp(9), dp(6))
+                setBackgroundColor(-1)
+                setOnClickListener {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.url))) } catch (_: Exception) {}
+                }
+            }
+            card.addView(text(source.name, 12f, true))
+            card.addView(text(source.domain + " · " + source.access + " · " + source.method, 10f, false, 0xFF356B91.toInt()))
+            card.addView(text(source.note, 10f, false, 0xFF66758A.toInt()))
+            root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+        }
+        val scroll = ScrollView(this)
+        scroll.addView(root)
+        setContentView(scroll)
+        renderTimeline()
+        refreshAll()
+    }
+
+    private fun refreshAll() {
+        if (refreshing) return
+        refreshing = true
+        refreshButton.isEnabled = false
+        refreshButton.text = "刷新中…"
+        val jobs = listOf<Pair<String, () -> List<DataItem>>>(
+            "台海军事活动 CSV" to { fetchMilitaryCsv() },
+            "NODASS 海洋观测" to { fetchNodassObservation() },
+            "USGS 地震事件" to { fetchEarthquakes() },
+            "台海海况模型" to { fetchMarineForecast() }
+        )
+        val done = AtomicInteger(0)
+        val failures = java.util.Collections.synchronizedList(mutableListOf<String>())
+        status.text = "正在刷新4组结构化数据…"
+        jobs.forEach { job ->
+            pool.execute {
+                try {
+                    val found = job.second()
+                    synchronized(items) {
+                        found.forEach { items[it.id] = it }
+                        trimAndSave()
+                    }
+                } catch (e: Exception) {
+                    failures.add(job.first + "：" + (e.message ?: "采集或解析失败"))
+                }
+                val count = done.incrementAndGet()
+                ui.post {
+                    if (!isFinishing) {
+                        status.text = "刷新进度 $count/4 · 已保存 " + synchronized(items) { items.size } + " 条结构化记录"
+                        renderTimeline()
+                        if (count == jobs.size) {
+                            refreshing = false
+                            refreshButton.isEnabled = true
+                            refreshButton.text = "手动刷新"
+                            status.text = if (failures.isEmpty()) {
+                                "刷新完成 · 本机保存 " + synchronized(items) { items.size } + " 条 · 4组接口均完成解析"
+                            } else {
+                                "刷新完成但有缺口：" + failures.joinToString("；")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun connection(url: String): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 9000
+            readTimeout = 15000
+            useCaches = false
+            setRequestProperty("User-Agent", "ATLAS-OSINT/0.49 Android")
+            setRequestProperty("Accept", "application/json,text/csv,text/plain,*/*")
+        }
+
+    private fun read(url: String): String {
+        val c = connection(url)
+        try {
+            val code = c.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            return c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally { c.disconnect() }
+    }
+
+    private fun fetchMilitaryCsv(): List<DataItem> {
+        val sourceUrl = "https://taiwanstraitwatch.org/data/daily.csv"
+        val csv = read(sourceUrl)
+        val rows = parseCsv(csv)
+        if (rows.size < 2) throw IllegalStateException("CSV没有有效数据行")
+        val header = rows.first().map { it.trim().lowercase(Locale.ROOT).replace(" ", "_") }
+        fun value(row: List<String>, vararg keys: String): String {
+            val index = header.indexOfFirst { h -> keys.any { h.contains(it) } }
+            return if (index >= 0 && index < row.size) row[index].trim() else ""
+        }
+        val out = mutableListOf<DataItem>()
+        rows.drop(1).takeLast(90).forEach { row ->
+            val date = value(row, "report_date", "date")
+            val aircraft = value(row, "aircraft_sorties", "pla_aircraft", "aircraft")
+            val median = value(row, "median_line", "adiz", "crossed")
+            val ships = value(row, "navy_ships", "pla_navy", "navy")
+            val official = value(row, "official_ships", "official")
+            if (date.isBlank() || listOf(aircraft, median, ships, official).all { it.isBlank() }) return@forEach
+            val original = value(row, "mnd_report_url", "source_url", "url")
+            val link = original.ifBlank { "https://www.mnd.gov.tw/English/Publication.aspx" }
+            val detail = "报告日期：$date · 军机架次：${aircraft.ifBlank { "未提供" }} · 越线/进入ADIZ：${median.ifBlank { "未提供" }} · 海军舰艇：${ships.ifBlank { "未提供" }} · 公务船：${official.ifBlank { "未提供" }}。数据由 Taiwan Strait Watch 根据台湾防务部门通报结构化整理。"
+            out.add(DataItem("mnd:$date", "台海周边军事活动 · $date", "一、军事与安全", "Taiwan Strait Watch / 台湾防务部门", link, parseDate(date), detail, "二次结构化；原始事实来源为台湾防务部门每日通报"))
+        }
+        if (out.isEmpty()) throw IllegalStateException("CSV字段名或数据结构与预期不符；未将原始文本伪装成数据")
+        return out
+    }
+
+    private fun parseCsv(input: String): List<List<String>> {
+        val rows = mutableListOf<List<String>>()
+        val row = mutableListOf<String>()
+        val cell = StringBuilder()
+        var quoted = false
+        var i = 0
+        while (i < input.length) {
+            val ch = input[i]
+            when {
+                ch == '"' && quoted && i + 1 < input.length && input[i + 1] == '"' -> { cell.append('"'); i++ }
+                ch == '"' -> quoted = !quoted
+                ch == ',' && !quoted -> { row.add(cell.toString()); cell.setLength(0) }
+                (ch == '\n' || ch == '\r') && !quoted -> {
+                    row.add(cell.toString()); cell.setLength(0)
+                    if (row.any { it.isNotBlank() }) rows.add(row.toList())
+                    row.clear()
+                    if (ch == '\r' && i + 1 < input.length && input[i + 1] == '\n') i++
+                }
+                else -> cell.append(ch)
+            }
+            i++
+        }
+        row.add(cell.toString())
+        if (row.any { it.isNotBlank() }) rows.add(row.toList())
+        return rows
+    }
+
+    private fun fetchNodassObservation(): List<DataItem> {
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("GMT+08:00") }
+        val end = date.format(Date())
+        val start = date.format(Date(System.currentTimeMillis() - 2L * 24 * 60 * 60 * 1000))
+        val url = "https://nodass.namr.gov.tw/noapi/namr/v1/obs/Vector_NAMR_FB_35A0003/data/?date1=$start&date2=$end"
+        val body = read(url)
+        val array = JSONArray(body)
+        val out = mutableListOf<DataItem>()
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            val time = o.optString("DateTime", o.optString("time"))
+            val fields = listOf(
+                "風速" to "Wind_Speed", "陣風" to "Wind_Gust_Speed",
+                "浪高" to "Wave_Height_Significant", "浪向" to "Wave_Main_Direction",
+                "海溫" to "Sea_Temperature", "流速" to "Current_Speed"
+            ).mapNotNull { (label, key) ->
+                if (!o.isNull(key)) "$label：${o.opt(key)}" else null
+            }
+            if (fields.isEmpty()) continue
+            val id = "nodass:" + time + ":" + o.optString("StationID")
+            out.add(DataItem(id, "海洋观测站数据 · ${o.optString("StationID")}", "十六、海洋、气象与自然环境", "NODASS / 台湾国家海洋研究院", url, parseDate(time), "观测时间：$time · " + fields.joinToString(" · ") + " · 位置：${o.optString("CenterLatitude")}, ${o.optString("CenterLongitude")}", "公开观测站数据；以站点、实测时间和字段为准"))
+        }
+        if (out.isEmpty()) throw IllegalStateException("所选观测站在查询时间段没有可用记录")
+        return out
+    }
+
+    private fun fetchEarthquakes(): List<DataItem> {
+        val url = "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=" +
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(System.currentTimeMillis() - 7L * 86400000)) +
+            "&minlatitude=20&maxlatitude=28&minlongitude=115&maxlongitude=130&orderby=time&limit=50"
+        val root = JSONObject(read(url))
+        val features = root.optJSONArray("features") ?: JSONArray()
+        val out = mutableListOf<DataItem>()
+        for (i in 0 until features.length()) {
+            val f = features.optJSONObject(i) ?: continue
+            val p = f.optJSONObject("properties") ?: continue
+            val g = f.optJSONObject("geometry")?.optJSONArray("coordinates") ?: continue
+            if (g.length() < 3) continue
+            val time = p.optLong("time")
+            val place = p.optString("place")
+            val mag = p.opt("mag")?.toString() ?: "未知"
+            val lon = g.optDouble(0)
+            val lat = g.optDouble(1)
+            val depth = g.optDouble(2)
+            val id = "usgs:" + f.optString("id")
+            out.add(DataItem(id, "地震事件 · M$mag · $place", "十六、海洋、气象与自然环境", "USGS", p.optString("url"), time, "震中：$lat, $lon · 深度：$depth km · USGS事件时间：${formatTime(time)}。仅作为自然环境观测，不自动判定为台海局势事件。", "USGS公开地震目录；以事件页为原始记录"))
+        }
+        return out
+    }
+
+    private fun fetchMarineForecast(): List<DataItem> {
+        val url = "https://marine-api.open-meteo.com/v1/marine?latitude=24&longitude=120.5&hourly=wave_height,wave_direction,wave_period&forecast_days=1&timezone=Asia%2FTaipei"
+        val root = JSONObject(read(url))
+        val hourly = root.optJSONObject("hourly") ?: throw IllegalStateException("缺少hourly数据")
+        val times = hourly.optJSONArray("time") ?: JSONArray()
+        val heights = hourly.optJSONArray("wave_height") ?: JSONArray()
+        val directions = hourly.optJSONArray("wave_direction") ?: JSONArray()
+        val periods = hourly.optJSONArray("wave_period") ?: JSONArray()
+        val out = mutableListOf<DataItem>()
+        val count = minOf(times.length(), heights.length(), directions.length(), periods.length(), 24)
+        for (i in 0 until count) {
+            val time = times.optString(i)
+            if (heights.isNull(i) && directions.isNull(i) && periods.isNull(i)) continue
+            val detail = "预测时间：$time · 有效波高：${heights.opt(i)} m · 波向：${directions.opt(i)}° · 波周期：${periods.opt(i)} s · 网格：24.0°N, 120.5°E"
+            out.add(DataItem("marine:$time", "台海海况模型预报 · $time", "十六、海洋、气象与自然环境", "Open-Meteo Marine", url, parseDate(time), detail, "数值天气/海洋模型预报；不是浮标实测值"))
+        }
+        if (out.isEmpty()) throw IllegalStateException("海况接口没有返回有效数值")
+        return out
+    }
+
+    private fun parseDate(value: String): Long {
+        if (value.isBlank()) return 0L
+        val patterns = listOf("yyyy-MM-dd'T'HH:mm:ssXXX", "yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd")
+        for (pattern in patterns) try {
+            return SimpleDateFormat(pattern, Locale.US).apply { isLenient = true; timeZone = TimeZone.getTimeZone("GMT") }.parse(value)?.time ?: 0L
+        } catch (_: Exception) {}
+        return 0L
+    }
+
+    private fun formatTime(time: Long): String =
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(time))
+
+    private fun loadSaved() {
+        try {
+            val array = JSONArray(prefs.getString("items", "[]"))
+            for (i in 0 until array.length()) {
+                val o = array.optJSONObject(i) ?: continue
+                val item = DataItem(
+                    o.optString("id"), o.optString("title"), o.optString("domain"),
+                    o.optString("source"), o.optString("url"), o.optLong("observedAt"),
+                    o.optString("detail"), o.optString("quality")
+                )
+                if (item.id.isNotBlank()) items[item.id] = item
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun trimAndSave() {
+        val sorted = items.values.sortedByDescending { it.observedAt }.take(800)
+        items.clear()
+        sorted.forEach { items[it.id] = it }
+        val array = JSONArray()
+        sorted.forEach { item ->
+            array.put(JSONObject().apply {
+                put("id", item.id); put("title", item.title); put("domain", item.domain)
+                put("source", item.source); put("url", item.url); put("observedAt", item.observedAt)
+                put("detail", item.detail); put("quality", item.quality)
+            })
+        }
+        prefs.edit().putString("items", array.toString()).apply()
+    }
+
+    private fun renderTimeline() {
+        if (!::timeline.isInitialized) return
+        timeline.removeAllViews()
+        val snapshot = synchronized(items) { items.values.sortedByDescending { it.observedAt }.take(250) }
+        if (snapshot.isEmpty()) {
+            timeline.addView(text("暂无已解析数据。点击刷新后，失败的接口会显示具体原因。", 11f, false, 0xFF738195.toInt()))
+            return
+        }
+        snapshot.forEach { item ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                setBackgroundColor(-1)
+                setOnClickListener {
+                    if (item.url.startsWith("http")) try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) } catch (_: Exception) {}
+                }
+            }
+            card.addView(text(item.title, 13f, true))
+            card.addView(text(item.domain + " · " + item.source, 10f, false, 0xFF356B91.toInt()))
+            card.addView(text(if (item.observedAt > 0) formatTime(item.observedAt) else "来源未提供统一时间", 10f, false, 0xFF738195.toInt()))
+            card.addView(text(item.detail, 11f))
+            card.addView(text("数据性质：${item.quality}", 10f, false, 0xFF66758A.toInt()))
+            timeline.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        }
+    }
+
+    override fun onDestroy() {
+        pool.shutdownNow()
+        super.onDestroy()
+    }
 }
