@@ -258,6 +258,12 @@ class MainActivity : Activity() {
             setPadding(dp(2), 0, 0, dp(5))
         }
         root.addView(statusView)
+        val financeButton = Button(this).apply {
+            text = "金融与企业数据"
+            isAllCaps = false
+            setOnClickListener { startActivity(Intent(this@MainActivity, FinanceActivity::class.java)) }
+        }
+        root.addView(financeButton)
         val scroll = ScrollView(this).apply { isFillViewport = true }
         listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(listContainer)
