@@ -12,6 +12,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.charset.Charset
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -145,7 +146,10 @@ class MainActivity : Activity() {
             "NODASS 海洋观测" to { fetchNodassObservation() },
             "USGS 地震事件" to { fetchEarthquakes() },
             "台海海况模型" to { fetchMarineForecast() },
-            "台湾商港船舶月度统计" to { fetchPortTraffic() }
+            "台湾商港船舶月度统计" to { fetchPortTraffic() },
+            "天然气供需月统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=135", "天然气供需月统计", "八、能源与关键资源", "台湾能源署", "energy-gas", "官方月度统计基线；不自动推断台海局势造成的变化") },
+            "LNG进口来源月统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=239", "LNG进口来源月统计", "八、能源与关键资源", "台湾能源署", "energy-lng", "官方月度来源国统计基线；不代表实时船舶到港") },
+            "月发电量统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=171", "月发电量统计", "八、能源与关键资源", "台湾能源署", "energy-power", "官方月度发电统计基线；不自动归因于台海局势") }
         )
         val done = AtomicInteger(0)
         val failures = java.util.Collections.synchronizedList(mutableListOf<String>())
@@ -306,6 +310,54 @@ class MainActivity : Activity() {
             }
         }
         if (out.isEmpty()) throw IllegalStateException("台海范围内的观测站在其最新可用日期没有返回有效记录")
+        return out
+    }
+
+    private fun readCsv(url: String): String {
+        val c = connection(url)
+        try {
+            val code = c.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            val bytes = c.inputStream.use { it.readBytes() }
+            var value = String(bytes, Charsets.UTF_8)
+            if (value.count { it == '\uFFFD' } > 2) value = String(bytes, Charset.forName("MS950"))
+            return value
+        } finally { c.disconnect() }
+    }
+
+    private fun fetchCsvDataset(
+        url: String,
+        label: String,
+        domain: String,
+        source: String,
+        idPrefix: String,
+        quality: String
+    ): List<DataItem> {
+        val rows = parseCsv(readCsv(url))
+        if (rows.size < 2) throw IllegalStateException("$label：CSV没有有效数据行")
+        val header = rows.first().mapIndexed { index, value ->
+            value.trim().removePrefix("\uFEFF").ifBlank { "字段${index + 1}" }
+        }
+        val out = mutableListOf<DataItem>()
+        rows.drop(1).takeLast(120).forEach { row ->
+            val pairs = header.indices.mapNotNull { index ->
+                val value = row.getOrNull(index)?.trim().orEmpty()
+                if (value.isBlank() || value == "NA" || value == "null") null else header[index] to value
+            }
+            if (pairs.size < 2) return@forEach
+            val period = pairs.firstOrNull { (key, _) ->
+                val k = key.lowercase(Locale.ROOT)
+                k.contains("date") || k.contains("time") || k.contains("year") ||
+                    k.contains("month") || key.contains("日期") || key.contains("年月") ||
+                    key.contains("年度") || key.contains("月份") || key.contains("時間")
+            }?.second.orEmpty()
+            val observed = parseDate(period)
+            val detail = pairs.joinToString(" · ") { "${it.first}：${it.second}" }
+            val rowKey = row.joinToString("|")
+            val title = label + if (period.isNotBlank()) " · $period" else ""
+            out.add(DataItem("$idPrefix:${rowKey.hashCode()}", title, domain, source, url, observed, detail, quality))
+        }
+        if (out.isEmpty()) throw IllegalStateException("$label：CSV未解析出有效统计行")
         return out
     }
 
