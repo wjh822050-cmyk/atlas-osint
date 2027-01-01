@@ -18,6 +18,8 @@ import org.xmlpull.v1.XmlPullParserFactory
 import java.io.BufferedInputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.security.MessageDigest
+import org.json.JSONObject
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -30,7 +32,10 @@ import java.util.zip.GZIPInputStream
 
 private data class NewsFeed(val name: String, val url: String)
 
+private const val JIMU_API_URL = "https://yth.ctdsb.net/amc/client/listContentByColumn"
+
 private val NEWS_FEEDS = listOf(
+    NewsFeed("极目新闻（官网实时新闻列表）", JIMU_API_URL),
     NewsFeed("中央社 CNA（政治，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/politics"),
     NewsFeed("中央社 CNA（國際，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/intworld"),
     NewsFeed("中央社 CNA（兩岸，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/mainland"),
@@ -297,6 +302,7 @@ class MainActivity : Activity() {
     }
 
     private fun downloadAndParse(feed: NewsFeed): List<NewsItem> {
+        if (feed.url == JIMU_API_URL) return downloadJimuNews(feed.name)
         val connection = (URL(feed.url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 5000
@@ -367,6 +373,88 @@ class MainActivity : Activity() {
             event = parser.next()
         }
         return results
+    }
+
+
+    private fun downloadJimuNews(sourceName: String): List<NewsItem> {
+        val requestTime = System.currentTimeMillis()
+        val firstHash = md5("hbrb-app-amc\$" + requestTime)
+        val token = md5("h5Client-id\$" + firstHash + "\$" + requestTime)
+        val body = "focusNo=5&publishFlag=1&pageNo=1&pageSize=20&column=1476"
+        val connection = (URL(JIMU_API_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 5000
+            readTimeout = 8000
+            doOutput = true
+            useCaches = false
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+            setRequestProperty("Accept", "application/json, text/javascript, */*; q=0.01")
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+            setRequestProperty("Referer", "https://www.ctdsb.net/")
+            setRequestProperty("token", token)
+            setRequestProperty("requestTime", requestTime.toString())
+        }
+        try {
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("极目新闻 API HTTP $code")
+            val raw = connection.inputStream.use { String(it.readBytes(), Charsets.UTF_8) }
+            val root = JSONObject(raw)
+            if (root.optInt("suc") != 1) {
+                throw IllegalStateException("极目新闻 API 返回失败")
+            }
+            val contentList = root.optJSONObject("data")?.optJSONArray("contentList")
+                ?: return emptyList()
+            val now = System.currentTimeMillis()
+            val cutoff = now - 30L * 24L * 60L * 60L * 1000L
+            val results = mutableListOf<NewsItem>()
+            for (index in 0 until contentList.length()) {
+                val item = contentList.optJSONObject(index) ?: continue
+                val type = item.optInt("contentType")
+                if (type !in setOf(5, 6, 9, 11)) continue
+                val title = item.optString("title").trim()
+                if (title.isBlank()) continue
+                val publishedText = item.optString("publishDetailedTime")
+                    .ifBlank { item.optString("creationTime") }
+                val publishedAt = try {
+                    SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).apply {
+                        isLenient = false
+                        timeZone = TimeZone.getTimeZone("Asia/Shanghai")
+                    }.parse(publishedText)?.time ?: 0L
+                } catch (_: Exception) {
+                    0L
+                }
+                if (publishedAt < cutoff) continue
+                val contentId = item.optLong("contentId")
+                val channelId = item.optInt("channelId", 1476)
+                val creationMonth = item.optString("creationTime").take(7).replace("-", "")
+                val rawLink = when (type) {
+                    5, 6, 9, 11 -> if (contentId > 0L && creationMonth.length == 6) {
+                        "/c${channelId}_${creationMonth}/${contentId}.html"
+                    } else item.optString("shareUrl")
+                    else -> item.optString("shareUrl")
+                }
+                val link = when {
+                    rawLink.startsWith("https://") || rawLink.startsWith("http://") -> rawLink
+                    rawLink.startsWith("/") -> "https://www.ctdsb.net$rawLink"
+                    else -> ""
+                }
+                if (link.isBlank()) continue
+                val summary = item.optString("summarySth")
+                    .ifBlank { item.optString("summary") }
+                    .ifBlank { item.optString("introduction") }
+                val source = item.optString("source").ifBlank { sourceName }
+                results.add(NewsItem(title, link, summary, publishedAt, setOf(source)))
+            }
+            return results
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun md5(value: String): String {
+        val digest = MessageDigest.getInstance("MD5").digest(value.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { byte -> "%02x".format(Locale.US, byte.toInt() and 0xff) }
     }
 
     private fun normalizeLink(link: String): String =
