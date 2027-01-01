@@ -48,6 +48,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("中央社 CNA（運動，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/sport"),
     NewsFeed("中央社 CNA（娛樂，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/stars"),
     NewsFeed("BBC News（Top Stories）", "https://feeds.bbci.co.uk/news/rss.xml"),
+    NewsFeed("BBC World Service（Global News Podcast，官方 RSS）", "https://podcasts.files.bbci.co.uk/p02nq0gn.rss"),
     NewsFeed("BBC News（World）", "https://feeds.bbci.co.uk/news/world/rss.xml"),
     NewsFeed("BBC News（Asia）", "https://feeds.bbci.co.uk/news/world/asia/rss.xml"),
     NewsFeed("BBC News（China）", "https://feeds.bbci.co.uk/news/world/asia/china/rss.xml"),
