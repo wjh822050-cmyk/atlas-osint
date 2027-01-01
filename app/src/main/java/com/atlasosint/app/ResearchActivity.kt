@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -56,15 +57,15 @@ class ResearchActivity: Activity() {
         root=LinearLayout(this).apply { orientation=1; setBackgroundColor(0xFFF2F5F8.toInt()) }
         val head=LinearLayout(this).apply { orientation=1; setPadding(dp(16),dp(12),dp(16),dp(8)); setBackgroundColor(0xFF172333.toInt()) }
         head.addView(txt("ATLAS OSINT · 研究工作台",20,true,0xFFFFFFFF.toInt()))
-        head.addView(txt("研究目标 → 来源搜集 → 证据库 → 核验评估 → 报告",11,false,0xFFB8C6D5.toInt()))
+        head.addView(txt("研究目标 → 来源搜集 → 证据核验 → 分析评估 → 报告 → 后续跟踪",11,false,0xFFB8C6D5.toInt()))
         root.addView(head)
         val nav=LinearLayout(this).apply { orientation=0; setBackgroundColor(-1) }
-        listOf("研究目标","来源搜集","证据核验","分析评估","研究报告").forEachIndexed { i,n -> val b=Button(this).apply { text=n; isAllCaps=false; textSize=10f; setOnClickListener { page=i; render() } }; navButtons.add(b); nav.addView(b,LinearLayout.LayoutParams(0,-2,1f)) }
-        root.addView(nav)
+        listOf("研究目标","来源搜集","证据核验","分析评估","研究报告","后续跟踪").forEachIndexed { i,n -> val b=Button(this).apply { text=n; isAllCaps=false; textSize=11f; setOnClickListener { page=i; render() } }; navButtons.add(b); nav.addView(b,LinearLayout.LayoutParams(dp(112),-2)) }
+        root.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false; addView(nav) })
         status=txt("本地研究库 · 来源来自项目已配置的 RSS/API 清单",11,false,0xFF607184.toInt()); status.setPadding(dp(12),dp(6),dp(12),dp(6)); root.addView(status)
         val sc=ScrollView(this); body=LinearLayout(this).apply { orientation=1; setPadding(dp(14),dp(6),dp(14),dp(24)) }; sc.addView(body); root.addView(sc,LinearLayout.LayoutParams(-1,0,1f)); setContentView(root)
     }
-    private fun render() { val t=active(); navButtons.forEachIndexed { i,b -> val done=i <= (t?.completedStep ?: -1); b.text=(if(done) "✓ " else "")+listOf("研究目标","来源搜集","证据核验","分析评估","研究报告")[i]; b.isEnabled=i <= ((t?.completedStep ?: -1)+1) }; body.removeAllViews(); when(page){0->targetPage();1->collectPage();2->verifyPage();3->analysisPage();else->reportPage()} }
+    private fun render() { val t=active(); navButtons.forEachIndexed { i,b -> val done=i <= (t?.completedStep ?: -1); b.text=(if(done) "✓ " else "")+listOf("研究目标","来源搜集","证据核验","分析评估","研究报告","后续跟踪")[i]; b.isEnabled=i <= ((t?.completedStep ?: -1)+1) }; body.removeAllViews(); when(page){0->targetPage();1->collectPage();2->verifyPage();3->analysisPage();4->reportPage();else->followUpPage()} }
     private fun active()=if(selected in tasks.indices) tasks[selected] else null
     private fun targetPage() {
         heading("建立研究任务")
@@ -192,8 +193,18 @@ class ResearchActivity: Activity() {
         }
         val box=txt(report,12,false,0xFF26384B.toInt());box.setTextIsSelectable(true);cardView(box)
         button("复制 / 分享完整报告"){startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,report);putExtra(Intent.EXTRA_SUBJECT,"ATLAS OSINT 研究报告")},"导出报告"))}
-        button("完成本轮研究"){t.completedStep=4;save();toast("本轮研究已完成");render()}
+        button("完成报告并进入后续跟踪 →"){t.completedStep=4;save();page=5;render()}
         button("返回分析评估"){page=3;render()}
+    }
+    private fun followUpPage() {
+        val t=active()?:run{empty("请先建立研究目标");return}; heading("后续跟踪与新需求")
+        info("上一轮研究：${t.question}")
+        info("尚未解决的信息缺口：${t.gaps.ifBlank{"未记录"}}")
+        info("建议持续观察的指标：${t.indicators.ifBlank{"未记录"}}")
+        val next=field("下一轮具体研究问题",3,if(t.gaps.isNotBlank()) t.gaps else "持续跟踪：${t.question}")
+        val scope=field("下一轮范围 / 观察指标",3,t.indicators)
+        button("创建下一轮任务 →"){if(next.text.toString().isBlank()){toast("请填写下一轮研究问题");return@button};tasks.add(ResearchTask(next.text.toString().trim(),scope.text.toString().trim()));selected=tasks.lastIndex;save();page=0;render()}
+        button("返回本轮研究报告"){page=4;render()}
     }
     private fun buildReport(t:ResearchTask)=""
     private fun load(){try{val a=JSONArray(prefs.getString("tasks","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);val t=ResearchTask(o.optString("q"),o.optString("s"));val es=o.optJSONArray("e")?:JSONArray();for(j in 0 until es.length()){val e=es.getJSONObject(j);t.evidence.add(ResearchEvidence(e.optString("t"),e.optString("s"),e.optString("u"),e.optString("d"),e.optString("x"),e.optString("v","待核验"),e.optString("n")))};t.assessment=o.optString("a");t.gaps=o.optString("g");t.indicators=o.optString("i");t.completedStep=o.optInt("step",-1);t.collected=o.optBoolean("collected",false);t.verificationReviewed=o.optBoolean("verified",false);tasks.add(t)};selected=prefs.getInt("selected",0).coerceIn(0,(tasks.size-1).coerceAtLeast(0))}catch(_:Exception){tasks.clear()}}
