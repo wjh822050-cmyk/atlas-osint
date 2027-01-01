@@ -63,6 +63,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("BBC News（Science & Environment）", "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"),
     NewsFeed("BBC News（Health）", "https://feeds.bbci.co.uk/news/health/rss.xml"),
     NewsFeed("BBC News（Entertainment & Arts）", "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml"),
+    NewsFeed("以色列国防军 IDF（官方 YouTube 英文频道，Atom）", "https://www.youtube.com/feeds/videos.xml?channel_id=UCawNWlihdgaycQpO3zi-jYg"),
     NewsFeed("以色列时报 The Times of Israel（全部新闻）", "https://www.timesofisrael.com/feed/"),
     NewsFeed("以色列时报（以色列与地区）", "https://www.timesofisrael.com/israel-and-the-region/feed/"),
     NewsFeed("以色列时报（突发与实时报道）", "https://www.timesofisrael.com/feed/?post_type=liveblog_entry"),
