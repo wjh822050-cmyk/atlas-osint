@@ -36,8 +36,8 @@ object TaiwanStraitCatalog {
     val sources = listOf(
         TaiwanSource("Taiwan Strait Watch：台海军事活动每日 CSV","一、军事与安全","https://taiwanstraitwatch.org/data/daily.csv","公开下载 / CC BY 4.0","CSV","依据台湾防务部门每日通报整理；每条记录保留原始通报链接，属于二次结构化数据，不替代官方原文。"),
         TaiwanSource("台湾防务部门：西南空域动态 CSV","一、军事与安全","https://www.mnd.gov.tw/API/swagger/ui/index","官方开放数据 / 免费","CSV / API目录","官方数据集页面标示不定期更新；具体资源链接可能变化。"),
-        TaiwanSource("NODASS：海洋观测站目录","四、海上交通与航运","https://nodass.namr.gov.tw/noapi/namr/v1/obs/stations/NAMR","公开 API","JSON","可查询站点元数据；不同站点时间覆盖不同。"),
-        TaiwanSource("NODASS：海洋观测站实时/近期数据","十六、海洋、气象与自然环境","https://nodass.namr.gov.tw/noapi/namr/v1/obs/Vector_NAMR_FB_35A0003/data/","公开 API","JSON","观测字段可包括风速、阵风、浪高、浪向、海温和海流；以接口实际返回时间为准。"),
+        TaiwanSource("NODASS：中央气象署海洋观测站目录","四、海上交通与航运","https://nodass.namr.gov.tw/noapi/namr/v1/obs/stations/CWA","公开 API","JSON","可查询站点元数据；不同站点时间覆盖不同。"),
+        TaiwanSource("NODASS：台海范围海洋观测数据","十六、海洋、气象与自然环境","https://nodass.namr.gov.tw/noapi/namr/v1/obs/Vector_CWB_FB_46757B/data/","公开 API","JSON","应用先查询站点目录，再按台海范围和站点最新可用日期抓取；部分站点可能只提供历史基线。"),
         TaiwanSource("台湾港务公司：国际商港进出船舶与吨位","四、海上交通与航运","https://www.twport.com.tw/fapi/opendata?id=13869","政府开放数据 / 免费","CSV","按月统计港口船舶艘次和吨位，不是实时 AIS。"),
         TaiwanSource("台湾交通部门航港局 iMarine：商港船舶进出月度数据","四、海上交通与航运","https://imarine.motcmpb.gov.tw/api/opendata/ship/m","政府开放数据 / 免费","JSON","直接JSON数据接口，含年月、船型、来源港、台湾港口、航线及艘次；更新频率不定。"),
         TaiwanSource("台湾民航部门","五、航空与空中交通","https://www.caa.gov.tw/","官方公开资料","网页 / 下载","需逐项确认航班、机场和 NOTAM 数据的公开范围。"),
