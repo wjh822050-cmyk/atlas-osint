@@ -61,7 +61,7 @@ object TaiwanStraitCatalog {
         TaiwanSource("台湾移民部门统计","十一、民众生活与社会影响","https://www.immigration.gov.tw/","官方统计","网页 / 下载","人员出入境统计通常按月或定期发布。"),
         TaiwanSource("台湾能源部门统计","八、能源与关键资源","https://www.moeaea.gov.tw/","官方统计","网页 / 下载","能源进口、发电及供应统计；库存数据公开程度有限。"),
         TaiwanSource("台湾经济部门产业统计","七、半导体与关键产业","https://www.moea.gov.tw/","官方统计","网页 / 下载","产业和生产统计；需区分总体产业数据与台海关联影响。"),
-        TaiwanSource("台湾数字发展部门","九、通信与网络基础设施","https://moda.gov.tw/","官方公告与资料","网页 / 文件","海缆、通信韧性及资安相关公开信息。")
+        TaiwanSource("台湾数字发展部门","九、通信与网络基础设施","https://moda.gov.tw/","官方公告与资料","网页 / 文件","海缆、通信韧性及资安相关公开信息。"),
 
         TaiwanSource("台湾能源署：天然气供需月资料","八、能源与关键资源","https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=135","政府开放数据 / 免费","CSV","官方月度天然气供需统计；统计滞后，作为能源安全基线，不代表实时供应。"),
         TaiwanSource("台湾能源署：LNG进口来源月资料","八、能源与关键资源","https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=239","政府开放数据 / 免费","CSV","按来源国统计LNG进口量；按月更新，不等于LNG船舶实时到港。"),
