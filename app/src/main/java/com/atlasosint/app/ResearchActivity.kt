@@ -33,7 +33,8 @@ private data class ResearchEvidence(
 )
 private data class ResearchTask(
     var question:String, var scope:String, val evidence:MutableList<ResearchEvidence> = mutableListOf(),
-    var assessment:String="", var gaps:String="", var indicators:String=""
+    var assessment:String="", var gaps:String="", var indicators:String="",
+    var completedStep:Int=-1, var collected:Boolean=false, var verificationReviewed:Boolean=false
 )
 
 class ResearchActivity: Activity() {
@@ -57,7 +58,7 @@ class ResearchActivity: Activity() {
         head.addView(txt("研究目标 → 来源搜集 → 证据库 → 核验评估 → 报告",11,false,0xFFB8C6D5.toInt()))
         root.addView(head)
         val nav=LinearLayout(this).apply { orientation=0; setBackgroundColor(-1) }
-        listOf("研究目标","来源搜集","证据核验","分析评估","研究报告").forEachIndexed { i,n -> nav.addView(Button(this).apply { text=n; isAllCaps=false; textSize=10f; setOnClickListener { page=i; render() } },LinearLayout.LayoutParams(0,-2,1f)) }
+        listOf("研究目标","来源搜集","证据核验","分析评估","研究报告").forEachIndexed { i,n -> nav.addView(Button(this).apply { text=(if(i<= (active()?.completedStep ?: -1)) "✓ " else "")+n; isAllCaps=false; textSize=10f; isEnabled=i <= ((active()?.completedStep ?: -1)+1); setOnClickListener { page=i; render() } },LinearLayout.LayoutParams(0,-2,1f)) }
         root.addView(nav)
         status=txt("本地研究库 · 来源来自项目已配置的 RSS/API 清单",11,false,0xFF607184.toInt()); status.setPadding(dp(12),dp(6),dp(12),dp(6)); root.addView(status)
         val sc=ScrollView(this); body=LinearLayout(this).apply { orientation=1; setPadding(dp(14),dp(6),dp(14),dp(24)) }; sc.addView(body); root.addView(sc,LinearLayout.LayoutParams(-1,0,1f)); setContentView(root)
@@ -68,11 +69,12 @@ class ResearchActivity: Activity() {
         heading("建立研究任务")
         val q=field("研究问题，例如：中国近期在台湾海峡周边的军事活动",3,active()?.question.orEmpty())
         val scope=field("时间 / 地点 / 研究范围（可选）",2,active()?.scope.orEmpty())
-        button(if(active()==null) "创建研究任务" else "保存研究目标") {
+        button(if(active()==null) "创建研究任务并进入下一步 →" else "保存目标并重新开始后续步骤 →") {
             if(q.text.toString().isBlank()){ toast("先填写研究问题"); return@button }
-            if(active()==null){ tasks.add(ResearchTask(q.text.toString().trim(),scope.text.toString().trim())); selected=tasks.lastIndex }
-            else { active()!!.question=q.text.toString().trim(); active()!!.scope=scope.text.toString().trim() }
-            save(); page=1; render()
+            val question=q.text.toString().trim(); val range=scope.text.toString().trim()
+            if(active()==null){ tasks.add(ResearchTask(question,range)); selected=tasks.lastIndex }
+            else { val t=active()!!; if(t.question!=question || t.scope!=range){ t.evidence.clear(); t.assessment=""; t.gaps=""; t.indicators=""; t.collected=false; t.verificationReviewed=false; toast("研究目标已改变，旧证据已清空，后续步骤需要重新完成") }; t.question=question; t.scope=range }
+            active()!!.completedStep=0; save(); page=1; render()
         }
         heading("当前任务与流程状态")
         tasks.forEachIndexed { i,t ->
@@ -91,12 +93,12 @@ class ResearchActivity: Activity() {
         button("扩大范围：搜集全部已配置来源") { collect(true) }
         info("本次任务证据：${t.evidence.size} 条 · 涉及来源：${t.evidence.map{it.source}.distinct().size} 个")
         t.evidence.sortedByDescending{it.date}.take(15).forEach { card(it.title,"${it.source} · ${it.date}\n${it.summary.take(220)}") { open(it.url) } }
-        button("进入证据核验 →"){page=2;render()}
+        button(if(t.collected) "完成搜集，进入证据核验 →" else "先完成一次成功的来源搜集") { if(!t.collected){toast("请先完成来源搜集，至少一个来源成功");return@button}; t.completedStep=maxOf(t.completedStep,1); t.verificationReviewed=false; save(); page=2; render() }
     }
     private fun collect(all:Boolean) {
         val t=active() ?: return
         if(running) return
-        running=true; status.text="正在连接来源并并行搜集…"; render()
+        running=true; t.collected=false; t.verificationReviewed=false; t.completedStep=minOf(t.completedStep,0); save(); status.text="正在连接来源并并行搜集…"; render()
         val terms=extractTerms(t.question+" "+t.scope)
         val feeds=if(all) NEWS_FEEDS else NEWS_FEEDS.filter { f ->
             val n=f.name.lowercase(Locale.ROOT)
@@ -121,7 +123,7 @@ class ResearchActivity: Activity() {
             if(n==chosen.size) handler.post {
                 val old=t.evidence.associateBy{it.url}
                 found.forEach{ if(!old.containsKey(it.url)) t.evidence.add(0,it) }
-                save(); running=false
+                t.collected=failures.size < chosen.size; save(); running=false
                 status.text="搜集完成：新增 ${found.count{!old.containsKey(it.url)}} 条；来源成功 ${chosen.size-failures.size}/${chosen.size}；失败 ${failures.size}"
                 render()
             }
@@ -163,7 +165,7 @@ class ResearchActivity: Activity() {
             c.addView(note); c.addView(Button(this).apply{text="保存核验说明";isAllCaps=false;setOnClickListener{e.note=note.text.toString();save();toast("已保存")}})
             body.addView(c); spacer()
         }
-        button("进入分析评估 →"){page=3;render()}
+        button(if(t.verificationReviewed) "进入分析评估 →" else "完成本轮证据核验，进入分析 →") { t.verificationReviewed=true; t.completedStep=maxOf(t.completedStep,2); save(); page=3; render() }
     }
     private fun analysisPage() {
         val t=active()?:run{empty("请先建立研究目标");return}; heading("分析与初步评估")
@@ -174,7 +176,7 @@ class ResearchActivity: Activity() {
         val a=field("分析判断：已确认事实、主要趋势、可能解释与判断依据",4,t.assessment)
         val g=field("信息缺口：尚未回答的问题、缺少的来源或证据",3,t.gaps)
         val n=field("后续观察指标：下一步需要跟踪什么",3,t.indicators)
-        button("保存评估并生成报告"){t.assessment=a.text.toString();t.gaps=g.text.toString();t.indicators=n.text.toString();save();page=4;render()}
+        button("保存分析并进入报告 →"){t.assessment=a.text.toString();t.gaps=g.text.toString();t.indicators=n.text.toString();t.completedStep=maxOf(t.completedStep,3);save();page=4;render()}
     }
     private fun reportPage() {
         val t=active()?:run{empty("请先建立研究目标");return}; heading("研究报告")
@@ -189,11 +191,12 @@ class ResearchActivity: Activity() {
         }
         val box=txt(report,12,false,0xFF26384B.toInt());box.setTextIsSelectable(true);cardView(box)
         button("复制 / 分享完整报告"){startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,report);putExtra(Intent.EXTRA_SUBJECT,"ATLAS OSINT 研究报告")},"导出报告"))}
+        button("完成本轮研究"){t.completedStep=4;save();toast("本轮研究已完成");render()}
         button("返回分析评估"){page=3;render()}
     }
     private fun buildReport(t:ResearchTask)=""
-    private fun load(){try{val a=JSONArray(prefs.getString("tasks","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);val t=ResearchTask(o.optString("q"),o.optString("s"));val es=o.optJSONArray("e")?:JSONArray();for(j in 0 until es.length()){val e=es.getJSONObject(j);t.evidence.add(ResearchEvidence(e.optString("t"),e.optString("s"),e.optString("u"),e.optString("d"),e.optString("x"),e.optString("v","待核验"),e.optString("n")))};t.assessment=o.optString("a");t.gaps=o.optString("g");t.indicators=o.optString("i");tasks.add(t)};selected=prefs.getInt("selected",0).coerceIn(0,(tasks.size-1).coerceAtLeast(0))}catch(_:Exception){tasks.clear()}}
-    private fun save(){val a=JSONArray();tasks.forEach{t->val o=JSONObject().put("q",t.question).put("s",t.scope).put("a",t.assessment).put("g",t.gaps).put("i",t.indicators);val es=JSONArray();t.evidence.forEach{e->es.put(JSONObject().put("t",e.title).put("s",e.source).put("u",e.url).put("d",e.date).put("x",e.summary).put("v",e.status).put("n",e.note))};o.put("e",es);a.put(o)};prefs.edit().putString("tasks",a.toString()).putInt("selected",selected).apply()}
+    private fun load(){try{val a=JSONArray(prefs.getString("tasks","[]"));for(i in 0 until a.length()){val o=a.getJSONObject(i);val t=ResearchTask(o.optString("q"),o.optString("s"));val es=o.optJSONArray("e")?:JSONArray();for(j in 0 until es.length()){val e=es.getJSONObject(j);t.evidence.add(ResearchEvidence(e.optString("t"),e.optString("s"),e.optString("u"),e.optString("d"),e.optString("x"),e.optString("v","待核验"),e.optString("n")))};t.assessment=o.optString("a");t.gaps=o.optString("g");t.indicators=o.optString("i");t.completedStep=o.optInt("step",-1);t.collected=o.optBoolean("collected",false);t.verificationReviewed=o.optBoolean("verified",false);tasks.add(t)};selected=prefs.getInt("selected",0).coerceIn(0,(tasks.size-1).coerceAtLeast(0))}catch(_:Exception){tasks.clear()}}
+    private fun save(){val a=JSONArray();tasks.forEach{t->val o=JSONObject().put("q",t.question).put("s",t.scope).put("a",t.assessment).put("g",t.gaps).put("i",t.indicators).put("step",t.completedStep).put("collected",t.collected).put("verified",t.verificationReviewed);val es=JSONArray();t.evidence.forEach{e->es.put(JSONObject().put("t",e.title).put("s",e.source).put("u",e.url).put("d",e.date).put("x",e.summary).put("v",e.status).put("n",e.note))};o.put("e",es);a.put(o)};prefs.edit().putString("tasks",a.toString()).putInt("selected",selected).apply()}
     private fun field(h:String,l:Int,v:String="")=EditText(this).apply{hint=h;minLines=l;setText(v);textSize=13f;gravity=Gravity.TOP;setPadding(dp(10),dp(8),dp(10),dp(8));setBackgroundColor(-1);body.addView(this,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4);bottomMargin=dp(4)})}
     private fun heading(s:String){body.addView(txt(s,16,true,0xFF24364A.toInt()))}
     private fun info(s:String){body.addView(txt(s,12,false,0xFF586B7F.toInt()))}
