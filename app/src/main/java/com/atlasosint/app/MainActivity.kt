@@ -107,6 +107,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("RFI 法广（中文，官方 RSS）", "https://www.rfi.fr/cn/rss"),
     NewsFeed("France Télévisions旗下 franceinfo（综合新闻，官方 RSS）", "https://www.franceinfo.fr/titres.rss"),
     NewsFeed("RFI（English，官方 RSS）", "https://www.rfi.fr/en/rss"),
+    NewsFeed("France 24（English，官方 RSS）", "https://www.france24.com/en/rss"),
     NewsFeed("联合国新闻 UN News（中文全部新闻，官方 RSS）", "https://news.un.org/feed/subscribe/zh/news/all/rss.xml"),
     NewsFeed("联合国新闻 UN News（English All News，官方 RSS）", "https://news.un.org/feed/subscribe/en/news/all/rss.xml"),
     NewsFeed("联合国新闻 ONU Info（Français，官方 RSS）", "https://news.un.org/feed/subscribe/fr/news/all/rss.xml"),
