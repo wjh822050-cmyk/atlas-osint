@@ -97,7 +97,7 @@ class ResearchActivity: Activity() {
         val t=active() ?: return
         if(running) return
         running=true; status.text="正在连接来源并并行搜集…"; render()
-        val terms=t.question.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter{it.length>=2}.distinct()
+        val terms=extractTerms(t.question+" "+t.scope)
         val feeds=if(all) NEWS_FEEDS else NEWS_FEEDS.filter { f ->
             val n=f.name.lowercase(Locale.ROOT)
             terms.any{n.contains(it)} || relevantFeed(n,t.question)
@@ -146,7 +146,7 @@ class ResearchActivity: Activity() {
             }
         } }
     }
-    private fun relevantFeed(name:String,q:String):Boolean {
+    private fun extractTerms(value:String):List<String> {\n        val out=linkedSetOf<String>()\n        Regex("[\\\\p{IsHan}]{2,}|[A-Za-z0-9]{2,}").findAll(value.lowercase(Locale.ROOT)).forEach { m ->\n            val token=m.value\n            if(token.first().code in 0x4e00..0x9fff) {\n                if(token.length<=6) out.add(token)\n                for(i in 0 until token.length-1) out.add(token.substring(i,i+2))\n            } else out.add(token)\n        }\n        listOf("台湾海峡","台海","军机","军舰","军事活动","两岸","东海","南海","乌克兰","俄罗斯","地震","制裁").forEach { if(value.contains(it)) out.add(it) }\n        return out.filter { it.length>=2 && it !in setOf("近期","周边","情况","相关","最新","活动","分析","调查") }\n    }\n    private fun relevantFeed(name:String,q:String):Boolean {
         val s=q.lowercase(Locale.ROOT)
         val groups=listOf(
             listOf("taiwan","台湾","台海","两岸","海峡","中華民國","大陆委员会","中央社","straits times","mac.gov"),
