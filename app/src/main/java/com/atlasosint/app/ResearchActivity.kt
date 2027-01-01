@@ -47,6 +47,7 @@ class ResearchActivity: Activity() {
     private lateinit var root:LinearLayout
     private lateinit var body:LinearLayout
     private lateinit var status:TextView
+    private val navButtons= mutableListOf<Button>()
     private var running=false
 
     override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); load(); build(); render() }
@@ -58,12 +59,12 @@ class ResearchActivity: Activity() {
         head.addView(txt("研究目标 → 来源搜集 → 证据库 → 核验评估 → 报告",11,false,0xFFB8C6D5.toInt()))
         root.addView(head)
         val nav=LinearLayout(this).apply { orientation=0; setBackgroundColor(-1) }
-        listOf("研究目标","来源搜集","证据核验","分析评估","研究报告").forEachIndexed { i,n -> nav.addView(Button(this).apply { text=(if(i<= (active()?.completedStep ?: -1)) "✓ " else "")+n; isAllCaps=false; textSize=10f; isEnabled=i <= ((active()?.completedStep ?: -1)+1); setOnClickListener { page=i; render() } },LinearLayout.LayoutParams(0,-2,1f)) }
+        listOf("研究目标","来源搜集","证据核验","分析评估","研究报告").forEachIndexed { i,n -> val b=Button(this).apply { text=n; isAllCaps=false; textSize=10f; setOnClickListener { page=i; render() } }; navButtons.add(b); nav.addView(b,LinearLayout.LayoutParams(0,-2,1f)) }
         root.addView(nav)
         status=txt("本地研究库 · 来源来自项目已配置的 RSS/API 清单",11,false,0xFF607184.toInt()); status.setPadding(dp(12),dp(6),dp(12),dp(6)); root.addView(status)
         val sc=ScrollView(this); body=LinearLayout(this).apply { orientation=1; setPadding(dp(14),dp(6),dp(14),dp(24)) }; sc.addView(body); root.addView(sc,LinearLayout.LayoutParams(-1,0,1f)); setContentView(root)
     }
-    private fun render() { body.removeAllViews(); when(page){0->targetPage();1->collectPage();2->verifyPage();3->analysisPage();else->reportPage()} }
+    private fun render() { val t=active(); navButtons.forEachIndexed { i,b -> val done=i <= (t?.completedStep ?: -1); b.text=(if(done) "✓ " else "")+listOf("研究目标","来源搜集","证据核验","分析评估","研究报告")[i]; b.isEnabled=i <= ((t?.completedStep ?: -1)+1) }; body.removeAllViews(); when(page){0->targetPage();1->collectPage();2->verifyPage();3->analysisPage();else->reportPage()} }
     private fun active()=if(selected in tasks.indices) tasks[selected] else null
     private fun targetPage() {
         heading("建立研究任务")
@@ -165,7 +166,7 @@ class ResearchActivity: Activity() {
             c.addView(note); c.addView(Button(this).apply{text="保存核验说明";isAllCaps=false;setOnClickListener{e.note=note.text.toString();save();toast("已保存")}})
             body.addView(c); spacer()
         }
-        button(if(t.verificationReviewed) "进入分析评估 →" else "完成本轮证据核验，进入分析 →") { t.verificationReviewed=true; t.completedStep=maxOf(t.completedStep,2); save(); page=3; render() }
+        button(if(t.verificationReviewed) "进入分析评估 →" else "完成本轮证据核验，进入分析 →") { if(t.evidence.isEmpty()){toast("当前没有证据，无法完成核验步骤");return@button}; t.verificationReviewed=true; t.completedStep=maxOf(t.completedStep,2); save(); page=3; render() }
     }
     private fun analysisPage() {
         val t=active()?:run{empty("请先建立研究目标");return}; heading("分析与初步评估")
