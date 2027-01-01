@@ -78,6 +78,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("Strange News", "https://feeds.skynews.com/feeds/rss/strange.xml"),
     NewsFeed("CNN", "https://news.google.com/rss/search?q=when:24h+site:cnn.com+-intitle:sitemap+-site:cnn.com/business/calculators&hl=en-US&gl=US&ceid=US:en"),
     NewsFeed("ITV News（英国与国际新闻，网站限定 RSS）", "https://news.google.com/rss/search?q=site%3Aitv.com%2Fnews+when%3A7d&hl=en-GB&gl=GB&ceid=GB%3Aen"),
+    NewsFeed("Channel 4 News（官方 RSS）", "https://www.channel4.com/news/feed"),
     NewsFeed("Reuters (Google News)", "https://news.google.com/rss/search?q=site%3Areuters.com+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen"),
     NewsFeed("大陆委员会（官方新闻）", "https://www.mac.gov.tw/OpenData.aspx?SN=FB01D469347C76A7"),
     NewsFeed("聚焦中国（官方 RSS）", "https://chinafocus.news/rss.xml"),
