@@ -90,9 +90,9 @@ class ResearchActivity: Activity() {
         val t=active() ?: run { empty("请先建立研究目标"); return }
         heading("来源搜集 · 当前研究任务"); info(t.question)
         info("已配置来源：${NEWS_FEEDS.size} 个 RSS / Atom / API 入口。搜集时按研究目标匹配来源名称和报道内容；不相关来源不会作为证据。")
-        info("来源选择规则：自动优先匹配目标词与来源名称；也可选择全部已配置来源扩大搜集。")
+        info("来源选择规则：按研究目标匹配来源；扩大范围只增加来源数量，不取消报道内容与研究问题的相关性筛选。")
         button(if(running) "正在搜集…" else "按研究目标搜集相关来源") { collect(false) }
-        button("扩大范围：搜集全部已配置来源") { collect(true) }
+        button("扩大来源范围（仍按研究问题筛选）") { collect(true) }
         info("本次任务证据：${t.evidence.size} 条 · 涉及来源：${t.evidence.map{it.source}.distinct().size} 个")
         t.evidence.sortedByDescending{it.date}.take(15).forEach { card(it.title,"${it.source} · ${it.date}\n${it.summary.take(220)}") { open(it.url) } }
         button(if(t.collected) "完成搜集，进入证据核验 →" else "先完成一次成功的来源搜集") { if(!t.collected){toast("请先完成来源搜集，至少一个来源成功");return@button}; t.completedStep=maxOf(t.completedStep,1); t.verificationReviewed=false; save(); page=2; render() }
@@ -100,13 +100,22 @@ class ResearchActivity: Activity() {
     private fun collect(all:Boolean) {
         val t=active() ?: return
         if(running) return
-        running=true; t.collected=false; t.verificationReviewed=false; t.completedStep=minOf(t.completedStep,0); save(); status.text="正在连接来源并并行搜集…"; render()
+        running=true
+        t.collected=false; t.verificationReviewed=false; t.completedStep=minOf(t.completedStep,0)
+        t.assessment=""; t.gaps=""; t.indicators=""
+        t.evidence.forEach { it.status="待核验"; it.note="" }
         val terms=extractTerms(t.question+" "+t.scope)
         val feeds=if(all) NEWS_FEEDS else NEWS_FEEDS.filter { f ->
             val n=f.name.lowercase(Locale.ROOT)
-            terms.any{n.contains(it)} || relevantFeed(n,t.question)
+            relevantFeed(n,t.question) || terms.any { term -> term.length>=3 && n.contains(term.lowercase(Locale.ROOT)) }
         }
-        val chosen=if(feeds.isEmpty()) NEWS_FEEDS else feeds
+        if(feeds.isEmpty()) {
+            running=false; status.text="没有找到与研究目标匹配的已配置来源"
+            toast("没有匹配来源。请检查研究目标，或选择扩大来源范围")
+            save(); render(); return
+        }
+        val chosen=feeds
+        save(); status.text="正在连接来源并并行搜集…"; render()
         val done=AtomicInteger(0); val found=java.util.Collections.synchronizedList(mutableListOf<ResearchEvidence>())
         val failures=java.util.Collections.synchronizedList(mutableListOf<String>())
         chosen.forEach { feed -> pool.execute {
@@ -114,7 +123,7 @@ class ResearchActivity: Activity() {
                 val items=FeedRepository.downloadAndParse(feed)
                 items.forEach { item ->
                     val hay=(item.title+" "+item.summary).lowercase(Locale.ROOT)
-                    if(all || terms.any { hay.contains(it) }) {
+                    if(matchesResearch(hay,terms)) {
                         val date=if(item.publishedAt>0L) SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.ROOT).format(Date(item.publishedAt)) else ""
                         found.add(ResearchEvidence(item.title,item.sourceNames.joinToString(" · "),item.link,date,item.summary))
                     }
@@ -124,9 +133,13 @@ class ResearchActivity: Activity() {
             handler.post { if(!isFinishing) status.text="搜集进度：$n/${chosen.size} 个来源 · 命中 ${found.size} 条 · 失败 ${failures.size} 个" }
             if(n==chosen.size) handler.post {
                 val old=t.evidence.associateBy{it.url}
-                found.forEach{ if(!old.containsKey(it.url)) t.evidence.add(0,it) }
-                t.collected=failures.size < chosen.size; save(); running=false
-                status.text="搜集完成：新增 ${found.count{!old.containsKey(it.url)}} 条；来源成功 ${chosen.size-failures.size}/${chosen.size}；失败 ${failures.size}"
+                val seen=old.keys.toMutableSet()
+                var added=0
+                found.forEach { if(seen.add(it.url)) { t.evidence.add(0,it); added++ } }
+                val successful=chosen.size-failures.size
+                t.collected=successful>0 && t.evidence.isNotEmpty()
+                save(); running=false
+                status.text="搜集完成：新增 $added 条相关证据；来源成功 $successful/${chosen.size}；失败 ${failures.size}"
                 render()
             }
         } }
@@ -141,7 +154,14 @@ class ResearchActivity: Activity() {
             } else out.add(token)
         }
         listOf("台湾海峡","台海","军机","军舰","军事活动","两岸","东海","南海","乌克兰","俄罗斯","地震","制裁").forEach { if(value.contains(it)) out.add(it) }
-        return out.filter { it.length>=2 && it !in setOf("近期","周边","情况","相关","最新","活动","分析","调查") }
+        val stop=setOf("近期","周边","情况","相关","最新","活动","分析","调查","发生","进行","有关","方面","以及","对于","之后","之前","一个","这个","那个","目前","最近","是否","为什么","如何","哪些","什么","在于","的")
+        return out.filter { it.length>=2 && it !in stop }
+    }
+    private fun matchesResearch(text:String, terms:List<String>):Boolean {
+        if(terms.isEmpty()) return false
+        val matched=terms.count { term -> text.contains(term.lowercase(Locale.ROOT)) }
+        val threshold=if(terms.size<=1) 1 else 2
+        return matched>=threshold
     }
     private fun relevantFeed(name:String,q:String):Boolean {
         val s=q.lowercase(Locale.ROOT)
@@ -156,13 +176,13 @@ class ResearchActivity: Activity() {
     }
     private fun verifyPage() {
         val t=active()?:run{empty("请先建立研究目标");return}; heading("证据核验 · ${t.evidence.size} 条")
-        info("每条证据都直接来自搜集阶段的来源链接。状态由你根据原文和独立来源判断；系统不会把单一报道伪装成已证实事实。")
+        info("每条证据都保留原始来源链接。以下核验状态是人工记录，不是系统自动核验；标记独立来源印证前，必须实际检查另一家独立来源，并把链接和依据写入核验说明。")
         t.evidence.forEach { e ->
             val c=LinearLayout(this).apply{orientation=1;setPadding(dp(10),dp(8),dp(10),dp(8));setBackgroundColor(-1)}
             c.addView(txt(e.title,14,true,0xFF24364A.toInt())); c.addView(txt("${e.source} · ${e.date}",10,false,0xFF65778A.toInt()))
             c.addView(txt(e.summary.take(300),12,false,0xFF34465A.toInt()))
             c.addView(Button(this).apply{text="打开原始来源";isAllCaps=false;setOnClickListener{open(e.url)}})
-            c.addView(Button(this).apply{text="核验状态：${e.status}（点击切换）";isAllCaps=false;setOnClickListener{e.status=when(e.status){"待核验"->"独立来源印证";"独立来源印证"->"存在冲突";"存在冲突"->"无法确认";else->"待核验"};save();render()}})
+            c.addView(Button(this).apply{text="人工核验标记：${e.status}（点击切换）";isAllCaps=false;setOnClickListener{ e.status=when(e.status){"待核验"->"独立来源印证";"独立来源印证"->"存在冲突";"存在冲突"->"无法确认";else->"待核验"}; t.verificationReviewed=false; t.completedStep=minOf(t.completedStep,1); t.assessment=""; t.gaps=""; t.indicators=""; save();render() }})
             val note=EditText(this).apply{hint="核验依据 / 第二来源链接 / 矛盾点";setText(e.note);minLines=2}
             c.addView(note); c.addView(Button(this).apply{text="保存核验说明";isAllCaps=false;setOnClickListener{e.note=note.text.toString();save();toast("已保存")}})
             body.addView(c); spacer()
@@ -170,7 +190,9 @@ class ResearchActivity: Activity() {
         button(if(t.verificationReviewed) "进入分析评估 →" else "完成本轮证据核验，进入分析 →") { if(t.evidence.isEmpty()){toast("当前没有证据，无法完成核验步骤");return@button}; val pending=t.evidence.count{it.status=="待核验"}; if(pending>0){toast("还有 $pending 条证据未标记核验结果，请逐条处理");return@button}; t.verificationReviewed=true; t.completedStep=maxOf(t.completedStep,2); save(); page=3; render() }
     }
     private fun analysisPage() {
-        val t=active()?:run{empty("请先建立研究目标");return}; heading("分析与初步评估")
+        val t=active()?:run{empty("请先建立研究目标");return}
+        if(!t.collected || !t.verificationReviewed || t.evidence.isEmpty()) { empty("分析阶段尚未收到已完成核验的证据。请先完成来源搜集和逐条人工核验。"); return }
+        heading("分析与初步评估")
         val corroborated=t.evidence.count{it.status=="独立来源印证"}; val conflict=t.evidence.count{it.status=="存在冲突"}
         val sources=t.evidence.map{it.source}.distinct().size
         info("搜集命中：${t.evidence.size} 条；来源覆盖：${sources} 个；独立印证标记：${corroborated} 条；存在冲突：${conflict} 条；待核验：${t.evidence.count{it.status=="待核验"}} 条。")
@@ -181,7 +203,9 @@ class ResearchActivity: Activity() {
         button("保存分析并进入报告 →"){if(a.text.toString().isBlank()){toast("请先填写分析判断，再进入报告");return@button};t.assessment=a.text.toString();t.gaps=g.text.toString();t.indicators=n.text.toString();t.completedStep=maxOf(t.completedStep,3);save();page=4;render()}
     }
     private fun reportPage() {
-        val t=active()?:run{empty("请先建立研究目标");return}; heading("研究报告")
+        val t=active()?:run{empty("请先建立研究目标");return}
+        if(t.completedStep<3 || t.assessment.isBlank()) { empty("报告阶段尚未收到已保存的分析判断。请先完成分析评估。"); return }
+        heading("研究报告")
         val report=buildString {
             append("ATLAS OSINT 研究报告\n生成时间：").append(SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.getDefault()).format(Date())).append("\n\n")
             append("一、研究问题\n").append(t.question).append("\n研究范围：").append(t.scope).append("\n\n")
@@ -197,7 +221,9 @@ class ResearchActivity: Activity() {
         button("返回分析评估"){page=3;render()}
     }
     private fun followUpPage() {
-        val t=active()?:run{empty("请先建立研究目标");return}; heading("后续跟踪与新需求")
+        val t=active()?:run{empty("请先建立研究目标");return}
+        if(t.completedStep<4) { empty("后续跟踪尚未收到已完成的研究报告。请先完成报告。"); return }
+        heading("后续跟踪与新需求")
         info("上一轮研究：${t.question}")
         info("尚未解决的信息缺口：${t.gaps.ifBlank{"未记录"}}")
         info("建议持续观察的指标：${t.indicators.ifBlank{"未记录"}}")
