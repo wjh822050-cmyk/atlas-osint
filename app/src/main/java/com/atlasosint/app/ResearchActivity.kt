@@ -148,7 +148,7 @@ class ResearchActivity: Activity() {
     }
     private fun extractTerms(value:String):List<String> {
         val out=linkedSetOf<String>()
-        Regex("[\\\\p{IsHan}]{2,}|[A-Za-z0-9]{2,}").findAll(value.lowercase(Locale.ROOT)).forEach { m ->
+        Regex("[\\p{IsHan}]{2,}|[A-Za-z0-9]{2,}").findAll(value.lowercase(Locale.ROOT)).forEach { m ->
             val token=m.value
             if(token.first().code in 0x4e00..0x9fff) {
                 if(token.length<=6) out.add(token)
