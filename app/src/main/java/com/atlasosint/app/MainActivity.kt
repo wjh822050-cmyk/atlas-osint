@@ -187,7 +187,9 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("华尔街日报 The Wall Street Journal（世界，官方 RSS）", "https://feeds.content.dowjones.io/public/rss/RSSWorldNews"),
     NewsFeed("华尔街日报 The Wall Street Journal（美国，官方 RSS）", "https://feeds.content.dowjones.io/public/rss/RSSUSnews"),
     NewsFeed("华尔街日报 The Wall Street Journal（美国商业，官方 RSS）", "https://feeds.content.dowjones.io/public/rss/WSJcomUSBusiness"),
-    NewsFeed("华尔街日报 The Wall Street Journal（市场，官方 RSS）", "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain"),
+    NewsFeed("卢森堡 RTL Today（头条，官方 RSS）", "https://today.rtl.lu/rss/feed/headlines.rss"),
+    NewsFeed("卢森堡 RTL Today（国际新闻，官方 RSS）", "https://today.rtl.lu/news/world.rss"),
+    NewsFeed("卢森堡 RTL Today（卢森堡本地新闻，官方 RSS）", "https://today.rtl.lu/news/luxembourg.rss"),
 )
 
 private data class NewsItem(
