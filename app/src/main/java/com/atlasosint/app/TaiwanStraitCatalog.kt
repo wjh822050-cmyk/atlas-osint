@@ -71,5 +71,6 @@ object TaiwanStraitCatalog {
         TaiwanSource("台湾陆委会：两岸贸易统计","六、经济、贸易与金融","https://www.mac.gov.tw/big5/data/CSESM/32.zip","政府公开统计 / 免费","ZIP档案","两岸经济统计月报历史资料；压缩包尚未接入自动解析，不能标记为实时接口。"),
         TaiwanSource("台湾海关：进口大陆及香港主要货品","六、经济、贸易与金融","https://openapi.mof.gov.tw/OAM/swagger-ui.html","政府开放API目录","OAS / API","可按商品分类查询进口统计；需先确定具体接口与参数，不把普通海关总额当成两岸贸易。"),
         TaiwanSource("台湾海关：进出口总额统计","六、经济、贸易与金融","https://opendata.customs.gov.tw/data/6053/csv.csv","政府开放数据 / 免费","CSV","全国进出口月度总额，仅作宏观背景；不直接代表两岸贸易。"),
+        TaiwanSource("半岛电视台 Al Jazeera English","十四、情报、信息与舆论","https://www.aljazeera.com/xml/rss/all.xml","官方公开 RSS / 免费","RSS 2.0","英文综合新闻 feed，覆盖国际政治、军事、外交、经济等；需按台海专题相关性筛选，保留原文链接与发布时间。"),
     )
 }
