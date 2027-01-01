@@ -1,34 +1,29 @@
 # ATLAS OSINT
 
-面向合法公开信息的情报工作流程平台。当前版本是 **IC 式 OSINT 流程空壳**，不是新闻阅读器，也不执行实际采集。
+ATLAS OSINT 是面向公开信息搜集与分析的 Android 应用。
 
-## 当前交付
+## 当前恢复版本
 
-应用内已预置完整的 8 阶段工作流程：
+本分支恢复空壳重置之前的原版应用代码，包括原有的 160 个来源入口，以及原有的手动刷新、并行采集、RSS / Atom / XML / JSON 解析和新闻时间线展示功能。
 
-1. 情报需求接收（Direction & Requirements）
-2. 需求分析与拆解（Requirements Analysis）
-3. 搜集计划与来源配置（Collection Planning）
-4. 公开信息采集（Collection）
-5. 处理与利用（Processing & Exploitation）
-6. 分析与研判（Analysis & Production）
-7. 情报产品与分发（Dissemination）
-8. 持续监测与反馈（Monitoring & Feedback）
+来源能否成功访问取决于各发布方当前的网络可用性、Feed/API 状态和访问限制；恢复配置不等于承诺每个来源始终可用。
 
-每个阶段都有目的、执行步骤、输入、预期产出和验收门槛。搜集规划还预置 11 类公开信息门类。
+## 使用方式
 
-## 空壳边界
+1. 安装并打开应用。
+2. 点击手动刷新开始采集。
+3. 查看刷新进度与来源状态。
+4. 查看按发布时间整理的新闻时间线，并可打开原始报道。
 
-- 已移除旧新闻来源目录、网络请求、RSS / Atom / 网页解析、采集进度、消息时间线和旧缓存。
-- 当前不接入任何来源、API、账号或外部数据服务。
-- 当前不执行自动评级、情报分析、后台刷新、消息保存或报告分发。
-- Manifest 不申请 INTERNET 权限，避免空壳版本发生网络访问。
-- 页面上的“未接入”是实际状态，不代表后台正在运行。
+本版本不加入大模型评级或 AI 分类。
 
-## 后续实现顺序
+## Android
 
-按工作流程逐步接入：先实现需求与任务结构，再做搜集计划和连接器框架，然后实现采集、处理、分析、产品和持续监测。每个阶段必须通过实际数据和可追溯证据验收，不能以页面可打开或 HTTP 200 作为成功标准。
+- Application ID: `com.atlasosint.app`
+- Minimum Android: API 26（Android 8.0）
+- Target SDK: 35
+- Version: 0.51.0（versionCode 54）
 
 ## Build
 
-GitHub Actions workflow：.github/workflows/android.yml。成功后生成 atlas-osint-ic-shell-debug.apk。
+GitHub Actions 会运行单元测试并构建 Debug APK，成功后上传 `atlas-osint-restored-debug` artifact。
