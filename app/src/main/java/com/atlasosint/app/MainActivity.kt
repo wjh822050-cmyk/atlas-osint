@@ -199,6 +199,7 @@ private val NEWS_FEEDS = listOf(
     NewsFeed("半岛电视台 Al Jazeera English（官方综合新闻 RSS）", "https://www.aljazeera.com/xml/rss/all.xml"),
     NewsFeed("安娜多鲁通讯社 Anadolu Agency（英文综合新闻，官方 RSS）", "https://www.aa.com.tr/en/rss/default?cat=live"),
     NewsFeed("WAFA 巴勒斯坦通讯社（英文新闻，Google News 站点限定 RSS）", "https://news.google.com/rss/search?q=site%3Aenglish.wafa.ps%2FPages%2FDetails+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen"),
+    NewsFeed("台湾国防部（官方新闻与区域动态，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Amnd.gov.tw%2Fnews%2F+when%3A7d&hl=zh-TW&gl=TW&ceid=TW%3Azh-Hant"),
 )
 
 private data class NewsItem(
