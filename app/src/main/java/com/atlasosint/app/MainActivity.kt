@@ -159,7 +159,7 @@ class MainActivity : Activity() {
                 item.addView(label(if (index == selectedTask) "当前任务" else "研究任务", true))
                 item.addView(label(task.question, false))
                 if (task.scope.isNotBlank()) item.addView(mutedLabel("范围：" + task.scope))
-                item.addView(mutedLabel("数据领域 \${task.domains.size} 项 · 证据 \${task.evidence.size} 条"))
+                item.addView(mutedLabel("数据领域 ${task.domains.size} 项 · 证据 ${task.evidence.size} 条"))
                 actionButtonInto(item, if (index == selectedTask) "继续此任务" else "切换到此任务") {
                     selectedTask = index
                     saveData()
@@ -227,16 +227,16 @@ class MainActivity : Activity() {
                 showPage("证据整理")
             }
         }
-        sectionText("本任务证据库（\${activeTask()!!.evidence.size}）")
+        sectionText("本任务证据库（${activeTask()!!.evidence.size}）")
         if (activeTask()!!.evidence.isEmpty()) {
             emptyCard("暂无证据", "添加报道、政府文件、数据记录或其他公开材料。每条证据都保留来源和事实内容。")
         } else {
             activeTask()!!.evidence.forEachIndexed { index, evidence ->
                 val item = card()
                 item.addView(label(evidence.title, true))
-                item.addView(mutedLabel("来源：\${evidence.source.ifBlank { "未填写" }} · 状态：\${evidence.status}"))
-                if (evidence.published.isNotBlank()) item.addView(mutedLabel("发布时间：\${evidence.published}"))
-                if (evidence.location.isNotBlank()) item.addView(mutedLabel("地点：\${evidence.location}"))
+                item.addView(mutedLabel("来源：${evidence.source.ifBlank { "未填写" }} · 状态：${evidence.status}"))
+                if (evidence.published.isNotBlank()) item.addView(mutedLabel("发布时间：${evidence.published}"))
+                if (evidence.location.isNotBlank()) item.addView(mutedLabel("地点：${evidence.location}"))
                 item.addView(label(evidence.fact, false))
                 if (evidence.url.isNotBlank()) item.addView(mutedLabel(evidence.url))
                 actionButtonInto(item, "删除这条证据") {
@@ -261,8 +261,8 @@ class MainActivity : Activity() {
             task.evidence.forEachIndexed { index, evidence ->
                 val item = card()
                 item.addView(label(evidence.title, true))
-                item.addView(mutedLabel("来源：\${evidence.source.ifBlank { "未填写" }}"))
-                item.addView(label("当前状态：\${evidence.status}", false))
+                item.addView(mutedLabel("来源：${evidence.source.ifBlank { "未填写" }}"))
+                item.addView(label("当前状态：${evidence.status}", false))
                 actionButtonInto(item, "切换核验状态") {
                     evidence.status = when (evidence.status) {
                         "待核验" -> "已获独立印证"
@@ -355,10 +355,10 @@ class MainActivity : Activity() {
         val task = activeTask() ?: return
         val lines = listOf(
             "研究任务：已建立",
-            "搜集范围：\${task.domains.size} 个领域",
-            "证据材料：\${task.evidence.size} 条",
-            "核验记录：\${task.evidence.count { it.verification.isNotBlank() }} 条",
-            "分析判断：\${if (task.assessment.isBlank()) "待填写" else "已填写"}",
+            "搜集范围：${task.domains.size} 个领域",
+            "证据材料：${task.evidence.size} 条",
+            "核验记录：${task.evidence.count { it.verification.isNotBlank() }} 条",
+            "分析判断：${if (task.assessment.isBlank()) "待填写" else "已填写"}",
             "报告：可随时预览和导出"
         )
         val box = card()
@@ -371,7 +371,7 @@ class MainActivity : Activity() {
         val box = card()
         box.addView(label("当前研究目标", true))
         box.addView(label(task.question, false))
-        if (task.scope.isNotBlank()) box.addView(mutedLabel("范围：\${task.scope}"))
+        if (task.scope.isNotBlank()) box.addView(mutedLabel("范围：${task.scope}"))
         body.addView(box)
     }
 
