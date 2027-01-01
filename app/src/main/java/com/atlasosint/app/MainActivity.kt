@@ -320,7 +320,7 @@ class MainActivity : Activity() {
             if (code !in 200..299) throw IllegalStateException("HTTP $code")
             val bytes = c.inputStream.use { it.readBytes() }
             var value = String(bytes, Charsets.UTF_8)
-            if (value.count { it == '\uFFFD' } > 2) value = String(bytes, Charset.forName("MS950"))
+            if (value.count { it == '\uFFFD' } > 2) value = String(bytes, Charset.forName("Big5"))
             return value
         } finally { c.disconnect() }
     }
@@ -452,7 +452,7 @@ class MainActivity : Activity() {
 
     private fun parseDate(value: String): Long {
         if (value.isBlank()) return 0L
-        val patterns = listOf("yyyy-MM-dd'T'HH:mm:ssXXX", "yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd")
+        val patterns = listOf("yyyy-MM-dd'T'HH:mm:ssXXX", "yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy/MM/dd", "yyyy/MM", "yyyy-MM", "yyyy年MM月", "yyyy-MM-dd")
         for (pattern in patterns) try {
             return SimpleDateFormat(pattern, Locale.US).apply { isLenient = true; timeZone = TimeZone.getTimeZone("GMT") }.parse(value)?.time ?: 0L
         } catch (_: Exception) {}
