@@ -3,6 +3,7 @@ package com.atlasosint.app
 internal data class NewsFeed(val name: String, val url: String)
 
 internal object NewsFeedCatalog {
+    private const val JIMU_API_URL = "https://yth.ctdsb.net/amc/client/listContentByColumn"
     val feeds: List<NewsFeed> = listOf(
     NewsFeed("极目新闻（官网实时新闻列表）", JIMU_API_URL),
     NewsFeed("中央社 CNA（政治，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/politics"),
