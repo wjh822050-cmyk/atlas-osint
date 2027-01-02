@@ -767,9 +767,9 @@ internal object NewsFeedCollector {
                     timestamp, feed.name, feed.category)
             }
             if (records.isEmpty()) throw IllegalStateException("台湾港口统计CSV未生成记录")
-            // Keep one year of all port-level monthly records; this preserves trend context
-            // without flooding the mobile timeline with decades of archived rows.
-            return records.sortedByDescending { it.publishedAt }.take(96)
+            // Keep the latest four months across port-level rows so historical statistics
+            // enrich the timeline without crowding out current event reporting.
+            return records.sortedByDescending { it.publishedAt }.take(32)
         } finally {
             connection.disconnect()
         }
