@@ -53,7 +53,7 @@ internal object NewsFeedCollector {
     private val hostLimits = ConcurrentHashMap<String, Semaphore>()
 
     fun collect(
-        onProgress: (completed: Int, total: Int, foundItems: Int, failedFeeds: Int) -> Unit = { _, _, _, _ -> }
+        onProgress: (batch: List<DataItem>, completed: Int, total: Int, foundItems: Int, failedFeeds: Int) -> Unit = { _, _, _, _, _ -> }
     ): NewsFeedCollectionResult {
         val feeds = NewsFeedCatalog.feeds
         val executor = Executors.newFixedThreadPool(GLOBAL_CONCURRENCY)
@@ -77,13 +77,15 @@ internal object NewsFeedCollector {
             repeat(feeds.size) {
                 val outcome = completion.take().get()
                 completed++
+                var batch = emptyList<DataItem>()
                 if (outcome.error == null) {
                     successful++
                     allItems.addAll(outcome.items)
+                    batch = outcome.items.map { toDataItem(it) }
                 } else {
                     failures.add(outcome.feed.name + "：" + outcome.error)
                 }
-                onProgress(completed, feeds.size, allItems.size, failures.size)
+                onProgress(batch, completed, feeds.size, allItems.size, failures.size)
             }
         } finally {
             executor.shutdownNow()
@@ -101,32 +103,34 @@ internal object NewsFeedCollector {
             .sortedByDescending { it.publishedAt }
             .take(250)
 
-        val data = merged.map { item ->
-            val canonical = normalizeLink(item.link)
-            val summary = item.summary
-                .replace(Regex("\\s+"), " ")
-                .take(MAX_SUMMARY_CHARS)
-            DataItem(
-                id = "news:" + sha256(canonical).take(32),
-                title = item.title.take(240),
-                domain = "新闻资讯",
-                source = item.source,
-                url = item.link,
-                observedAt = item.publishedAt,
-                detail = summary.ifBlank { "来源未提供摘要；请打开原文核验。" },
-                quality = if (item.source.contains("Google News") || item.source.contains("RSSHub")) {
-                    "RSS/Atom聚合入口；保留原文链接，需回查发布机构"
-                } else {
-                    "公开RSS/Atom或发布方公开接口；标题、摘要和时间来自来源响应"
-                }
-            )
-        }
+        val data = merged.map { toDataItem(it) }
 
         return NewsFeedCollectionResult(
             items = data,
             successfulFeeds = successful,
             failedFeeds = failures.size,
             failureSamples = failures.take(6)
+        )
+    }
+
+    private fun toDataItem(item: ParsedNews): DataItem {
+        val canonical = normalizeLink(item.link)
+        val summary = item.summary
+            .replace(Regex("\\s+"), " ")
+            .take(MAX_SUMMARY_CHARS)
+        return DataItem(
+            id = "news:" + sha256(canonical).take(32),
+            title = item.title.take(240),
+            domain = "新闻资讯",
+            source = item.source,
+            url = item.link,
+            observedAt = item.publishedAt,
+            detail = summary.ifBlank { "来源未提供摘要；请打开原文核验。" },
+            quality = if (item.source.contains("Google News") || item.source.contains("RSSHub")) {
+                "RSS/Atom聚合入口；保留原文链接，需回查发布机构"
+            } else {
+                "公开RSS/Atom或发布方公开接口；标题、摘要和时间来自来源响应"
+            }
         )
     }
 
