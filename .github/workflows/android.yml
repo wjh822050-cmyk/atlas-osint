@@ -50,7 +50,7 @@ jobs:
           test -s "$APK"
           mkdir -p dist
           cp "$APK" dist/atlas-reader-0.56.0.apk
-          sha256sum dist/atlas-osint-taiwan-strait-verified-data.apk | tee dist/SHA256SUMS.txt
+          sha256sum dist/atlas-reader-0.56.0.apk | tee dist/SHA256SUMS.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
