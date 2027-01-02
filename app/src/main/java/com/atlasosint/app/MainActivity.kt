@@ -68,23 +68,13 @@ class MainActivity : Activity() {
         setBackgroundColor(0xFFF3F6F9.toInt())
     }
 
-    private fun home() {
-        root = page()
-        root.addView(text("ATLAS OSINT", 23f, true))
-        root.addView(text("目标驱动的公开数据搜集与核验", 12f, false, 0xFF738195.toInt()))
-        root.addView(text("台海局势  ›", 21f, true, 0xFF145A86.toInt()).apply {
-            setPadding(dp(16), dp(18), dp(16), dp(18))
-            setBackgroundColor(-1)
-            setOnClickListener { target() }
-        })
-        root.addView(text("覆盖18个关联领域。只把有明确来源、观测时间和统计口径的数据作为事实记录。"))
-        setContentView(root)
-    }
-
     private fun target() {
         root = page()
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        bar.addView(text("‹  台海局势", 21f, true).apply { setOnClickListener { home() } }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        bar.addView(text("ATLAS OSINT", 22f, true), LinearLayout.LayoutParams(0, dp(48), 1f))
         refreshButton = Button(this).apply {
             text = "手动刷新"
             isAllCaps = false
@@ -92,46 +82,11 @@ class MainActivity : Activity() {
         }
         bar.addView(refreshButton)
         root.addView(bar)
-        status = text("数据保存在本机。打开应用后自动刷新一次；刷新时保留已有消息。")
+        status = text("正在准备时间线…")
         root.addView(status)
-        root.addView(text("一、新闻消息时间线（${NewsFeedCatalog.feeds.size}个来源）", 16f, true))
-        root.addView(text("RSS / Atom / 官方公开列表；自动去重、按发布时间倒序，点击消息可查看原文。", 11f, false, 0xFF66758A.toInt()))
+        root.addView(text("情报时间线", 17f, true))
         timeline = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(timeline)
-        root.addView(text("二、结构化观测数据", 16f, true))
-        root.addView(text("只有实际解析出字段和值才进入数据时间线；HTTP 200 或网页响应本身不算数据。", 11f, false, 0xFF66758A.toInt()))
-        root.addView(text("三、18个关联领域", 16f, true))
-        TaiwanStraitCatalog.domains.forEach { domain ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(7), dp(10), dp(7))
-                setBackgroundColor(-1)
-            }
-            card.addView(text(domain.name, 14f, true))
-            val detail = text(domain.indicators.joinToString(" · "), 11f, false, 0xFF536477.toInt())
-            detail.visibility = android.view.View.GONE
-            card.addView(detail)
-            card.addView(text(domain.boundary, 10f, false, 0xFF738195.toInt()))
-            card.setOnClickListener {
-                detail.visibility = if (detail.visibility == android.view.View.VISIBLE) android.view.View.GONE else android.view.View.VISIBLE
-            }
-            root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-        }
-        root.addView(text("四、公开数据源与接入边界", 16f, true))
-        TaiwanStraitCatalog.sources.forEach { source ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(9), dp(6), dp(9), dp(6))
-                setBackgroundColor(-1)
-                setOnClickListener {
-                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.url))) } catch (_: Exception) {}
-                }
-            }
-            card.addView(text(source.name, 12f, true))
-            card.addView(text(source.domain + " · " + source.access + " · " + source.method, 10f, false, 0xFF356B91.toInt()))
-            card.addView(text(source.note, 10f, false, 0xFF66758A.toInt()))
-            root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
-        }
         val scroll = ScrollView(this)
         scroll.addView(root)
         setContentView(scroll)
