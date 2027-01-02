@@ -191,17 +191,15 @@ internal object NewsFeedCollector {
                                 val href = parser.getAttributeValue(null, "href")
                                     ?: parser.getAttributeValue("http://www.w3.org/1999/xlink", "href")
                                 val rel = parser.getAttributeValue(null, "rel")
-                                if (!href.isNullOrBlank() && (rel.isNullOrBlank() || rel == "alternate")) {
-                                    link = href.trim()
-                                } else if (href.isNullOrBlank()) {
-                                    val textValue = parser.nextText().trim()
-                                    if (textValue.startsWith("http")) link = textValue
+                                if (!href.isNullOrBlank()) {
+                                    if (rel.isNullOrBlank() || rel == "alternate") link = href.trim()
                                 } else {
-                                    parser.nextText()
+                                    val textValue = readElementText(parser).trim()
+                                    if (textValue.startsWith("http")) link = textValue
                                 }
                             }
                             "description", "summary", "content", "encoded" -> {
-                                val value = parser.nextText().trim()
+                                val value = readElementText(parser).trim()
                                 if (summary.isBlank() || value.length > summary.length) summary = value
                             }
                             "pubdate", "published", "updated", "date", "issued" -> {
@@ -224,6 +222,20 @@ internal object NewsFeedCollector {
         }
         if (result.isEmpty()) throw IllegalStateException("响应未解析出RSS/Atom新闻条目")
         return result
+    }
+
+    private fun readElementText(parser: XmlPullParser): String {
+        val elementDepth = parser.depth
+        val value = StringBuilder()
+        var event = parser.next()
+        while (!(event == XmlPullParser.END_TAG && parser.depth == elementDepth)) {
+            if (event == XmlPullParser.END_DOCUMENT) break
+            if (event == XmlPullParser.TEXT || event == XmlPullParser.CDSECT || event == XmlPullParser.ENTITY_REF) {
+                value.append(parser.text)
+            }
+            event = parser.next()
+        }
+        return value.toString()
     }
 
     private fun downloadJimuNews(sourceName: String): List<ParsedNews> {
@@ -266,7 +278,7 @@ internal object NewsFeedCollector {
                         timeZone = TimeZone.getTimeZone("Asia/Shanghai")
                     }.parse(published)?.time ?: 0L
                 } catch (_: Exception) { 0L }
-                if (time in 1 until cutoff) continue
+                if (time < cutoff) continue
                 val contentId = item.optLong("contentId")
                 val channelId = item.optInt("channelId", 1476)
                 val month = created.take(7).replace("-", "")
@@ -302,6 +314,8 @@ internal object NewsFeedCollector {
             "yyyy-MM-dd'T'HH:mm:ssXXX",
             "yyyy-MM-dd'T'HH:mm:ss'Z'",
             "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ss",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS",
             "yyyy-MM-dd HH:mm:ss",
             "yyyy-MM-dd"
         )
