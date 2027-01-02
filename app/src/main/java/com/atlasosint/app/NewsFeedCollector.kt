@@ -50,6 +50,7 @@ internal object NewsFeedCollector {
     private const val READ_TIMEOUT_MS = 8_000
     private const val MAX_ITEMS_PER_FEED = 80
     private const val MAX_SUMMARY_CHARS = 900
+    private val STRUCTURED_CATEGORIES = setOf("港口船舶动态", "海底电缆与通信韧性", "能源供应与天然气依赖")
 
     private val hostLimits = ConcurrentHashMap<String, Semaphore>()
 
@@ -95,7 +96,7 @@ internal object NewsFeedCollector {
         val merged = allItems
             .filter { it.title.isNotBlank() && it.link.startsWith("http") }
             .groupBy {
-                if (it.category == "港口船舶动态") {
+                if (it.category in STRUCTURED_CATEGORIES) {
                     it.link + "|" + it.title + "|" + it.publishedAt
                 } else {
                     normalizeLink(it.link)
@@ -125,13 +126,15 @@ internal object NewsFeedCollector {
         val summary = item.summary
             .let { Html.fromHtml(it, Html.FROM_HTML_MODE_COMPACT).toString().replace(Regex("\\s+"), " ").trim() }
             .take(MAX_SUMMARY_CHARS)
-        val stableId = if (item.category == "港口船舶动态") {
+        val stableId = if (item.category in STRUCTURED_CATEGORIES) {
             sha256(canonical + "|" + item.title + "|" + item.publishedAt)
         } else {
             sha256(canonical)
         }
         val quality = when (item.category) {
             "港口船舶动态" -> "台湾港务公司公开港口进出记录；不是完整AIS航迹，也不能单凭船型推断军事身份。"
+            "海底电缆与通信韧性" -> "台湾数位发展部公开海缆故障清单；故障与预计修复状态以官方最新页面为准。"
+            "能源供应与天然气依赖" -> "台湾能源署月度天然气供需统计；不是实时库存或剩余可用天数。"
             "解放军军机与舰艇活动" -> "台湾国防部每日公开动态公告；具体统计口径以原始公告为准。"
             else -> "公开来源条目；标题、摘要和发布时间来自发布源响应，判断时应回查原文。"
         }
@@ -151,6 +154,8 @@ internal object NewsFeedCollector {
         when (feed.type) {
             NewsFeedType.TAIWAN_MND_PLA_HTML -> return downloadMndPlaActivity(feed)
             NewsFeedType.TAIWAN_PORT_XML -> return downloadPortXml(feed)
+            NewsFeedType.TAIWAN_CABLE_HTML -> return downloadCableStatus(feed)
+            NewsFeedType.TAIWAN_ENERGY_CSV -> return downloadEnergyCsv(feed)
             NewsFeedType.RSS_ATOM -> Unit
         }
         if (feed.url.contains("yth.ctdsb.net/amc/client/listContentByColumn")) {
@@ -431,6 +436,170 @@ internal object NewsFeedCollector {
                 isLenient = false
                 timeZone = TimeZone.getTimeZone("Asia/Taipei")
             }.parse(value)?.time ?: 0L
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+
+    private fun downloadCableStatus(feed: NewsFeed): List<ParsedNews> {
+        val connection = (URL(feed.url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            useCaches = false
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "ATLAS-OSINT/0.58 Android Public Data Collector")
+            setRequestProperty("Accept", "text/html,application/xhtml+xml")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("台湾海缆状态 HTTP $code")
+            val html = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val rowPattern = Regex("""<tr\b[^>]*>(.*?)</tr>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+            val cellPattern = Regex("""<td\b[^>]*>(.*?)</td>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+            val results = mutableListOf<ParsedNews>()
+            var currentCable = ""
+            rowPattern.findAll(html).forEach { row ->
+                val cells = cellPattern.findAll(row.groupValues[1]).map { cleanFeedText(it.groupValues[1]) }.toList()
+                val eventDate: String
+                val fault: String
+                val route: String
+                val repair: String
+                if (cells.size >= 6) {
+                    currentCable = cells[1]
+                    eventDate = cells[2]
+                    fault = cells[3]
+                    route = cells[4]
+                    repair = cells[5]
+                } else if (cells.size == 4 && currentCable.isNotBlank()) {
+                    eventDate = cells[0]
+                    fault = cells[1]
+                    route = cells[2]
+                    repair = cells[3]
+                } else {
+                    return@forEach
+                }
+                if (currentCable.isBlank() || eventDate.isBlank() || fault.isBlank()) return@forEach
+                val title = "海缆故障｜" + currentCable + "｜" + eventDate
+                val summary = "障碍发生日期：" + eventDate +
+                    "；故障情形：" + fault +
+                    (if (route.isNotBlank()) "；替代路由：" + route else "") +
+                    (if (repair.isNotBlank()) "；预计修复/处置：" + repair else "") +
+                    "；状态页：" + feed.url
+                results.add(
+                    ParsedNews(
+                        title,
+                        feed.url,
+                        summary,
+                        parseRocSlashDate(eventDate),
+                        feed.name,
+                        feed.category
+                    )
+                )
+            }
+            if (results.isEmpty()) throw IllegalStateException("台湾数位发展部海缆故障表未解析出记录")
+            return results
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun downloadEnergyCsv(feed: NewsFeed): List<ParsedNews> {
+        val connection = (URL(feed.url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            useCaches = false
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "ATLAS-OSINT/0.58 Android Public Data Collector")
+            setRequestProperty("Accept", "text/csv,text/plain,*/*")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("台湾能源统计 CSV HTTP $code")
+            val lines = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readLines() }
+            if (lines.size < 2) throw IllegalStateException("天然气供需CSV没有数据行")
+            val headers = parseCsvLine(lines.first().removePrefix("\uFEFF")).map { it.trim() }
+            fun column(name: String): Int {
+                val index = headers.indexOf(name)
+                if (index < 0) throw IllegalStateException("天然气CSV缺少字段：" + name)
+                return index
+            }
+            val dateIndex = column("日期(年/月)")
+            val unitIndex = column("單位").let { if (it >= 0) it else column("单位") }
+            val supplyIndex = column("天然氣供給_合計(數值)")
+            val domesticIndex = column("天然氣供給_自產量(數值)")
+            val importIndex = column("天然氣供給_進口量(數值)")
+            val consumptionIndex = column("天然氣消費_合計(數值)")
+            val records = mutableListOf<ParsedNews>()
+            lines.drop(1).forEach { line ->
+                if (line.isBlank()) return@forEach
+                val fields = parseCsvLine(line)
+                val month = fields.getOrNull(dateIndex).orEmpty().trim()
+                if (!month.matches(Regex("""\d{6}"""))) return@forEach
+                val yearMonth = month.substring(0, 4) + "-" + month.substring(4, 6)
+                val unit = fields.getOrNull(unitIndex).orEmpty().ifBlank { "千立方公尺" }
+                val supply = fields.getOrNull(supplyIndex).orEmpty()
+                val domestic = fields.getOrNull(domesticIndex).orEmpty()
+                val imported = fields.getOrNull(importIndex).orEmpty()
+                val consumption = fields.getOrNull(consumptionIndex).orEmpty()
+                val title = "台湾天然气供需｜" + yearMonth
+                val summary = "天然气供给合计：" + supply + " " + unit +
+                    "；进口量：" + imported + " " + unit +
+                    "；自产品：" + domestic + " " + unit +
+                    "；消费合计：" + consumption + " " + unit
+                val timestamp = try {
+                    SimpleDateFormat("yyyy-MM", Locale.US).apply {
+                        isLenient = false
+                        timeZone = TimeZone.getTimeZone("Asia/Taipei")
+                    }.parse(yearMonth)?.time ?: 0L
+                } catch (_: Exception) { 0L }
+                records.add(ParsedNews(title, feed.url, summary, timestamp, feed.name, feed.category))
+            }
+            if (records.isEmpty()) throw IllegalStateException("天然气CSV未解析出有效月份")
+            return records.sortedByDescending { it.publishedAt }.take(36)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun parseCsvLine(line: String): List<String> {
+        val fields = mutableListOf<String>()
+        val value = StringBuilder()
+        var quoted = false
+        var index = 0
+        while (index < line.length) {
+            val character = line[index]
+            when {
+                character == '"' && quoted && index + 1 < line.length && line[index + 1] == '"' -> {
+                    value.append('"')
+                    index++
+                }
+                character == '"' -> quoted = !quoted
+                character == ',' && !quoted -> {
+                    fields.add(value.toString())
+                    value.setLength(0)
+                }
+                else -> value.append(character)
+            }
+            index++
+        }
+        fields.add(value.toString())
+        return fields
+    }
+
+    private fun parseRocSlashDate(value: String): Long {
+        val parts = value.trim().split("/")
+        if (parts.size != 3) return 0L
+        return try {
+            val year = parts[0].toInt() + 1911
+            val month = parts[1].toInt()
+            val day = parts[2].toInt()
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                isLenient = false
+                timeZone = TimeZone.getTimeZone("Asia/Taipei")
+            }.parse("%04d-%02d-%02d".format(Locale.US, year, month, day))?.time ?: 0L
         } catch (_: Exception) {
             0L
         }
