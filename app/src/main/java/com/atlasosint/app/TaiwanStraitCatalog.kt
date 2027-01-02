@@ -72,5 +72,7 @@ object TaiwanStraitCatalog {
         TaiwanSource("台湾陆委会：两岸贸易统计","六、经济、贸易与金融","https://www.mac.gov.tw/big5/data/CSESM/32.zip","政府公开统计 / 免费","ZIP档案","两岸经济统计月报历史资料；压缩包尚未接入自动解析，不能标记为实时接口。"),
         TaiwanSource("台湾海关：进口大陆及香港主要货品","六、经济、贸易与金融","https://openapi.mof.gov.tw/OAM/swagger-ui.html","政府开放API目录","OAS / API","可按商品分类查询进口统计；需先确定具体接口与参数，不把普通海关总额当成两岸贸易。"),
         TaiwanSource("台湾海关：进出口总额统计","六、经济、贸易与金融","https://opendata.customs.gov.tw/data/6053/csv.csv","政府开放数据 / 免费","CSV","全国进出口月度总额，仅作宏观背景；不直接代表两岸贸易。"),
+        TaiwanSource("美国国防部 DVIDS：官方新闻 RSS","三、外交与国际关系","https://www.dvidshub.net/rss/news","公开 RSS / 免费","RSS 2.0","仅保留印太、台湾、日本、菲律宾、关岛、太平洋及相关演训关键词；新闻不是实时兵力位置。"),
+        TaiwanSource("CISA：工业控制系统安全公告 CSAF","九、通信与网络基础设施","https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/OT/white/changes.csv","公开数据 / 免费","CSV + CSAF JSON","解析最新公告的漏洞编号、受影响行业和发布日期；属于漏洞暴露面基线，不代表发生了针对台湾的攻击。"),
     )
 }
