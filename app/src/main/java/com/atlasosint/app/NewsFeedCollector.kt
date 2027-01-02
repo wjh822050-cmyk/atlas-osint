@@ -51,7 +51,7 @@ internal object NewsFeedCollector {
     private const val READ_TIMEOUT_MS = 8_000
     private const val MAX_ITEMS_PER_FEED = 80
     private const val MAX_SUMMARY_CHARS = 900
-    private val STRUCTURED_CATEGORIES = setOf("港口船舶动态", "海底电缆与通信韧性", "能源供应与天然气依赖", "能源进口与燃料结构")
+    private val STRUCTURED_CATEGORIES = setOf("港口船舶动态", "港口吞吐与海运趋势", "港口吞吐与贸易物流", "海底电缆与通信韧性", "能源供应与天然气依赖", "能源进口与燃料结构")
 
     private val hostLimits = ConcurrentHashMap<String, Semaphore>()
 
@@ -159,6 +159,7 @@ internal object NewsFeedCollector {
             NewsFeedType.TAIWAN_CABLE_HTML -> return downloadCableStatus(feed)
             NewsFeedType.TAIWAN_ENERGY_CSV -> return downloadEnergyCsv(feed)
             NewsFeedType.TAIWAN_ENERGY_SUPPLY_CSV -> return downloadEnergySupplyCsv(feed)
+            NewsFeedType.TAIWAN_PORT_STATS_CSV, NewsFeedType.TAIWAN_CARGO_STATS_CSV -> return downloadTaiwanPortStatsCsv(feed)
             NewsFeedType.RSS_ATOM -> Unit
         }
         if (feed.url.contains("yth.ctdsb.net/amc/client/listContentByColumn")) {
@@ -713,6 +714,60 @@ internal object NewsFeedCollector {
             }
             if (records.isEmpty()) throw IllegalStateException("能源供给CSV未解析出有效月份")
             return records.sortedByDescending { it.publishedAt }.take(36)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun downloadTaiwanPortStatsCsv(feed: NewsFeed): List<ParsedNews> {
+        val connection = (URL(feed.url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            useCaches = false
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "ATLAS-OSINT/0.60 Android Public Data Collector")
+            setRequestProperty("Accept", "text/csv,text/plain,*/*")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("台湾港口统计 CSV HTTP $code")
+            val bytes = connection.inputStream.use { it.readBytes() }
+            val utf8 = String(bytes, Charsets.UTF_8)
+            val text = if (utf8.contains('\uFFFD')) String(bytes, Charset.forName("Big5")) else utf8
+            val lines = text.lineSequence().map { it.trimEnd('\r') }.filter { it.isNotBlank() }.toList()
+            if (lines.size < 2) throw IllegalStateException("台湾港口统计CSV没有数据行")
+            val headers = parseCsvLine(lines.first().removePrefix("\uFEFF")).map { it.trim() }
+            if (headers.size < 3) throw IllegalStateException("台湾港口统计CSV字段不足")
+            val rows = lines.drop(1).mapNotNull { line ->
+                val fields = parseCsvLine(line)
+                val month = fields.getOrNull(0).orEmpty().trim()
+                if (!month.matches(Regex("\\d{6}")) || fields.size < 3) null else fields
+            }
+            if (rows.isEmpty()) throw IllegalStateException("台湾港口统计CSV未解析出有效月份")
+            val records = rows.mapNotNull { fields ->
+                val month = fields[0].trim()
+                val port = fields.getOrNull(1).orEmpty().trim()
+                if (port.isBlank()) return@mapNotNull null
+                val yearMonth = month.substring(0, 4) + "-" + month.substring(4, 6)
+                val timestamp = try {
+                    SimpleDateFormat("yyyy-MM", Locale.US).apply {
+                        isLenient = false
+                        timeZone = TimeZone.getTimeZone("Asia/Taipei")
+                    }.parse(yearMonth)?.time ?: 0L
+                } catch (_: Exception) { 0L }
+                val detail = headers.zip(fields).drop(2)
+                    .filter { it.second.isNotBlank() }
+                    .joinToString("；") { it.first + "：" + it.second }
+                val title = (if (feed.type == NewsFeedType.TAIWAN_CARGO_STATS_CSV) "台湾港口货运量" else "台湾港口船舶艘次与吨位") +
+                    "｜" + yearMonth + "｜" + port
+                ParsedNews(title, feed.url, "统计月份：" + yearMonth + "；港口：" + port + "；" + detail,
+                    timestamp, feed.name, feed.category)
+            }
+            if (records.isEmpty()) throw IllegalStateException("台湾港口统计CSV未生成记录")
+            // Keep one year of all port-level monthly records; this preserves trend context
+            // without flooding the mobile timeline with decades of archived rows.
+            return records.sortedByDescending { it.publishedAt }.take(96)
         } finally {
             connection.disconnect()
         }
