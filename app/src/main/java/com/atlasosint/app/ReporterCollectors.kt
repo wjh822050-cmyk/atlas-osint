@@ -59,7 +59,7 @@ internal object ReporterCollectors {
             if (reports != null) for (i in 0 until reports.length()) reportIds.add(reports.optString(i))
             val sample = sampleProperties(features, 3)
             val detail = "日本统合幕僚监部公开报告经 The Reporter 结构化处理 · 轨迹要素：" + features.length() +
-                " · 报告编号：" + reports.joinToString(", ").ifBlank { "未提供" } +
+                " · 报告编号：" + reportIds.joinToString(", ").ifBlank { "未提供" } +
                 " · 样本：" + sample
             out.add(DataItem(
                 "reporter-japan:" + date, "日本防卫省公开舰机轨迹 · " + date,
