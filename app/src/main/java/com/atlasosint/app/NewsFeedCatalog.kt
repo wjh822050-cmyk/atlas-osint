@@ -47,9 +47,11 @@ internal object NewsFeedCatalog {
 
         // 台湾东部港口实时公开数据。此接口是港口进出记录，不是完整AIS航迹。
         NewsFeed("台湾港务公司｜花莲港船舶实际进港", "https://tpnet.twport.com.tw/IFAWeb/Reports/OpenData/GetOpenData?port=HUN&type=6", "港口船舶动态", NewsFeedType.TAIWAN_PORT_XML),
+        NewsFeed("台湾港务公司｜花莲港船舶实际出港", "https://tpnet.twport.com.tw/IFAWeb/Reports/OpenData/GetOpenData?port=HUN&type=7", "港口船舶动态", NewsFeedType.TAIWAN_PORT_XML),
         NewsFeed("台湾港务公司｜基隆港船舶实际进港", "https://tpnet.twport.com.tw/IFAWeb/Reports/OpenData/GetOpenData?port=KEL&type=6", "港口船舶动态", NewsFeedType.TAIWAN_PORT_XML),
         NewsFeed("台湾港务公司｜基隆港船舶实际出港", "https://tpnet.twport.com.tw/IFAWeb/Reports/OpenData/GetOpenData?port=KEL&type=7", "港口船舶动态", NewsFeedType.TAIWAN_PORT_XML),
         NewsFeed("台湾港务公司｜台中港船舶实际进港", "https://tpnet.twport.com.tw/IFAWeb/Reports/OpenData/GetOpenData?port=TXG&type=6", "港口船舶动态", NewsFeedType.TAIWAN_PORT_XML),
+        NewsFeed("台湾港务公司｜台中港船舶实际出港", "https://tpnet.twport.com.tw/IFAWeb/Reports/OpenData/GetOpenData?port=TXG&type=7", "港口船舶动态", NewsFeedType.TAIWAN_PORT_XML),
         NewsFeed("台湾港务公司｜高雄港船舶实际进港", "https://tpnet.twport.com.tw/IFAWeb/Reports/OpenData/GetOpenData?port=KHH&type=6", "港口船舶动态", NewsFeedType.TAIWAN_PORT_XML),
         NewsFeed("台湾港务公司｜高雄港船舶实际出港", "https://tpnet.twport.com.tw/IFAWeb/Reports/OpenData/GetOpenData?port=KHH&type=7", "港口船舶动态", NewsFeedType.TAIWAN_PORT_XML),
 
