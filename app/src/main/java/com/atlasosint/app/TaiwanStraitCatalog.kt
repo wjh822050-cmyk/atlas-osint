@@ -96,5 +96,14 @@ object TaiwanStraitCatalog {
 
         TaiwanSource("美国国防部 DVIDS：官方新闻 RSS","三、外交与国际关系","https://www.dvidshub.net/rss/news","公开 RSS / 免费","RSS 2.0","仅保留印太、台湾、日本、菲律宾、关岛、太平洋及相关演训关键词；新闻不是实时兵力位置。"),
         TaiwanSource("CISA：工业控制系统安全公告 CSAF","九、通信与网络基础设施","https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/OT/white/changes.csv","公开数据 / 免费","CSV + CSAF JSON","解析最新公告的漏洞编号、受影响行业和发布日期；属于漏洞暴露面基线，不代表发生了针对台湾的攻击。"),
+        TaiwanSource("AMTI：海南海上民兵船舶名录（已确认/疑似）","四、海上交通与航运","https://amti.csis.org/behind-the-curtain-an-update-on-hainans-maritime-militia","公开研究名录 / 免费阅读","网页表格 / 船名与MMSI","2024年更新海南籍已确认及疑似船舶名单；基于历史AIS与热点活动行为识别，不能外推为完整全国名录，也不能把疑似等级当成确认身份。"),
+        TaiwanSource("AMTI：菲律宾EDCA九处设施升级目录与卫星分析","三、外交与国际关系","https://amti.csis.org/more-than-meets-the-eye-philippine-upgrades-at-edca-sites","公开研究 / 免费","网页地图 / 设施项目","逐处记录EDCA设施已完成、进行中和计划中的升级，并结合卫星影像；资料基准较早，新增工程须以菲律宾及美方最新公告复核。"),
+        TaiwanSource("美国国会研究处：印太司令部兵力与基地概况","三、外交与国际关系","https://www.everycrsreport.com/reports/IF12604.html","公开政府研究报告 / 免费","网页 / PDF","汇总印太司令部责任区、驻军、军事设施及台湾相关政策背景；适合作为区域兵力基线，不是实时部署或舰机位置数据。"),
+        TaiwanSource("美国海运司令部：舰船编制与支援船资料","三、外交与国际关系","https://msc.usff.navy.mil/Ships/Ship-Inventory","美国海军官方公开资料","网页目录","列出海运司令部舰船类别和编制；用于识别补给、运输与预置船队，不能据此判断某艘船当前所在位置。"),
+        TaiwanSource("美国海运司令部远东区：区域后勤行动公告","三、外交与国际关系","https://msc.usff.navy.mil/Organization/Headquarters/MSC-Area-Commands/MSC-Far-East","美国海军官方公开公告","网页 / 新闻稿","补充西太平洋及远东海运、预置船和港口补给活动；公告有选择性和时间滞后，不能视为完整物流流量。"),
+        TaiwanSource("USAspending：美国国防部与海军合同支出 API","三、外交与国际关系","https://api.usaspending.gov/","美国政府开放 API / 免费","REST API / JSON","可按授标机构、承包商、时间和关键词检索公开合同及支出；用于观察后勤、运输、基地建设采购趋势，合同金额不等于实际交付或部署。"),
+        TaiwanSource("日本防卫省：防卫白皮书与西南方向部署背景","三、外交与国际关系","https://www.mod.go.jp/en/publ/w_paper/wp2024/DOJ2024_EN_Reference.pdf","官方公开报告 / 免费","PDF","提供日本防卫政策、组织和部署结构背景；年度文件不是实时基地状态，具体新部署须与统合幕僚监部新闻稿交叉核对。"),
+        TaiwanSource("日本统合幕僚监部：新闻发布与周边活动公告","三、外交与国际关系","https://www.mod.go.jp/js/press/index-en.html","官方公开公告 / 免费","网页 / PDF","包含日本周边空海活动、联合演训和防务公告；覆盖范围由官方公开披露决定，不构成完整态势图。"),
+        TaiwanSource("日本防卫研究所：台海周边中国空军基地部署卫星影像分析","一、军事与安全","https://www.nids.mod.go.jp/english/publication/commentary/pdf/commentary425e.pdf","官方研究机构公开报告 / 免费","PDF / 卫星影像分析","以公开卫星影像研究沿海机场与内陆枢纽的飞机部署；适合作为机场变化监测方法和历史基线，不是自动更新的机场监视数据。"),
     )
 }
