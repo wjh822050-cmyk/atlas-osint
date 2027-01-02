@@ -2,7 +2,7 @@ name: Android Taiwan Strait verified-data build
 
 on:
   push:
-    branches: [main, reset/empty-atlas-shell, feature/taiwan-strait-target-profile, feature/taiwan-strait-verified-data, feature/taiwan-strait-first-batch, feature/restore-news-and-refresh]
+    branches: [main, reset/empty-atlas-shell, feature/taiwan-strait-target-profile, feature/taiwan-strait-verified-data, feature/taiwan-strait-first-batch, feature/restore-news-and-refresh, cleanup/taiwan-strait-only]
   pull_request:
     branches: [main]
   workflow_dispatch:
