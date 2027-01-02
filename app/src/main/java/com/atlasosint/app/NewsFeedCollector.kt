@@ -50,7 +50,7 @@ internal object NewsFeedCollector {
     private const val READ_TIMEOUT_MS = 8_000
     private const val MAX_ITEMS_PER_FEED = 80
     private const val MAX_SUMMARY_CHARS = 900
-    private val STRUCTURED_CATEGORIES = setOf("港口船舶动态", "海底电缆与通信韧性", "能源供应与天然气依赖")
+    private val STRUCTURED_CATEGORIES = setOf("港口船舶动态", "海底电缆与通信韧性", "能源供应与天然气依赖", "能源进口与燃料结构")
 
     private val hostLimits = ConcurrentHashMap<String, Semaphore>()
 
@@ -135,6 +135,7 @@ internal object NewsFeedCollector {
             "港口船舶动态" -> "台湾港务公司公开港口进出记录；不是完整AIS航迹，也不能单凭船型推断军事身份。"
             "海底电缆与通信韧性" -> "台湾数位发展部公开海缆故障清单；故障与预计修复状态以官方最新页面为准。"
             "能源供应与天然气依赖" -> "台湾能源署月度天然气供需统计；不是实时库存或剩余可用天数。"
+            "能源进口与燃料结构" -> "台湾能源署月度能源供给统计；反映煤、油、天然气供给与进口构成，不是港口库存或实时可用天数。"
             "解放军军机与舰艇活动" -> "台湾国防部每日公开动态公告；具体统计口径以原始公告为准。"
             else -> "公开来源条目；标题、摘要和发布时间来自发布源响应，判断时应回查原文。"
         }
@@ -156,6 +157,7 @@ internal object NewsFeedCollector {
             NewsFeedType.TAIWAN_PORT_XML -> return downloadPortXml(feed)
             NewsFeedType.TAIWAN_CABLE_HTML -> return downloadCableStatus(feed)
             NewsFeedType.TAIWAN_ENERGY_CSV -> return downloadEnergyCsv(feed)
+            NewsFeedType.TAIWAN_ENERGY_SUPPLY_CSV -> return downloadEnergySupplyCsv(feed)
             NewsFeedType.RSS_ATOM -> Unit
         }
         if (feed.url.contains("yth.ctdsb.net/amc/client/listContentByColumn")) {
@@ -625,6 +627,80 @@ internal object NewsFeedCollector {
                 records.add(ParsedNews(title, feed.url, summary, timestamp, feed.name, feed.category))
             }
             if (records.isEmpty()) throw IllegalStateException("天然气CSV未解析出有效月份")
+            return records.sortedByDescending { it.publishedAt }.take(36)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+
+    private fun downloadEnergySupplyCsv(feed: NewsFeed): List<ParsedNews> {
+        val connection = (URL(feed.url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            useCaches = false
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "ATLAS-OSINT/0.58 Android Public Data Collector")
+            setRequestProperty("Accept", "text/csv,text/plain,*/*")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("台湾能源供给 CSV HTTP $code")
+            val lines = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readLines() }
+            if (lines.size < 2) throw IllegalStateException("能源供给CSV没有数据行")
+            val headers = parseCsvLine(lines.first().removePrefix("\uFEFF")).map { it.trim() }
+            fun column(name: String): Int {
+                val index = headers.indexOf(name)
+                if (index < 0) throw IllegalStateException("能源供给CSV缺少字段：" + name)
+                return index
+            }
+            val dateIndex = column("日期(年/月)")
+            val totalIndex = column("能源總供給(數值)")
+            val coalIndex = column("能源總供給_煤及煤產品(數值)")
+            val oilIndex = column("能源總供給_原油及石油產品(數值)")
+            val gasIndex = column("能源總供給_天然氣(數值)")
+            val importedIndex = column("進口能源_合計(數值)")
+            val importedCoalIndex = column("進口能源_煙煤-燃料煤(數值)")
+            val importedOilIndex = column("進口能源_原油(數值)")
+            val importedProductsIndex = column("進口能源_石油產品(數值)")
+            val importedLngIndex = column("進口能源_液化天然氣(數值)")
+            val records = mutableListOf<ParsedNews>()
+            lines.drop(1).forEach { line ->
+                if (line.isBlank()) return@forEach
+                val fields = parseCsvLine(line)
+                val month = fields.getOrNull(dateIndex).orEmpty().trim()
+                if (!month.matches(Regex("""\d{6}"""))) return@forEach
+                val yearMonth = month.substring(0, 4) + "-" + month.substring(4, 6)
+                val unit = fields.getOrNull(1).orEmpty().ifBlank { "千公噸油當量" }
+                fun value(index: Int) = fields.getOrNull(index).orEmpty()
+                val summary = "能源總供給：" + value(totalIndex) + " " + unit +
+                    "；煤及煤產品：" + value(coalIndex) +
+                    "；原油及石油產品：" + value(oilIndex) +
+                    "；天然氣：" + value(gasIndex) +
+                    "；進口能源合計：" + value(importedIndex) +
+                    "；進口燃料煤：" + value(importedCoalIndex) +
+                    "；進口原油：" + value(importedOilIndex) +
+                    "；進口石油產品：" + value(importedProductsIndex) +
+                    "；進口液化天然氣：" + value(importedLngIndex)
+                val timestamp = try {
+                    SimpleDateFormat("yyyy-MM", Locale.US).apply {
+                        isLenient = false
+                        timeZone = TimeZone.getTimeZone("Asia/Taipei")
+                    }.parse(yearMonth)?.time ?: 0L
+                } catch (_: Exception) { 0L }
+                records.add(
+                    ParsedNews(
+                        "台湾能源供给结构｜" + yearMonth,
+                        feed.url,
+                        summary,
+                        timestamp,
+                        feed.name,
+                        feed.category
+                    )
+                )
+            }
+            if (records.isEmpty()) throw IllegalStateException("能源供给CSV未解析出有效月份")
             return records.sortedByDescending { it.publishedAt }.take(36)
         } finally {
             connection.disconnect()

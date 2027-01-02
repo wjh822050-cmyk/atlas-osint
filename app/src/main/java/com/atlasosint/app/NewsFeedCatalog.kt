@@ -5,7 +5,8 @@ internal enum class NewsFeedType {
     TAIWAN_MND_PLA_HTML,
     TAIWAN_PORT_XML,
     TAIWAN_CABLE_HTML,
-    TAIWAN_ENERGY_CSV
+    TAIWAN_ENERGY_CSV,
+    TAIWAN_ENERGY_SUPPLY_CSV
 }
 
 internal data class NewsFeed(
@@ -56,6 +57,7 @@ internal object NewsFeedCatalog {
         NewsFeed("台湾数位发展部｜海底电缆故障状况", "https://moda.gov.tw/major-policies/subseacable/fault/1749", "海底电缆与通信韧性", NewsFeedType.TAIWAN_CABLE_HTML),
 
         // 台湾能源署：天然气月度供需CSV；这是供需统计，不是实时库存天数。
-        NewsFeed("台湾能源署｜天然气月度供需统计", "https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=135", "能源供应与天然气依赖", NewsFeedType.TAIWAN_ENERGY_CSV)
+        NewsFeed("台湾能源署｜天然气月度供需统计", "https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=135", "能源供应与天然气依赖", NewsFeedType.TAIWAN_ENERGY_CSV),
+        NewsFeed("台湾能源署｜煤炭、石油与LNG月度供给", "https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=27", "能源进口与燃料结构", NewsFeedType.TAIWAN_ENERGY_SUPPLY_CSV)
     )
 }
