@@ -114,10 +114,10 @@ object TaiwanStraitCatalog {
         TaiwanSource("美国国务院：对外军售国会通知","三、外交与国际关系","https://www.state.gov/arms-sales-congressional-notifications/","美国政府官方公告 / 免费","网页 / 国会通知","2026年起新对外军售国会通知转由国务院发布；可追踪对台军售批准和项目变化，不等于武器已交付或形成战备能力。"),
         TaiwanSource("美国国防安全合作局：历史主要军售公告","三、外交与国际关系","https://www.dsca.mil/press-media/major-arms-sales","美国政府官方公告 / 免费","网页 / 历史公告","用于回查历史对台军售通知；2026年后新通知转至国务院网站，需与合同签署、生产和交付信息分开记录。"),
 
-        TaiwanSource("The Reporter：日本防卫省每日舰机轨迹 API","一、军事与安全","https://pla-tracker.twreporter.org/api/v1/japan/days.json","公开 API / CC BY 4.0","JSON 索引 + GeoJSON","刷新时发现最新日期，只提取与台海区域相交的近日报告轨迹；属于官方公开报告的二次结构化数据，不是实时全量监视。"),
-        TaiwanSource("The Reporter：中国海警及演习相关民船每日 AIS API","四、海上交通与航运","https://pla-tracker.twreporter.org/api/v1/ships/index.json","公开 API / CC BY 4.0","JSON 索引 + GeoJSON","按索引动态选取最新日期，提取已识别船舶的前一日轨迹；不是全台海 AIS，也不能由船舶类型直接推断海上民兵身份。"),
-        TaiwanSource("The Reporter：海缆附近船舶每日轨迹 API","九、通信与网络基础设施","https://pla-tracker.twreporter.org/api/v1/submarinecable-ships/index.json","公开 API / CC BY 4.0","JSON 索引 + GeoJSON","按公开规则筛选海缆附近低速船舶；靠近海缆不等于破坏或蓄意行为，必须结合独立证据。"),
-        TaiwanSource("The Reporter：Sentinel-2 未匹配 AIS 检测 API","十、地理空间与卫星遥感","https://pla-tracker.twreporter.org/api/v1/darkships/index.json","公开 API / CC BY 4.0","JSON 索引 + GeoJSON","动态获取最新 Sentinel-2 检测文件；受云量、成像时段、分辨率及AIS匹配条件影响，不等于军用或违法船舶。"),
+        TaiwanSource("The Reporter：日本防卫省舰机轨迹历史索引 API","一、军事与安全","https://pla-tracker.twreporter.org/api/v1/japan/days.json","公开 API / CC BY 4.0","JSON 索引 + GeoJSON","刷新时动态发现索引中的最新日期；目前可用档案为历史公开报告轨迹，属于二次地理结构化数据，不是实时全量监视。"),
+        TaiwanSource("The Reporter：中国海警及演习相关民船 AIS 历史索引 API","四、海上交通与航运","https://pla-tracker.twreporter.org/api/v1/ships/index.json","公开 API / CC BY 4.0","JSON 索引 + GeoJSON","按索引动态选取最新可用日期，提取已识别船舶轨迹；数据可能滞后，不是全台海 AIS，也不能由船舶类型直接推断海上民兵身份。"),
+        TaiwanSource("The Reporter：海缆附近船舶轨迹历史索引 API","九、通信与网络基础设施","https://pla-tracker.twreporter.org/api/v1/submarinecable-ships/index.json","公开 API / CC BY 4.0","JSON 索引 + GeoJSON","按公开索引提供海缆附近低速船舶轨迹；最新可用日期可能滞后，靠近海缆不等于破坏或蓄意行为，必须结合独立证据。"),
+        TaiwanSource("The Reporter：卫星未匹配 AIS 船舶检测历史索引 API","十、地理空间与卫星遥感","https://pla-tracker.twreporter.org/api/v1/darkships/index.json","公开 API / CC BY 4.0","JSON 索引 + GeoJSON","动态获取最新可用卫星检测文件；受卫星类型、云量、成像时段、分辨率及AIS匹配条件影响，不等于军用或违法船舶。"),
     )
 }
 
