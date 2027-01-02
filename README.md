@@ -13,6 +13,6 @@
 ## Android
 
 - minSdk 26（Android 8.0+）
-- 版本：0.55.0（versionCode 58）
+- 版本：0.56.0（versionCode 59）
 - GitHub Actions：`.github/workflows/android.yml`
 - 只有 CI 构建和 APK Artifact 上传成功后，才提供可安装 APK。
