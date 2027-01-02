@@ -80,8 +80,11 @@ internal object NewsFeedCollector {
                 var batch = emptyList<DataItem>()
                 if (outcome.error == null) {
                     successful++
-                    allItems.addAll(outcome.items)
-                    batch = outcome.items.map { toDataItem(it) }
+                    val relevantItems = outcome.items.filter {
+                        NewsFeedCatalog.isTaiwanStraitRelated(it.title, it.summary)
+                    }
+                    allItems.addAll(relevantItems)
+                    batch = relevantItems.map { toDataItem(it) }
                 } else {
                     failures.add(outcome.feed.name + "：" + outcome.error)
                 }
