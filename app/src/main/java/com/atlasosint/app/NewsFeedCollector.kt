@@ -8,6 +8,7 @@ import org.xmlpull.v1.XmlPullParserFactory
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.charset.Charset
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -333,9 +334,13 @@ internal object NewsFeedCollector {
         try {
             val code = connection.responseCode
             if (code !in 200..299) throw IllegalStateException("台湾港口数据 HTTP $code")
-            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            return if (Regex("""<ship\b""", RegexOption.IGNORE_CASE).containsMatchIn(body)) {
-                parsePortXml(body.byteInputStream(Charsets.UTF_8), feed)
+            val bytes = connection.inputStream.use { it.readBytes() }
+            val prefix = String(bytes, 0, minOf(bytes.size, 160), Charsets.US_ASCII)
+            val declaredBig5 = prefix.contains("BIG5", ignoreCase = true) || connection.contentType.orEmpty().contains("big5", ignoreCase = true)
+            val body = String(bytes, if (declaredBig5) Charset.forName("Big5") else Charsets.UTF_8)
+            return if (Regex("""<ship\b""", RegexOption.IGNORE_CASE).containsMatchIn(prefix)) {
+                // Preserve original bytes so XmlPullParser can honor the XML encoding declaration (e.g. BIG5).
+                parsePortXml(bytes.inputStream(), feed)
             } else {
                 parsePortText(body, feed)
             }
