@@ -41,13 +41,14 @@ class MainActivity : Activity() {
     private lateinit var refreshButton: Button
     private lateinit var timeline: LinearLayout
     private var refreshing = false
+    private var newsFeedSummary = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = 0xFF202A36.toInt()
         window.navigationBarColor = 0xFF202A36.toInt()
         loadSaved()
-        home()
+        target()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -91,13 +92,15 @@ class MainActivity : Activity() {
         }
         bar.addView(refreshButton)
         root.addView(bar)
-        status = text("数据保存在本机。打开专题后自动刷新一次。")
+        status = text("数据保存在本机。打开应用后自动刷新一次；刷新时保留已有消息。")
         root.addView(status)
-        root.addView(text("一、结构化观测数据", 16f, true))
-        root.addView(text("只有实际解析出字段和值才进入数据时间线；HTTP 200 或网页响应本身不算数据。", 11f, false, 0xFF66758A.toInt()))
+        root.addView(text("一、新闻消息时间线（${NewsFeedCatalog.feeds.size}个来源）", 16f, true))
+        root.addView(text("RSS / Atom / 官方公开列表；自动去重、按发布时间倒序，点击消息可查看原文。", 11f, false, 0xFF66758A.toInt()))
         timeline = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(timeline)
-        root.addView(text("二、18个关联领域", 16f, true))
+        root.addView(text("二、结构化观测数据", 16f, true))
+        root.addView(text("只有实际解析出字段和值才进入数据时间线；HTTP 200 或网页响应本身不算数据。", 11f, false, 0xFF66758A.toInt()))
+        root.addView(text("三、18个关联领域", 16f, true))
         TaiwanStraitCatalog.domains.forEach { domain ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -114,7 +117,7 @@ class MainActivity : Activity() {
             }
             root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         }
-        root.addView(text("三、公开数据源与接入边界", 16f, true))
+        root.addView(text("四、公开数据源与接入边界", 16f, true))
         TaiwanStraitCatalog.sources.forEach { source ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -151,7 +154,33 @@ class MainActivity : Activity() {
             "LNG进口来源月统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=239", "LNG进口来源月统计", "八、能源与关键资源", "台湾能源署", "energy-lng", "官方月度来源国统计基线；不代表实时船舶到港") },
             "月发电量统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=171", "月发电量统计", "八、能源与关键资源", "台湾能源署", "energy-power", "官方月度发电统计基线；不自动归因于台海局势") },
             "美国国防部公开动态（DVIDS）" to { SupplementalCollectors.fetchDvidsRelevantNews() },
-            "关键基础设施网络安全公告（CISA ICS）" to { SupplementalCollectors.fetchCisaIcsAdvisories() }
+            "关键基础设施网络安全公告（CISA ICS）" to { SupplementalCollectors.fetchCisaIcsAdvisories() },
+            "新闻消息（${NewsFeedCatalog.feeds.size}个来源）" to {
+                val result = NewsFeedCollector.collect { batch, completed, total, found, failed ->
+                    if (batch.isNotEmpty()) {
+                        synchronized(items) {
+                            batch.forEach { incoming ->
+                                val existing = items[incoming.id]
+                                items[incoming.id] = if (existing != null && existing.domain == "新闻资讯") {
+                                    existing.copy(source = (existing.source.split(" · ") + incoming.source.split(" · ")).distinct().joinToString(" · "))
+                                } else incoming
+                            }
+                            trimAndSave()
+                        }
+                    }
+                    ui.post {
+                        if (!isFinishing) {
+                            status.text = "新闻来源刷新 $completed/$total · 已发现 $found 条 · 暂不可用 $failed 个来源"
+                            if (completed % 5 == 0 || completed == total) renderTimeline()
+                        }
+                    }
+                }
+                newsFeedSummary = "新闻来源成功 ${result.successfulFeeds}/${NewsFeedCatalog.feeds.size}，失败 ${result.failedFeeds}"
+                if (result.failureSamples.isNotEmpty()) {
+                    newsFeedSummary += "（" + result.failureSamples.take(3).joinToString("；") + "）"
+                }
+                result.items
+            }
         )
         val done = AtomicInteger(0)
         val failures = java.util.Collections.synchronizedList(mutableListOf<String>())
@@ -176,11 +205,8 @@ class MainActivity : Activity() {
                             refreshing = false
                             refreshButton.isEnabled = true
                             refreshButton.text = "手动刷新"
-                            status.text = if (failures.isEmpty()) {
-                                "刷新完成 · 本机保存 " + synchronized(items) { items.size } + " 条 · " + jobs.size + "组接口均完成解析"
-                            } else {
-                                "刷新完成但有缺口：" + failures.joinToString("；")
-                            }
+                            status.text = "刷新完成 · 本机保存 " + synchronized(items) { items.size } + " 条 · " + newsFeedSummary +
+                                if (failures.isEmpty()) "" else " · 结构化数据异常：" + failures.joinToString("；")
                         }
                     }
                 }
