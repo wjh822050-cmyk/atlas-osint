@@ -10,8 +10,8 @@ android {
         applicationId = "com.atlasosint.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 60
-        versionName = "0.56.1"
+        versionCode = 61
+        versionName = "0.56.2"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -8,11 +8,11 @@
 
 文章可点开查看摘要、来源和时间，并跳转原文。文章保存在本机，最多保留 500 篇；时间线最多显示最新 250 篇。
 
-新闻读取只使用现有 RSS/Atom 新闻目录和新闻解析器。没有加入来源管理、OSINT 专题、结构化数据采集、地理轨迹、分析评级、研究任务、报告或其他业务模块。
+新闻读取只使用现有 RSS/Atom 新闻目录和新闻解析器。来源目录现仅保留美伊以冲突相关的国际报道、官方声明、地区局势、人道与国际反应入口；其他明显无关的来源已清理。没有加入来源管理、OSINT 专题、结构化数据采集、地理轨迹、分析评级、研究任务、报告或其他业务模块。
 
 ## Android
 
 - minSdk 26（Android 8.0+）
-- 版本：0.56.1（versionCode 60）
-- GitHub Actions：`.github/workflows/android.yml`；构建产物：`atlas-reader-0.56.1`
+- 版本：0.56.2（versionCode 61）
+- GitHub Actions：`.github/workflows/android.yml`；构建产物：`atlas-reader-0.56.2`
 - 只有 CI 构建和 APK Artifact 上传成功后，才提供可安装 APK。
