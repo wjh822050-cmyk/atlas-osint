@@ -105,5 +105,14 @@ object TaiwanStraitCatalog {
         TaiwanSource("日本防卫省：防卫白皮书与西南方向部署背景","三、外交与国际关系","https://www.mod.go.jp/en/publ/w_paper/wp2024/DOJ2024_EN_Reference.pdf","官方公开报告 / 免费","PDF","提供日本防卫政策、组织和部署结构背景；年度文件不是实时基地状态，具体新部署须与统合幕僚监部新闻稿交叉核对。"),
         TaiwanSource("日本统合幕僚监部：新闻发布与周边活动公告","三、外交与国际关系","https://www.mod.go.jp/js/press/index-en.html","官方公开公告 / 免费","网页 / PDF","包含日本周边空海活动、联合演训和防务公告；覆盖范围由官方公开披露决定，不构成完整态势图。"),
         TaiwanSource("日本防卫研究所：台海周边中国空军基地部署卫星影像分析","一、军事与安全","https://www.nids.mod.go.jp/english/publication/commentary/pdf/commentary425e.pdf","官方研究机构公开报告 / 免费","PDF / 卫星影像分析","以公开卫星影像研究沿海机场与内陆枢纽的飞机部署；适合作为机场变化监测方法和历史基线，不是自动更新的机场监视数据。"),
+
+        TaiwanSource("美国国防部：2026年中国军事力量报告","一、军事与安全","https://media.defense.gov/2026/Dec/29/2004050646/-1/-1/1/2026-CHINA-MILITARY-POWER-REPORT.PDF","官方年度报告 / 免费","PDF","2026年12月发布，覆盖解放军2025年能力、台海冲突准备、联合后勤、民用滚装船运用和军力现代化；属于年度评估，不是实时部署或独立情报观测。"),
+        TaiwanSource("美国海军战争学院：中国民船军事运输与甲板货船研究","四、海上交通与航运","https://digital-commons.usnwc.edu/cmsi-maritime-reports/35","公开研究报告 / 免费","PDF / 卫星影像与船舶活动分析","分析2023年中国民用船舶支援解放军活动，包括滚装船、甲板货船、集中运输和战区内后勤；提供历史案例基线，不是持续更新的船舶数据库。"),
+        TaiwanSource("CSIS：台海海上灰色地带船舶行为研究","四、海上交通与航运","https://csis.org/analysis/signals-swarm-data-behind-chinas-maritime-gray-zone-campaign-near-taiwan","公开研究 / 免费","AIS分析 / Global Fishing Watch / 研究方法","2025年研究分析近台湾海域约1.2万艘船舶样本，筛选疑似异常活动船只；原始AIS样本并非公开实时数据，分类结果是风险线索，不等于身份确认。"),
+        TaiwanSource("AMTI：2025年中国海上民兵卫星活动年度追踪","四、海上交通与航运","https://amti.csis.org/all-together-now-chinas-militia-in-2025","公开研究 / 免费","卫星影像 / 年度空间统计","利用商业卫星影像追踪南海多个礁区民兵船只活动，补充AIS看不到的船舶；研究范围主要是南海，不可直接当作台海周边实时船舶清单。"),
+        TaiwanSource("Mitchell Institute：台湾海峡周边解放军机场加固机堡研究","一、军事与安全","https://mitchellaerospacepower.org/app/uploads/2022/11/MI_Forum_47-Chinese-Airfields-Final.pdf","公开研究报告 / 免费","PDF / 商业卫星影像分析","分析靠近台湾海峡的解放军机场、加固机堡和持续作战设施；2022年历史影像研究，可作机场设施基线，不能证明当前飞机部署或战备状态。"),
+        TaiwanSource("美国国务院：对外军售国会通知","三、外交与国际关系","https://www.state.gov/arms-sales-congressional-notifications/","美国政府官方公告 / 免费","网页 / 国会通知","2026年起新对外军售国会通知转由国务院发布；可追踪对台军售批准和项目变化，不等于武器已交付或形成战备能力。"),
+        TaiwanSource("美国国防安全合作局：历史主要军售公告","三、外交与国际关系","https://www.dsca.mil/press-media/major-arms-sales","美国政府官方公告 / 免费","网页 / 历史公告","用于回查历史对台军售通知；2026年后新通知转至国务院网站，需与合同签署、生产和交付信息分开记录。"),
     )
 }
+
