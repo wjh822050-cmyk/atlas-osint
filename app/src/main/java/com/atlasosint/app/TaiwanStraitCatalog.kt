@@ -74,5 +74,9 @@ object TaiwanStraitCatalog {
         TaiwanSource("台湾海关：进出口总额统计","六、经济、贸易与金融","https://opendata.customs.gov.tw/data/6053/csv.csv","政府开放数据 / 免费","CSV","全国进出口月度总额，仅作宏观背景；不直接代表两岸贸易。"),
         TaiwanSource("美国国防部 DVIDS：官方新闻 RSS","三、外交与国际关系","https://www.dvidshub.net/rss/news","公开 RSS / 免费","RSS 2.0","仅保留印太、台湾、日本、菲律宾、关岛、太平洋及相关演训关键词；新闻不是实时兵力位置。"),
         TaiwanSource("CISA：工业控制系统安全公告 CSAF","九、通信与网络基础设施","https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/OT/white/changes.csv","公开数据 / 免费","CSV + CSAF JSON","解析最新公告的漏洞编号、受影响行业和发布日期；属于漏洞暴露面基线，不代表发生了针对台湾的攻击。"),
+        TaiwanSource("The Reporter：日本防卫省舰机轨迹","一、军事与安全","https://pla-tracker.twreporter.org/api/v1/japan/days.json","公开 API / CC BY 4.0","GeoJSON + JSON","将日本统合幕僚监部公开报告结构化为舰机轨迹；覆盖取决于公开报告，不等于实时全量监视。"),
+        TaiwanSource("The Reporter：中国海警、执法船及演习相关民船","四、海上交通与航运","https://pla-tracker.twreporter.org/api/v1/ships/index.json","公开 API / CC BY 4.0","GeoJSON","按已识别船舶集合提供前一日 AIS 轨迹；不是所有台海船舶，也不等于完整海上民兵名册。"),
+        TaiwanSource("The Reporter：海底电缆附近低速徘徊船舶","九、通信与网络基础设施","https://pla-tracker.twreporter.org/api/v1/submarinecable-ships/index.json","公开 API / CC BY 4.0","GeoJSON","每日提供海缆附近船舶轨迹；接近或低速徘徊不等于破坏行为，需独立核验。"),
+        TaiwanSource("The Reporter：Sentinel-2 未匹配 AIS 船舶检测","十、地理空间与卫星遥感","https://pla-tracker.twreporter.org/api/v1/darkships/index.json","公开 API / CC BY 4.0","GeoJSON","卫星检测与 AIS 不匹配的船舶点位；受卫星过境、云量和光学条件影响，不代表军用或违法船舶。"),
     )
 }
