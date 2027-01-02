@@ -159,10 +159,27 @@ internal object ReporterCollectors {
         for (i in 0 until minOf(features.length(), limit)) {
             val props = features.optJSONObject(i)?.optJSONObject("properties") ?: continue
             val parts = mutableListOf<String>()
-            listOf("ship_name", "mmsi", "imo_number", "detection_timestamp", "latitude", "longitude",
-                "cable_name", "cable_id", "distance_m", "distance_km", "duration_hours", "avg_speed_kn",
-                "speed_kn_inferred", "length_m_inferred", "presence_score", "matched_vessel_id").forEach { key ->
+            listOf(
+                "category", "country_code", "country_name", "service", "aircraft_type",
+                "class_name", "type_designation", "hull_code", "nato_name", "record_id",
+                "report", "published", "report_type", "title", "activity_date", "activity_end",
+                "hull_number", "asset_label", "count", "accuracy_km", "source_pdf",
+                "ship_name", "mmsi", "imo_number", "detection_id", "detection_timestamp",
+                "latitude", "longitude", "cable_name", "cable_id", "distance_m", "distance_km",
+                "duration_hours", "avg_speed_kn", "matched_vessel_id", "source", "gfw_source",
+                "local_matched_mmsi", "local_match_distance_m", "structure_ids"
+            ).forEach { key ->
                 if (!props.isNull(key)) parts.add(key + "=" + props.opt(key).toString())
+            }
+            val upstream = props.optJSONObject("upstream")
+            if (upstream != null) {
+                listOf(
+                    "scene_id", "speed_kn_inferred", "heading_deg_inferred", "length_m_inferred",
+                    "presence_score", "matching_score", "matching_score_secondary",
+                    "matching_confidence", "cloud_score", "likely_infrastructure", "potential_ice", "date"
+                ).forEach { key ->
+                    if (!upstream.isNull(key)) parts.add("upstream." + key + "=" + upstream.opt(key).toString())
+                }
             }
             if (parts.isNotEmpty()) out.add(parts.joinToString(", "))
         }
