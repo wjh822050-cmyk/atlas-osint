@@ -184,7 +184,7 @@ class MainActivity : Activity() {
         )
         val done = AtomicInteger(0)
         val failures = java.util.Collections.synchronizedList(mutableListOf<String>())
-        status.text = "正在刷新" + jobs.size + "组结构化数据…"
+        status.text = "正在刷新新闻来源和 " + (jobs.size - 1) + " 组结构化数据…"
         jobs.forEach { job ->
             pool.execute {
                 try {
