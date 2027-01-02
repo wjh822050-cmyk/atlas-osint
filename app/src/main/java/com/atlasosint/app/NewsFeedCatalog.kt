@@ -92,6 +92,16 @@ internal object NewsFeedCatalog {
         NewsFeed("WTO｜国际贸易与供应链", "https://www.wto.org/library/rss/latest_news_e.xml", "国际贸易、出口管制与供应链", keywords = listOf("Taiwan", "China", "semiconductor", "electronics", "export", "trade", "supply chain", "shipping", "tariff")),
         NewsFeed("联合国新闻｜亚太地区", "https://news.un.org/feed/subscribe/en/news/region/asia-pacific/feed/rss.xml", "国际组织、区域外交与人道议题", keywords = listOf("Taiwan", "China", "Indo-Pacific", "Japan", "Philippines", "South China Sea", "security", "trade", "humanitarian")),
         NewsFeed("USGS｜台湾周边地震与海啸地质活动", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.atom", "地震、海啸与地质灾害", keywords = listOf("Taiwan", "Hualien", "Taitung", "Taipei", "Yilan", "Keelung", "Ryukyu", "Okinawa", "Philippine Sea", "Luzon")),
+        NewsFeed("台海｜金融市场、汇率、债券与保险风险", "https://news.google.com/rss/search?q=Taiwan+TAIEX+TWD+currency+bond+stock+market+insurance+risk&hl=en-US&gl=US&ceid=US%3Aen", "金融市场与战争风险"),
+        NewsFeed("台海｜贸易、出口管制与全球供应链", "https://news.google.com/rss/search?q=Taiwan+China+trade+exports+imports+export+controls+supply+chain+semiconductor+shipping&hl=en-US&gl=US&ceid=US%3Aen", "贸易、制裁与供应链"),
+        NewsFeed("台海｜能源、电网、水资源与关键设施", "https://news.google.com/rss/search?q=Taiwan+LNG+natural+gas+electricity+power+grid+water+reservoir+undersea+cable+telecom+port+airport&hl=en-US&gl=US&ceid=US%3Aen", "能源与关键基础设施"),
+        NewsFeed("台海｜半导体、先进制造与科技产业", "https://news.google.com/rss/search?q=Taiwan+TSMC+semiconductor+chip+foundry+advanced+packaging+electronics+export&hl=en-US&gl=US&ceid=US%3Aen", "半导体与科技产业"),
+        NewsFeed("台海｜网络攻击、网络间谍与信息操纵", "https://news.google.com/rss/search?q=Taiwan+cyberattack+ransomware+espionage+disinformation+influence+operation+critical+infrastructure&hl=en-US&gl=US&ceid=US%3Aen", "网络安全与信息行动"),
+        NewsFeed("台海｜法律、制裁、出口管制与政策变化", "https://news.google.com/rss/search?q=Taiwan+China+sanctions+export+controls+legislation+court+law+policy&hl=en-US&gl=US&ceid=US%3Aen", "法律、制裁与政策"),
+        NewsFeed("台海｜选举、民意、社会动员与民防", "https://news.google.com/rss/search?q=Taiwan+poll+public+opinion+election+reserve+mobilization+civil+defense+protest&hl=en-US&gl=US&ceid=US%3Aen", "社会、民意与动员"),
+        NewsFeed("台海｜解放军、海警与海上灰色地带活动", "https://news.google.com/rss/search?q=PLA+Taiwan+Strait+military+exercise+aircraft+naval+vessels+China+coast+guard+maritime+militia&hl=en-US&gl=US&ceid=US%3Aen", "解放军、海警与灰色地带"),
+        NewsFeed("台海｜美日菲澳与区域盟友政策及军事动态", "https://news.google.com/rss/search?q=Taiwan+Strait+United+States+Japan+Philippines+Australia+defense+military+exercise+security&hl=en-US&gl=US&ceid=US%3Aen", "周边国家军事与外交"),
+        NewsFeed("台海｜卫星、遥感、地理空间与海洋观测", "https://news.google.com/rss/search?q=Taiwan+Strait+satellite+imagery+remote+sensing+geospatial+maritime+observation&hl=en-US&gl=US&ceid=US%3Aen", "卫星、地理空间与海洋环境"),
 
         // 台湾港口历史统计：官方 CSV，覆盖全台国际商港船舶艘次、吨位及货运量。
         NewsFeed("台湾港务公司｜各国际商港船舶艘次与总吨位（月度）", "https://www.twport.com.tw/fapi/opendata?id=13869", "港口吞吐与海运趋势", NewsFeedType.TAIWAN_PORT_STATS_CSV),
