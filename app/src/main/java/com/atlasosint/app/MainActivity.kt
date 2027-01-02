@@ -504,9 +504,16 @@ class MainActivity : Activity() {
                     o.optString("source"), o.optString("url"), o.optLong("observedAt"),
                     o.optString("detail"), o.optString("quality")
                 )
-                if (item.id.isNotBlank()) items[item.id] = item
+                val keepItem = item.id.isNotBlank() && (
+                    item.domain != "新闻资讯" ||
+                    (NewsFeedCatalog.isCurrentFeedSource(item.source) &&
+                        NewsFeedCatalog.isTaiwanStraitRelated(item.title, item.detail))
+                )
+                if (keepItem) items[item.id] = item
             }
         } catch (_: Exception) {}
+        // Drop cached items from removed feeds and unrelated historical news.
+        trimAndSave()
     }
 
     private fun trimAndSave() {
