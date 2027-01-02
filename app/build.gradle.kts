@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
 android {
     namespace = "com.atlasosint.app"
     compileSdk = 35
@@ -9,8 +10,8 @@ android {
         applicationId = "com.atlasosint.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 57
-        versionName = "0.54.0"
+        versionCode = 58
+        versionName = "0.55.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
