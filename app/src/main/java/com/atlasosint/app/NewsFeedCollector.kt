@@ -325,17 +325,84 @@ internal object NewsFeedCollector {
             readTimeout = READ_TIMEOUT_MS
             useCaches = false
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "ATLAS-OSINT/0.57 Android Open Data Collector")
+            setRequestProperty("User-Agent", "ATLAS-OSINT/0.58 Android Open Data Collector")
             setRequestProperty("Accept", "application/xml, text/xml, */*")
         }
         try {
             val code = connection.responseCode
             if (code !in 200..299) throw IllegalStateException("台湾港口数据 HTTP $code")
-            val input = connection.inputStream
-            return input.use { parsePortXml(it, feed) }
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            return if (Regex("""<ship\b""", RegexOption.IGNORE_CASE).containsMatchIn(body)) {
+                parsePortXml(body.byteInputStream(Charsets.UTF_8), feed)
+            } else {
+                parsePortText(body, feed)
+            }
         } finally {
             connection.disconnect()
         }
+    }
+
+
+    private fun parsePortText(body: String, feed: NewsFeed): List<ParsedNews> {
+        val results = mutableListOf<ParsedNews>()
+        val rowPattern = Regex("""<tr\b[^>]*>(.*?)</tr>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        val cellPattern = Regex("""<t[dh]\b[^>]*>(.*?)</t[dh]>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        rowPattern.findAll(body).forEach { row ->
+            val cells = cellPattern.findAll(row.groupValues[1]).map { cleanFeedText(it.groupValues[1]) }.toList()
+            if (cells.size >= 22) {
+                results.add(portFieldsToNews(cells.take(22), feed))
+            }
+        }
+        if (results.isEmpty()) {
+            val plain = Html.fromHtml(body, Html.FROM_HTML_MODE_COMPACT).toString()
+            val tokens = plain.split('\t').map { it.trim().trim('\r', '\n') }
+            val portCodes = setOf("HUN", "KEL", "TXG", "KHH", "SUA")
+            for (index in tokens.indices) {
+                val portCode = tokens[index].uppercase(Locale.ROOT)
+                if (portCode !in portCodes || index + 21 >= tokens.size) continue
+                val visa = tokens[index + 1]
+                if (!visa.contains(portCode, ignoreCase = true) || visa.length < 6) continue
+                val fields = tokens.subList(index, index + 22)
+                if (fields[4].isBlank() && fields[5].isBlank()) continue
+                results.add(portFieldsToNews(fields, feed))
+            }
+        }
+        if (results.isEmpty()) throw IllegalStateException("港口数据未解析出船舶记录（XML/HTML文本格式均未匹配）")
+        return results
+    }
+
+    private fun portFieldsToNews(fields: List<String>, feed: NewsFeed): ParsedNews {
+        val portCode = fields.getOrNull(0).orEmpty().uppercase(Locale.ROOT)
+        val portName = when (portCode) {
+            "KEL" -> "基隆港"
+            "TXG" -> "台中港"
+            "KHH" -> "高雄港"
+            "HUN" -> "花莲港"
+            "SUA" -> "苏澳港"
+            else -> portCode + "港"
+        }
+        val status = fields.getOrNull(2).orEmpty()
+        val chineseName = fields.getOrNull(4).orEmpty()
+        val englishName = fields.getOrNull(5).orEmpty()
+        val vessel = englishName.ifBlank { chineseName }.ifBlank { fields.getOrNull(3).orEmpty() }
+        val actualTime = fields.getOrNull(12).orEmpty()
+            .ifBlank { fields.getOrNull(11).orEmpty() }
+            .ifBlank { fields.getOrNull(8).orEmpty() }
+            .ifBlank { fields.getOrNull(9).orEmpty() }
+        val title = portName + "船舶" + status + "：" + vessel +
+            (if (chineseName.isNotBlank() && chineseName != vessel) "（" + chineseName + "）" else "")
+        val summary = listOf(
+            "港口：" + portName,
+            "状态：" + status,
+            "船型：" + fields.getOrNull(14).orEmpty(),
+            "泊位：" + fields.getOrNull(7).orEmpty(),
+            "前港：" + fields.getOrNull(18).orEmpty(),
+            "下一港：" + fields.getOrNull(19).orEmpty(),
+            "呼号：" + fields.getOrNull(20).orEmpty(),
+            "IMO：" + fields.getOrNull(21).orEmpty(),
+            "实际时间：" + actualTime
+        ).filter { it.substringAfter("：").isNotBlank() }.joinToString("；")
+        return ParsedNews(title, feed.url, summary, parseTaiwanDate(actualTime), feed.name, feed.category)
     }
 
     private fun parsePortXml(input: InputStream, feed: NewsFeed): List<ParsedNews> {
