@@ -155,6 +155,10 @@ class MainActivity : Activity() {
             "月发电量统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=171", "月发电量统计", "八、能源与关键资源", "台湾能源署", "energy-power", "官方月度发电统计基线；不自动归因于台海局势") },
             "美国国防部公开动态（DVIDS）" to { SupplementalCollectors.fetchDvidsRelevantNews() },
             "关键基础设施网络安全公告（CISA ICS）" to { SupplementalCollectors.fetchCisaIcsAdvisories() },
+            "日本防卫省舰机轨迹" to { ReporterCollectors.fetchJapanTracks() },
+            "中国已识别船舶 AIS 轨迹" to { ReporterCollectors.fetchChineseVesselTracks() },
+            "海底电缆附近船舶轨迹" to { ReporterCollectors.fetchCableVesselTracks() },
+            "Sentinel-2 未匹配 AIS 船舶检测" to { ReporterCollectors.fetchDarkVesselDetections() },
             "新闻消息（${NewsFeedCatalog.feeds.size}个来源）" to {
                 val result = NewsFeedCollector.collect { batch, completed, total, found, failed ->
                     if (batch.isNotEmpty()) {
