@@ -151,7 +151,11 @@ class MainActivity : Activity() {
             "LNG进口来源月统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=239", "LNG进口来源月统计", "八、能源与关键资源", "台湾能源署", "energy-lng", "官方月度来源国统计基线；不代表实时船舶到港") },
             "月发电量统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=171", "月发电量统计", "八、能源与关键资源", "台湾能源署", "energy-power", "官方月度发电统计基线；不自动归因于台海局势") },
             "美国国防部公开动态（DVIDS）" to { SupplementalCollectors.fetchDvidsRelevantNews() },
-            "关键基础设施网络安全公告（CISA ICS）" to { SupplementalCollectors.fetchCisaIcsAdvisories() }
+            "关键基础设施网络安全公告（CISA ICS）" to { SupplementalCollectors.fetchCisaIcsAdvisories() },
+            "日本防卫省舰机活动轨迹" to { ReporterCollectors.fetchJapanTracks() },
+            "中国海警及相关船舶 AIS 轨迹" to { ReporterCollectors.fetchChineseVesselTracks() },
+            "海底电缆附近船舶轨迹" to { ReporterCollectors.fetchCableVesselTracks() },
+            "卫星检测未匹配 AIS 船舶" to { ReporterCollectors.fetchDarkVesselDetections() }
         )
         val done = AtomicInteger(0)
         val failures = java.util.Collections.synchronizedList(mutableListOf<String>())
