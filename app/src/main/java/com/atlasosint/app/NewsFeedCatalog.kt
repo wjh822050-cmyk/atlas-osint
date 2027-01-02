@@ -5,6 +5,8 @@ internal data class NewsFeed(val name: String, val url: String)
 internal object NewsFeedCatalog {
     private const val JIMU_API_URL = "https://yth.ctdsb.net/amc/client/listContentByColumn"
     val feeds: List<NewsFeed> = listOf(
+    NewsFeed("工商时报（实时新闻，官方 RSS）", "https://www.ctee.com.tw/rss_web/livenews/ctee"),
+    NewsFeed("France 24（国际新闻，官方 RSS）", "https://www.france24.com/en/rss"),
     NewsFeed("极目新闻（官网实时新闻列表）", JIMU_API_URL),
     NewsFeed("中央社 CNA（政治，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/politics"),
     NewsFeed("中央社 CNA（國際，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/intworld"),
