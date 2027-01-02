@@ -225,6 +225,7 @@ class MainActivity : Activity() {
                 setOnClickListener { showArticle(item) }
             }
             card.addView(makeText(item.title, 15f, true))
+            card.addView(makeText(item.domain, 11f, true, 0xFF66758A.toInt()))
             card.addView(makeText(item.source, 11f, false, 0xFF356B91.toInt()))
             val time = if (item.observedAt > 0L) formatTime(item.observedAt) else "发布时间未提供"
             card.addView(makeText(time, 11f, false, 0xFF738195.toInt()))

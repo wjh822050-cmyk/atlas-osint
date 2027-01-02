@@ -33,7 +33,8 @@ private data class ParsedNews(
     val link: String,
     val summary: String,
     val publishedAt: Long,
-    val source: String
+    val source: String,
+    val category: String
 )
 
 private data class FeedOutcome(
@@ -93,7 +94,13 @@ internal object NewsFeedCollector {
 
         val merged = allItems
             .filter { it.title.isNotBlank() && it.link.startsWith("http") }
-            .groupBy { normalizeLink(it.link) }
+            .groupBy {
+                if (it.category == "港口船舶动态") {
+                    it.link + "|" + it.title + "|" + it.publishedAt
+                } else {
+                    normalizeLink(it.link)
+                }
+            }
             .values
             .map { duplicates ->
                 val first = duplicates.maxByOrNull { it.publishedAt } ?: duplicates.first()
@@ -118,23 +125,34 @@ internal object NewsFeedCollector {
         val summary = item.summary
             .let { Html.fromHtml(it, Html.FROM_HTML_MODE_COMPACT).toString().replace(Regex("\\s+"), " ").trim() }
             .take(MAX_SUMMARY_CHARS)
+        val stableId = if (item.category == "港口船舶动态") {
+            sha256(canonical + "|" + item.title + "|" + item.publishedAt)
+        } else {
+            sha256(canonical)
+        }
+        val quality = when (item.category) {
+            "港口船舶动态" -> "台湾港务公司公开港口进出记录；不是完整AIS航迹，也不能单凭船型推断军事身份。"
+            "解放军军机与舰艇活动" -> "台湾国防部每日公开动态公告；具体统计口径以原始公告为准。"
+            else -> "公开来源条目；标题、摘要和发布时间来自发布源响应，判断时应回查原文。"
+        }
         return DataItem(
-            id = "news:" + sha256(canonical).take(32),
-            title = item.title.take(240),
-            domain = "新闻资讯",
+            id = "news:" + stableId.take(32),
+            title = cleanFeedText(item.title).take(240),
+            domain = item.category,
             source = item.source,
             url = item.link,
             observedAt = item.publishedAt,
             detail = summary.ifBlank { "来源未提供摘要；请打开原文核验。" },
-            quality = if (item.source.contains("Google News") || item.source.contains("RSSHub")) {
-                "RSS/Atom聚合入口；保留原文链接，需回查发布机构"
-            } else {
-                "公开RSS/Atom或发布方公开接口；标题、摘要和时间来自来源响应"
-            }
+            quality = quality
         )
     }
 
     private fun downloadAndParse(feed: NewsFeed): List<ParsedNews> {
+        when (feed.type) {
+            NewsFeedType.TAIWAN_MND_PLA_HTML -> return downloadMndPlaActivity(feed)
+            NewsFeedType.TAIWAN_PORT_XML -> return downloadPortXml(feed)
+            NewsFeedType.RSS_ATOM -> Unit
+        }
         if (feed.url.contains("yth.ctdsb.net/amc/client/listContentByColumn")) {
             return downloadJimuNews(feed.name)
         }
@@ -157,7 +175,7 @@ internal object NewsFeedCollector {
                 if (code !in 200..299) throw IllegalStateException("HTTP $code")
                 val raw = connection.inputStream
                 val stream: InputStream = if (connection.contentEncoding.equals("gzip", true)) GZIPInputStream(raw) else raw
-                return stream.use { parseFeed(it, feed.name) }
+                return stream.use { parseFeed(it, feed) }
             } finally {
                 connection.disconnect()
             }
@@ -166,7 +184,7 @@ internal object NewsFeedCollector {
         }
     }
 
-    private fun parseFeed(input: InputStream, sourceName: String): List<ParsedNews> {
+    private fun parseFeed(input: InputStream, feed: NewsFeed): List<ParsedNews> {
         val parser = XmlPullParserFactory.newInstance().newPullParser()
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
         parser.setInput(input, null)
@@ -195,7 +213,7 @@ internal object NewsFeedCollector {
                                     if (rel.isNullOrBlank() || rel == "alternate") link = href.trim()
                                 } else {
                                     val textValue = readElementText(parser).trim()
-                                    if (textValue.startsWith("http")) link = textValue
+                                    if (textValue.isNotBlank()) link = textValue
                                 }
                             }
                             "description", "summary", "content", "encoded" -> {
@@ -208,14 +226,24 @@ internal object NewsFeedCollector {
                             }
                             "guid", "id" -> {
                                 val value = parser.nextText().trim()
-                                if (link.isBlank() && value.startsWith("http")) link = value
+                                if (link.isBlank() && value.isNotBlank()) link = value
                             }
                         }
                     }
                     itemEvent = parser.next()
                 }
-                if (title.isNotBlank() && link.startsWith("http")) {
-                    result.add(ParsedNews(title, link, summary, parseDate(date), sourceName))
+                val resolvedLink = resolveLink(feed.url, link)
+                if (title.isNotBlank() && resolvedLink.startsWith("http") && isRelevant(feed, title, summary)) {
+                    result.add(
+                        ParsedNews(
+                            cleanFeedText(title),
+                            resolvedLink,
+                            summary,
+                            parseDate(date),
+                            feed.name,
+                            feed.category
+                        )
+                    )
                 }
             }
             event = parser.next()
@@ -236,6 +264,176 @@ internal object NewsFeedCollector {
             event = parser.next()
         }
         return value.toString()
+    }
+
+    private fun downloadMndPlaActivity(feed: NewsFeed): List<ParsedNews> {
+        val connection = (URL(feed.url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            useCaches = false
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+            setRequestProperty("Accept", "text/html,application/xhtml+xml")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("台湾国防部动态列表 HTTP $code")
+            val html = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val anchorPattern = Regex(
+                """<a\b[^>]*href\s*=\s*["'][^"']*/news/plaact/(\d+)[^"']*["'][^>]*>(.*?)</a>""",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+            )
+            val datePattern = Regex("""(\d{2,3}\.\d{1,2}\.\d{1,2})""")
+            val results = mutableListOf<ParsedNews>()
+            anchorPattern.findAll(html).forEach { match ->
+                val articleId = match.groupValues[1]
+                val title = cleanFeedText(match.groupValues[2])
+                val prefix = html.substring(0, match.range.first.coerceAtMost(html.length))
+                val rocDate = datePattern.findAll(prefix).lastOrNull()?.groupValues?.get(1)
+                val publishedAt = rocDate?.let { parseRocDate(it) } ?: 0L
+                if (articleId.isNotBlank() && title.isNotBlank()) {
+                    val articleUrl = "https://www.mnd.gov.tw/news/news/plaact/" + articleId
+                    results.add(
+                        ParsedNews(
+                            title,
+                            articleUrl,
+                            "台湾国防部每日公布的解放军台海周边海、空域动态；请打开官方公告核对机舰数量、活动区域和统计口径。",
+                            publishedAt,
+                            feed.name,
+                            feed.category
+                        )
+                    )
+                }
+            }
+            if (results.isEmpty()) throw IllegalStateException("台湾国防部页面未解析出每日动态链接")
+            return results
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun downloadPortXml(feed: NewsFeed): List<ParsedNews> {
+        val connection = (URL(feed.url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            useCaches = false
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "ATLAS-OSINT/0.57 Android Open Data Collector")
+            setRequestProperty("Accept", "application/xml, text/xml, */*")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("台湾港口数据 HTTP $code")
+            val input = connection.inputStream
+            return input.use { parsePortXml(it, feed) }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun parsePortXml(input: InputStream, feed: NewsFeed): List<ParsedNews> {
+        val parser = XmlPullParserFactory.newInstance().newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+        parser.setInput(input, null)
+        val results = mutableListOf<ParsedNews>()
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            if (event == XmlPullParser.START_TAG && parser.name.equals("ship", true)) {
+                val shipDepth = parser.depth
+                val fields = linkedMapOf<String, String>()
+                var child = parser.next()
+                while (!(child == XmlPullParser.END_TAG && parser.depth == shipDepth && parser.name.equals("ship", true))) {
+                    if (child == XmlPullParser.END_DOCUMENT) break
+                    if (child == XmlPullParser.START_TAG && parser.depth == shipDepth + 1) {
+                        val key = parser.name.lowercase(Locale.ROOT)
+                        fields[key] = parser.nextText().trim()
+                    }
+                    child = parser.next()
+                }
+                val vessel = fields["vessel_ename"].orEmpty().ifBlank { fields["vessel_cname"].orEmpty() }
+                val chineseName = fields["vessel_cname"].orEmpty()
+                val status = fields["status"].orEmpty()
+                val shipType = fields["ship_type_name"].orEmpty()
+                val actualTime = fields["act_port_dt"].orEmpty().ifBlank { fields["signal_dt"].orEmpty() }
+                if (vessel.isNotBlank()) {
+                    val title = "花莲港船舶" + status + "：" + vessel +
+                        (if (chineseName.isNotBlank() && chineseName != vessel) "（" + chineseName + "）" else "")
+                    val summary = listOf(
+                        "船舶：" + vessel,
+                        "状态：" + status,
+                        "船型：" + shipType,
+                        "前港：" + fields["before_port"].orEmpty(),
+                        "下一港：" + fields["next_port"].orEmpty(),
+                        "IMO：" + fields["imo"].orEmpty(),
+                        "实际时间：" + actualTime
+                    ).filter { it.substringAfter("：").isNotBlank() }.joinToString("；")
+                    results.add(
+                        ParsedNews(
+                            title,
+                            feed.url,
+                            summary,
+                            parseTaiwanDate(actualTime),
+                            feed.name,
+                            feed.category
+                        )
+                    )
+                }
+            }
+            event = parser.next()
+        }
+        if (results.isEmpty()) throw IllegalStateException("港口XML未解析出船舶记录")
+        return results
+    }
+
+    private fun isRelevant(feed: NewsFeed, title: String, summary: String): Boolean {
+        if (feed.keywords.isEmpty()) return true
+        val searchable = cleanFeedText(title + " " + summary)
+        return feed.keywords.any { searchable.contains(it, ignoreCase = true) }
+    }
+
+    private fun resolveLink(baseUrl: String, candidate: String): String {
+        if (candidate.isBlank()) return ""
+        return try {
+            URL(URL(baseUrl), candidate.trim()).toString()
+        } catch (_: Exception) {
+            candidate.trim()
+        }
+    }
+
+    private fun cleanFeedText(value: String): String =
+        Html.fromHtml(
+            value.replace("<![CDATA[", "").replace("]]>", ""),
+            Html.FROM_HTML_MODE_COMPACT
+        ).toString().replace(Regex("\\s+"), " ").trim()
+
+    private fun parseRocDate(value: String): Long {
+        val parts = value.split(".")
+        if (parts.size != 3) return 0L
+        return try {
+            val year = parts[0].toInt() + 1911
+            val month = parts[1].toInt()
+            val day = parts[2].toInt()
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                isLenient = false
+                timeZone = TimeZone.getTimeZone("Asia/Taipei")
+            }.parse("%04d-%02d-%02d".format(Locale.US, year, month, day))?.time ?: 0L
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    private fun parseTaiwanDate(value: String): Long {
+        if (value.isBlank()) return 0L
+        return try {
+            SimpleDateFormat("M/d/yyyy h:mm:ss a", Locale.US).apply {
+                isLenient = false
+                timeZone = TimeZone.getTimeZone("Asia/Taipei")
+            }.parse(value)?.time ?: 0L
+        } catch (_: Exception) {
+            0L
+        }
     }
 
     private fun downloadJimuNews(sourceName: String): List<ParsedNews> {
@@ -294,7 +492,7 @@ internal object NewsFeedCollector {
                 val summary = item.optString("summarySth")
                     .ifBlank { item.optString("summary") }
                     .ifBlank { item.optString("introduction") }
-                result.add(ParsedNews(title, link, summary, time, item.optString("source").ifBlank { sourceName }))
+                result.add(ParsedNews(title, link, summary, time, item.optString("source").ifBlank { sourceName }, "区域新闻"))
             }
             return result
         } finally {
