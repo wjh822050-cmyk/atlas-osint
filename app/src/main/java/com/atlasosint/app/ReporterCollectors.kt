@@ -60,12 +60,12 @@ internal object ReporterCollectors {
             val sample = sampleProperties(features, 3)
             val detail = "日本统合幕僚监部公开报告经 The Reporter 结构化处理 · 轨迹要素：" + features.length() +
                 " · 报告编号：" + reportIds.joinToString(", ").ifBlank { "未提供" } +
-                " · 样本：" + sample
+                " · " + ageLabel(date) + " · 样本：" + sample
             out.add(DataItem(
                 "reporter-japan:" + date, "日本防卫省公开舰机轨迹 · " + date,
                 "一、军事与安全", "The Reporter / 日本防卫省统合幕僚监部", url,
                 parseDate(date), detail,
-                "官方公开报告的二次地理结构化数据；仅覆盖已公开活动，不是实时全量轨迹"
+                "历史公开报告的二次地理结构化档案；当前索引最新日期以记录为准，不是实时全量轨迹"
             ))
         }
         if (out.isEmpty()) throw IllegalStateException("日本防卫省轨迹目录可访问，但台海相关范围没有可解析的最新轨迹")
@@ -101,8 +101,9 @@ internal object ReporterCollectors {
             out.add(DataItem(
                 "reporter-ships:" + latestDate + ":" + group, label + " AIS 航迹 · " + latestDate,
                 "四、海上交通与航运", "The Reporter / AIS", url, parseDate(latestDate),
-                "最新日期轨迹要素：" + features.length() + " · 船舶样本：" + sampleProperties(features, 4),
-                "已识别船舶集合的前一日 AIS 轨迹；不是全台海 AIS，也不能仅凭身份标签推断海上民兵关系"
+                "索引最新可用日期：" + latestDate + " · " + ageLabel(latestDate) +
+                    " · 轨迹要素：" + features.length() + " · 船舶样本：" + sampleProperties(features, 4),
+                "按公开索引可用日期提供的历史 AIS 轨迹；不是全台海 AIS，也不能仅凭身份标签推断海上民兵关系"
             ))
         }
         if (out.isEmpty()) throw IllegalStateException("船舶目录有日期，但最新日期没有返回可解析轨迹")
@@ -125,8 +126,9 @@ internal object ReporterCollectors {
         return listOf(DataItem(
             "reporter-cables:" + latest.first, "海底电缆附近低速徘徊船舶 · " + latest.first,
             "九、通信与网络基础设施", "The Reporter / AIS", url, parseDate(latest.first),
-            "符合数据集筛选规则的船舶轨迹数：" + features.length() + " · 船舶样本：" + sampleProperties(features, 5),
-            "公开AIS二次分析：船舶在海缆1公里范围内低速停留；靠近海缆不等于破坏或蓄意行为"
+            "索引最新可用日期：" + latest.first + " · " + ageLabel(latest.first) +
+                " · 符合筛选规则的船舶轨迹数：" + features.length() + " · 船舶样本：" + sampleProperties(features, 5),
+            "按公开索引可用日期提供的历史 AIS 二次分析；船舶在海缆1公里范围内低速停留不等于破坏或蓄意行为"
         ))
     }
 
@@ -146,8 +148,9 @@ internal object ReporterCollectors {
         return listOf(DataItem(
             "reporter-darkships:" + latest.first, "Sentinel-2 卫星检测未匹配 AIS 船舶 · " + latest.first,
             "十、地理空间与卫星遥感", "The Reporter / Sentinel-2", url, parseDate(latest.first),
-            "卫星检测点数：" + features.length() + " · 样本：" + sampleProperties(features, 4),
-            "光学卫星检测与 AIS 未匹配的船舶候选；受云量、日照和过境时间限制，不等于军用或可疑船舶"
+            "索引最新可用日期：" + latest.first + " · " + ageLabel(latest.first) +
+                " · 卫星检测点数：" + features.length() + " · 样本：" + sampleProperties(features, 4),
+            "卫星检测与 AIS 未匹配的船舶候选；受成像类型、云量、过境时间限制，不等于军用或可疑船舶"
         ))
     }
 
@@ -164,6 +167,13 @@ internal object ReporterCollectors {
             if (parts.isNotEmpty()) out.add(parts.joinToString(", "))
         }
         return out.joinToString(" | ").ifBlank { "字段结构未在样本中识别；保留原始 GeoJSON 链接" }
+    }
+
+    private fun ageLabel(date: String): String {
+        val timestamp = parseDate(date)
+        if (timestamp <= 0L) return "观测日期未知"
+        val days = ((System.currentTimeMillis() - timestamp) / 86_400_000L).coerceAtLeast(0L)
+        return "距今约" + days + "天"
     }
 
     private fun parseDate(value: String): Long = try {
