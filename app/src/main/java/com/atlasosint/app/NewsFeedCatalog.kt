@@ -108,7 +108,7 @@ internal object NewsFeedCatalog {
     NewsFeed("GFW Report（官方 RSS）", "https://gfw.report/index.xml"),
     NewsFeed("国际特赦组织 Amnesty International（全球英文官方 RSS）", "https://www.amnesty.org/en/feed/?contentType=2564"),
     NewsFeed("腾讯新闻（综合新闻，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Anews.qq.com%2Frain%2Fa%2F&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
-    NewsFeed("Liveuamap（全球冲突与安全事件，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Aliveuamap.com%2Fen%2F+OR+site%3Aliveuamap.com%2F2026%2F&hl=en-US&gl=US&ceid=US%3Aen"),
+    NewsFeed("Liveuamap（全球冲突与安全事件，Google News RSS 聚合）", "https://news.google.com/rss/search?q=site%3Aliveuamap.com%2Fen%2F+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen"),
     NewsFeed("新京报（Google News RSS 聚合，来源限定 bjnews.com.cn）", "https://news.google.com/rss/search?q=site%3Abjnews.com.cn%2F+when%3A7d&hl=zh-CN&gl=CN&ceid=CN%3Azh-Hans"),
     NewsFeed("Bellingcat（官方 RSS，调查报道与 OSINT）", "https://www.bellingcat.com/feed/"),
     NewsFeed("克里姆林宫（俄罗斯总统府，官方 Atom 全部动态）", "https://kremlin.ru/events/all/feed"),
