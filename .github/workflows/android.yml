@@ -49,13 +49,13 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           mkdir -p dist
-          cp "$APK" dist/atlas-reader-0.57.0.apk
-          sha256sum dist/atlas-reader-0.57.0.apk | tee dist/SHA256SUMS.txt
+          cp "$APK" dist/atlas-reader-0.60.0.apk
+          sha256sum dist/atlas-reader-0.60.0.apk | tee dist/SHA256SUMS.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          name: atlas-reader-0.57.0
+          name: atlas-reader-0.60.0
           path: dist/*
           if-no-files-found: error
           retention-days: 30
