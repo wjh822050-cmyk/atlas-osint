@@ -7,6 +7,9 @@ internal object NewsFeedCatalog {
     val feeds: List<NewsFeed> = listOf(
     NewsFeed("工商时报（实时新闻，官方 RSS）", "https://www.ctee.com.tw/rss_web/livenews/ctee"),
     NewsFeed("France 24（国际新闻，官方 RSS）", "https://www.france24.com/en/rss"),
+    NewsFeed("Reuters（World，Google News RSS 站点限定聚合）", "https://news.google.com/rss/search?q=site%3Areuters.com%2Fworld%2F+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen"),
+    NewsFeed("美联社 AP（Top Stories，AP 官方 Flipboard RSS）", "https://flipboard.com/@associatedpress/top-stories-u7govdf1z.rss"),
+    NewsFeed("美联社 AP（International，AP 官方 Flipboard RSS）", "https://flipboard.com/@associatedpress/international-news-miluvhmaz.rss"),
     NewsFeed("极目新闻（官网实时新闻列表）", JIMU_API_URL),
     NewsFeed("中央社 CNA（政治，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/politics"),
     NewsFeed("中央社 CNA（國際，官方繁體中文 RSS）", "https://feeds.feedburner.com/rsscna/intworld"),
