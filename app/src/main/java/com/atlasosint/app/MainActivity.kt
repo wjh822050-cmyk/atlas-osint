@@ -20,7 +20,7 @@ import java.util.TimeZone
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-private data class DataItem(
+internal data class DataItem(
     val id: String,
     val title: String,
     val domain: String,
@@ -149,7 +149,9 @@ class MainActivity : Activity() {
             "台湾商港船舶月度统计" to { fetchPortTraffic() },
             "天然气供需月统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=135", "天然气供需月统计", "八、能源与关键资源", "台湾能源署", "energy-gas", "官方月度统计基线；不自动推断台海局势造成的变化") },
             "LNG进口来源月统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=239", "LNG进口来源月统计", "八、能源与关键资源", "台湾能源署", "energy-lng", "官方月度来源国统计基线；不代表实时船舶到港") },
-            "月发电量统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=171", "月发电量统计", "八、能源与关键资源", "台湾能源署", "energy-power", "官方月度发电统计基线；不自动归因于台海局势") }
+            "月发电量统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=171", "月发电量统计", "八、能源与关键资源", "台湾能源署", "energy-power", "官方月度发电统计基线；不自动归因于台海局势") },
+            "美国国防部公开动态（DVIDS）" to { SupplementalCollectors.fetchDvidsRelevantNews() },
+            "关键基础设施网络安全公告（CISA ICS）" to { SupplementalCollectors.fetchCisaIcsAdvisories() }
         )
         val done = AtomicInteger(0)
         val failures = java.util.Collections.synchronizedList(mutableListOf<String>())
