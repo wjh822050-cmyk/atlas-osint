@@ -421,43 +421,49 @@ internal object NewsFeedCollector {
         while (event != XmlPullParser.END_DOCUMENT) {
             if (event == XmlPullParser.START_TAG && parser.name.equals("ship", true)) {
                 val shipDepth = parser.depth
-                val fields = linkedMapOf<String, String>()
+                val xmlFields = linkedMapOf<String, String>()
                 var child = parser.next()
                 while (!(child == XmlPullParser.END_TAG && parser.depth == shipDepth && parser.name.equals("ship", true))) {
                     if (child == XmlPullParser.END_DOCUMENT) break
                     if (child == XmlPullParser.START_TAG && parser.depth == shipDepth + 1) {
                         val key = parser.name.lowercase(Locale.ROOT)
-                        fields[key] = parser.nextText().trim()
+                        xmlFields[key] = parser.nextText().trim()
                     }
                     child = parser.next()
                 }
-                val vessel = fields["vessel_ename"].orEmpty().ifBlank { fields["vessel_cname"].orEmpty() }
-                val chineseName = fields["vessel_cname"].orEmpty()
-                val status = fields["status"].orEmpty()
-                val shipType = fields["ship_type_name"].orEmpty()
-                val actualTime = fields["act_port_dt"].orEmpty().ifBlank { fields["signal_dt"].orEmpty() }
-                if (vessel.isNotBlank()) {
-                    val title = "花莲港船舶" + status + "：" + vessel +
-                        (if (chineseName.isNotBlank() && chineseName != vessel) "（" + chineseName + "）" else "")
-                    val summary = listOf(
-                        "船舶：" + vessel,
-                        "状态：" + status,
-                        "船型：" + shipType,
-                        "前港：" + fields["before_port"].orEmpty(),
-                        "下一港：" + fields["next_port"].orEmpty(),
-                        "IMO：" + fields["imo"].orEmpty(),
-                        "实际时间：" + actualTime
-                    ).filter { it.substringAfter("：").isNotBlank() }.joinToString("；")
-                    results.add(
-                        ParsedNews(
-                            title,
-                            feed.url,
-                            summary,
-                            parseTaiwanDate(actualTime),
-                            feed.name,
-                            feed.category
-                        )
+                val vesselName = xmlFields["vessel_ename"].orEmpty()
+                    .ifBlank { xmlFields["vessel_cname"].orEmpty() }
+                    .ifBlank { xmlFields["vessel_no"].orEmpty() }
+                if (vesselName.isNotBlank()) {
+                    // Normalize the XML schema to the same field order used by the
+                    // HTML/CSV fallback so every supported port gets identical output.
+                    val normalized = listOf(
+                        xmlFields["port"].orEmpty()
+                            .ifBlank { xmlFields["harbor"].orEmpty() }
+                            .ifBlank { xmlFields["harbour"].orEmpty() },
+                        xmlFields["visa_no"].orEmpty(),
+                        xmlFields["status"].orEmpty(),
+                        xmlFields["vessel_no"].orEmpty(),
+                        xmlFields["vessel_cname"].orEmpty(),
+                        xmlFields["vessel_ename"].orEmpty(),
+                        xmlFields["wharf_code"].orEmpty(),
+                        xmlFields["wharf_name"].orEmpty(),
+                        xmlFields["signal_dt"].orEmpty(),
+                        xmlFields["eta_dt"].orEmpty(),
+                        xmlFields["etd_dt"].orEmpty(),
+                        xmlFields["leave_dt"].orEmpty(),
+                        xmlFields["act_port_dt"].orEmpty(),
+                        xmlFields["ship_type"].orEmpty(),
+                        xmlFields["ship_type_name"].orEmpty(),
+                        xmlFields["goal_arrival"].orEmpty(),
+                        xmlFields["pbg_no"].orEmpty(),
+                        xmlFields["pbg_name"].orEmpty(),
+                        xmlFields["before_port"].orEmpty(),
+                        xmlFields["next_port"].orEmpty(),
+                        xmlFields["call_sign"].orEmpty(),
+                        xmlFields["imo"].orEmpty()
                     )
+                    results.add(portFieldsToNews(normalized, feed))
                 }
             }
             event = parser.next()
