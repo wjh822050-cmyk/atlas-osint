@@ -116,7 +116,7 @@ internal object NewsFeedCollector {
     private fun toDataItem(item: ParsedNews): DataItem {
         val canonical = normalizeLink(item.link)
         val summary = item.summary
-            .replace(Regex("\\s+"), " ")
+            .let { Html.fromHtml(it, Html.FROM_HTML_MODE_COMPACT).toString().replace(Regex("\\s+"), " ").trim() }
             .take(MAX_SUMMARY_CHARS)
         return DataItem(
             id = "news:" + sha256(canonical).take(32),
