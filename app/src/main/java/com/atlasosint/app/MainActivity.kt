@@ -2,409 +2,524 @@ package com.atlasosint.app
 
 import android.app.Activity
 import android.content.Intent
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.Html
 import android.view.Gravity
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserFactory
-import java.io.BufferedInputStream
-import java.io.InputStream
-import java.net.HttpURLConnection
-import java.security.MessageDigest
+import android.widget.*
+import org.json.JSONArray
 import org.json.JSONObject
+import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.charset.Charset
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import java.util.concurrent.Callable
-import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.zip.GZIPInputStream
+import java.util.concurrent.atomic.AtomicInteger
 
-private data class NewsFeed(val name: String, val url: String)
-
-private const val JIMU_API_URL = "https://yth.ctdsb.net/amc/client/listContentByColumn"
-
-private val NEWS_FEEDS = emptyList<NewsFeed>()
-
-private data class NewsItem(
+private data class DataItem(
+    val id: String,
     val title: String,
-    val link: String,
-    val summary: String,
-    val publishedAt: Long,
-    val sourceNames: Set<String>
-)
-
-private data class FeedResult(
-    val feed: NewsFeed,
-    val items: List<NewsItem>,
-    val error: String? = null
+    val domain: String,
+    val source: String,
+    val url: String,
+    val observedAt: Long,
+    val detail: String,
+    val quality: String
 )
 
 class MainActivity : Activity() {
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private val executor: ExecutorService = Executors.newFixedThreadPool(12)
-    private lateinit var statusView: TextView
+    private val pool = Executors.newFixedThreadPool(6)
+    private val ui = Handler(Looper.getMainLooper())
+    private val prefs by lazy { getSharedPreferences("taiwan_strait_data", MODE_PRIVATE) }
+    private val items = LinkedHashMap<String, DataItem>()
+    private lateinit var root: LinearLayout
+    private lateinit var status: TextView
     private lateinit var refreshButton: Button
-    private lateinit var listContainer: LinearLayout
+    private lateinit var timeline: LinearLayout
     private var refreshing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = 0xFF202A36.toInt()
         window.navigationBarColor = 0xFF202A36.toInt()
-        buildScreen()
-        refreshNews()
+        loadSaved()
+        home()
     }
 
-    private fun buildScreen() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            setBackgroundColor(0xFFF5F7FA.toInt())
-        }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        header.addView(TextView(this).apply {
-            text = "ATLAS OSINT"
-            textSize = 20f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(0xFF172333.toInt())
-        }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        refreshButton = Button(this).apply {
-            text = "手动刷新"
-            isAllCaps = false
-            setOnClickListener { refreshNews() }
-        }
-        header.addView(refreshButton)
-        root.addView(header)
-        statusView = TextView(this).apply {
-            text = "打开时自动刷新"
-            textSize = 11f
-            setTextColor(0xFF738195.toInt())
-            setPadding(dp(2), 0, 0, dp(5))
-        }
-        root.addView(statusView)
-        val scroll = ScrollView(this).apply { isFillViewport = true }
-        listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(listContainer)
-        root.addView(scroll, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
-        setContentView(root)
-    }
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun refreshNews() {
-        if (refreshing || isFinishing) return
-        refreshing = true
-        refreshButton.isEnabled = false
-        refreshButton.text = "刷新中…"
-        statusView.text = "正在刷新时间线…"
-        executor.execute {
-            val results = executor.invokeAll(NEWS_FEEDS.map { feed ->
-                Callable {
-                    try {
-                        FeedResult(feed, downloadAndParse(feed))
-                    } catch (error: Exception) {
-                        FeedResult(feed, emptyList(), error.message ?: error.javaClass.simpleName)
-                    }
-                }
-            }).map { it.get() }
-
-            val successful = results.filter { it.error == null }
-            val merged = results.flatMap { it.items }
-                .groupBy { normalizeLink(it.link) }
-                .values
-                .map { duplicates ->
-                    val first = duplicates.first()
-                    first.copy(sourceNames = duplicates.flatMap { it.sourceNames }.toSet())
-                }
-                .sortedByDescending { it.publishedAt }
-
-            mainHandler.post {
-                if (!isFinishing) {
-                    renderItems(merged.take(250))
-                    val failed = results.filter { it.error != null }
-                    statusView.text = "更新于 ${clockNow()} · ${merged.size} 条"
-                    if (failed.isNotEmpty()) {
-                        statusView.text = "${statusView.text} · ${failed.size} 个来源暂不可用"
-                    }
-                }
-                finishRefresh()
-            }
-        }
-    }
-
-    private fun finishRefresh() {
-        refreshing = false
-        refreshButton.isEnabled = true
-        refreshButton.text = "手动刷新"
-    }
-
-    private fun downloadAndParse(feed: NewsFeed): List<NewsItem> {
-        if (feed.url == JIMU_API_URL) return downloadJimuNews(feed.name)
-        val connection = (URL(feed.url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 5000
-            readTimeout = 8000
-            useCaches = false
-            setRequestProperty("User-Agent", "ATLAS-OSINT/0.46 Android RSS Reader")
-            setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml, */*")
-            setRequestProperty("Accept-Encoding", "gzip")
-        }
-        try {
-            val code = connection.responseCode
-            if (code !in 200..299) throw IllegalStateException("HTTP $code")
-            val raw = BufferedInputStream(connection.inputStream)
-            val stream: InputStream = if (
-                connection.contentEncoding.equals("gzip", ignoreCase = true)
-            ) GZIPInputStream(raw) else raw
-            return stream.use { parseRss(it, feed.name) }
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun parseRss(input: InputStream, sourceName: String): List<NewsItem> {
-        val parser = XmlPullParserFactory.newInstance().newPullParser()
-        parser.setInput(input, null)
-        val results = mutableListOf<NewsItem>()
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            if (event == XmlPullParser.START_TAG &&
-                (parser.name.equals("item", true) || parser.name.equals("entry", true))) {
-                val itemTag = parser.name
-                var title = ""
-                var link = ""
-                var description = ""
-                var pubDate = ""
-                var itemEvent = parser.next()
-                while (!(itemEvent == XmlPullParser.END_TAG && parser.name.equals(itemTag, true))) {
-                    if (itemEvent == XmlPullParser.START_TAG) {
-                        when (parser.name.substringAfter(':').lowercase(Locale.ROOT)) {
-                            "title" -> title = parser.nextText().trim()
-                            "link" -> {
-                                val href = parser.getAttributeValue(null, "href")
-                                val rel = parser.getAttributeValue(null, "rel")
-                                if (!href.isNullOrBlank() && (rel.isNullOrBlank() || rel == "alternate")) {
-                                    link = href.trim()
-                                    if (parser.next() == XmlPullParser.TEXT) parser.next()
-                                } else {
-                                    link = parser.nextText().trim()
-                                }
-                            }
-                            "description", "summary", "content" -> {
-                                val value = parser.nextText().trim()
-                                if (description.isBlank()) description = value
-                            }
-                            "pubdate", "published", "updated", "date" -> {
-                                val value = parser.nextText().trim()
-                                if (pubDate.isBlank() || parser.name.equals("published", true)) pubDate = value
-                            }
-                        }
-                    }
-                    itemEvent = parser.next()
-                    if (itemEvent == XmlPullParser.END_DOCUMENT) break
-                }
-                if (title.isNotBlank() && (link.startsWith("https://") || link.startsWith("http://"))) {
-                    results.add(NewsItem(title, link, description, parseDate(pubDate), setOf(sourceName)))
-                }
-            }
-            event = parser.next()
-        }
-        return results
-    }
-
-
-    private fun downloadJimuNews(sourceName: String): List<NewsItem> {
-        val requestTime = System.currentTimeMillis()
-        val firstHash = md5("hbrb-app-amc\$" + requestTime)
-        val token = md5("h5Client-id\$" + firstHash + "\$" + requestTime)
-        val body = "focusNo=5&publishFlag=1&pageNo=1&pageSize=20&column=1476"
-        val connection = (URL(JIMU_API_URL).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 5000
-            readTimeout = 8000
-            doOutput = true
-            useCaches = false
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
-            setRequestProperty("Accept", "application/json, text/javascript, */*; q=0.01")
-            setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
-            setRequestProperty("Referer", "https://www.ctdsb.net/")
-            setRequestProperty("token", token)
-            setRequestProperty("requestTime", requestTime.toString())
-        }
-        try {
-            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val code = connection.responseCode
-            if (code !in 200..299) throw IllegalStateException("极目新闻 API HTTP $code")
-            val raw = connection.inputStream.use { String(it.readBytes(), Charsets.UTF_8) }
-            val root = JSONObject(raw)
-            if (root.optInt("suc") != 1) {
-                throw IllegalStateException("极目新闻 API 返回失败")
-            }
-            val contentList = root.optJSONObject("data")?.optJSONArray("contentList")
-                ?: return emptyList()
-            val now = System.currentTimeMillis()
-            val cutoff = now - 30L * 24L * 60L * 60L * 1000L
-            val results = mutableListOf<NewsItem>()
-            for (index in 0 until contentList.length()) {
-                val item = contentList.optJSONObject(index) ?: continue
-                val type = item.optInt("contentType")
-                if (type !in setOf(5, 6, 9, 11)) continue
-                val title = item.optString("title").trim()
-                if (title.isBlank()) continue
-                val publishedText = item.optString("publishDetailedTime")
-                    .ifBlank { item.optString("creationTime") }
-                val publishedAt = try {
-                    SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).apply {
-                        isLenient = false
-                        timeZone = TimeZone.getTimeZone("Asia/Shanghai")
-                    }.parse(publishedText)?.time ?: 0L
-                } catch (_: Exception) {
-                    0L
-                }
-                if (publishedAt < cutoff) continue
-                val contentId = item.optLong("contentId")
-                val channelId = item.optInt("channelId", 1476)
-                val creationMonth = item.optString("creationTime").take(7).replace("-", "")
-                val rawLink = when (type) {
-                    5, 6, 9, 11 -> if (contentId > 0L && creationMonth.length == 6) {
-                        "/c${channelId}_${creationMonth}/${contentId}.html"
-                    } else item.optString("shareUrl")
-                    else -> item.optString("shareUrl")
-                }
-                val link = when {
-                    rawLink.startsWith("https://") || rawLink.startsWith("http://") -> rawLink
-                    rawLink.startsWith("/") -> "https://www.ctdsb.net$rawLink"
-                    else -> ""
-                }
-                if (link.isBlank()) continue
-                val summary = item.optString("summarySth")
-                    .ifBlank { item.optString("summary") }
-                    .ifBlank { item.optString("introduction") }
-                val source = item.optString("source").ifBlank { sourceName }
-                results.add(NewsItem(title, link, summary, publishedAt, setOf(source)))
-            }
-            return results
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun md5(value: String): String {
-        val digest = MessageDigest.getInstance("MD5").digest(value.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { byte -> "%02x".format(Locale.US, byte.toInt() and 0xff) }
-    }
-
-    private fun normalizeLink(link: String): String =
-        Uri.parse(link).buildUpon().fragment(null).build().toString().trimEnd('/')
-
-    private fun parseDate(value: String): Long {
-        if (value.isBlank()) return 0L
-        val patterns = listOf(
-            "EEE, dd MMM yyyy HH:mm:ss zzz",
-            "EEE, dd MMM yyyy HH:mm:ss Z",
-            "dd MMM yyyy HH:mm:ss zzz",
-            "yyyy-MM-dd'T'HH:mm:ssXXX",
-            "yyyy-MM-dd'T'HH:mm:ss'Z'"
-        )
-        for (pattern in patterns) {
-            try {
-                val formatter = SimpleDateFormat(pattern, Locale.US).apply {
-                    isLenient = false
-                    timeZone = TimeZone.getTimeZone("GMT")
-                }
-                val parsed = formatter.parse(value)
-                if (parsed != null) return parsed.time
-            } catch (_: Exception) {
-                // Try the next common RSS date format.
-            }
-        }
-        return 0L
-    }
-
-    private fun renderItems(items: List<NewsItem>) {
-        listContainer.removeAllViews()
-        if (items.isEmpty()) {
-            addText("当前没有可显示的新闻。请检查网络或稍后手动刷新。", 15f, 0xFF536477.toInt())
-            return
-        }
-        items.forEach { item ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(13), dp(12), dp(13), dp(12))
-                setBackgroundColor(0xFFFFFFFF.toInt())
-            }
-            card.addView(TextView(this).apply {
-                text = item.title
-                textSize = 16f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(0xFF172333.toInt())
-            })
-            card.addView(TextView(this).apply {
-                text = item.sourceNames.sorted().joinToString(" · ")
-                textSize = 11f
-                setTextColor(0xFF356B91.toInt())
-                setPadding(0, dp(5), 0, dp(2))
-            })
-            card.addView(TextView(this).apply {
-                text = if (item.publishedAt > 0L) formatDate(item.publishedAt) else "发布时间未提供"
-                textSize = 11f
-                setTextColor(0xFF738195.toInt())
-                setPadding(0, dp(2), 0, dp(6))
-            })
-            if (item.summary.isNotBlank()) {
-                card.addView(TextView(this).apply {
-                    text = Html.fromHtml(item.summary, Html.FROM_HTML_MODE_COMPACT).toString().trim()
-                    textSize = 13f
-                    setTextColor(0xFF46566A.toInt())
-                    maxLines = 4
-                })
-            }
-            card.setOnClickListener {
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.link)))
-                } catch (_: Exception) {
-                    statusView.text = "无法打开新闻链接"
-                }
-            }
-            listContainer.addView(card, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(9) })
-        }
-    }
-
-    private fun addText(value: String, size: Float, color: Int) {
-        listContainer.addView(TextView(this).apply {
+    private fun text(value: String, size: Float = 13f, bold: Boolean = false, color: Int = 0xFF243447.toInt()) =
+        TextView(this).apply {
             text = value
             textSize = size
             setTextColor(color)
-            setPadding(dp(4), dp(14), dp(4), dp(14))
-        })
+            if (bold) setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(dp(4), dp(5), dp(4), dp(5))
+        }
+
+    private fun page() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(14), dp(10), dp(14), dp(14))
+        setBackgroundColor(0xFFF3F6F9.toInt())
     }
 
-    private fun formatDate(timestamp: Long): String =
-        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
+    private fun home() {
+        root = page()
+        root.addView(text("ATLAS OSINT", 23f, true))
+        root.addView(text("目标驱动的公开数据搜集与核验", 12f, false, 0xFF738195.toInt()))
+        root.addView(text("台海局势  ›", 21f, true, 0xFF145A86.toInt()).apply {
+            setPadding(dp(16), dp(18), dp(16), dp(18))
+            setBackgroundColor(-1)
+            setOnClickListener { target() }
+        })
+        root.addView(text("覆盖18个关联领域。只把有明确来源、观测时间和统计口径的数据作为事实记录。"))
+        setContentView(root)
+    }
 
-    private fun clockNow(): String =
-        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+    private fun target() {
+        root = page()
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        bar.addView(text("‹  台海局势", 21f, true).apply { setOnClickListener { home() } }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        refreshButton = Button(this).apply {
+            text = "手动刷新"
+            isAllCaps = false
+            setOnClickListener { refreshAll() }
+        }
+        bar.addView(refreshButton)
+        root.addView(bar)
+        status = text("数据保存在本机。打开专题后自动刷新一次。")
+        root.addView(status)
+        root.addView(text("一、结构化观测数据", 16f, true))
+        root.addView(text("只有实际解析出字段和值才进入数据时间线；HTTP 200 或网页响应本身不算数据。", 11f, false, 0xFF66758A.toInt()))
+        timeline = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(timeline)
+        root.addView(text("二、18个关联领域", 16f, true))
+        TaiwanStraitCatalog.domains.forEach { domain ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                setBackgroundColor(-1)
+            }
+            card.addView(text(domain.name, 14f, true))
+            val detail = text(domain.indicators.joinToString(" · "), 11f, false, 0xFF536477.toInt())
+            detail.visibility = android.view.View.GONE
+            card.addView(detail)
+            card.addView(text(domain.boundary, 10f, false, 0xFF738195.toInt()))
+            card.setOnClickListener {
+                detail.visibility = if (detail.visibility == android.view.View.VISIBLE) android.view.View.GONE else android.view.View.VISIBLE
+            }
+            root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        }
+        root.addView(text("三、公开数据源与接入边界", 16f, true))
+        TaiwanStraitCatalog.sources.forEach { source ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(9), dp(6), dp(9), dp(6))
+                setBackgroundColor(-1)
+                setOnClickListener {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.url))) } catch (_: Exception) {}
+                }
+            }
+            card.addView(text(source.name, 12f, true))
+            card.addView(text(source.domain + " · " + source.access + " · " + source.method, 10f, false, 0xFF356B91.toInt()))
+            card.addView(text(source.note, 10f, false, 0xFF66758A.toInt()))
+            root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+        }
+        val scroll = ScrollView(this)
+        scroll.addView(root)
+        setContentView(scroll)
+        renderTimeline()
+        refreshAll()
+    }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun refreshAll() {
+        if (refreshing) return
+        refreshing = true
+        refreshButton.isEnabled = false
+        refreshButton.text = "刷新中…"
+        val jobs = listOf<Pair<String, () -> List<DataItem>>>(
+            "台海军事活动 CSV" to { fetchMilitaryCsv() },
+            "NODASS 海洋观测" to { fetchNodassObservation() },
+            "USGS 地震事件" to { fetchEarthquakes() },
+            "台海海况模型" to { fetchMarineForecast() },
+            "台湾商港船舶月度统计" to { fetchPortTraffic() },
+            "天然气供需月统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=135", "天然气供需月统计", "八、能源与关键资源", "台湾能源署", "energy-gas", "官方月度统计基线；不自动推断台海局势造成的变化") },
+            "LNG进口来源月统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=239", "LNG进口来源月统计", "八、能源与关键资源", "台湾能源署", "energy-lng", "官方月度来源国统计基线；不代表实时船舶到港") },
+            "月发电量统计" to { fetchCsvDataset("https://www.moeaea.gov.tw/ECW/populace/opendata/wHandOpenData_File.ashx?set_id=171", "月发电量统计", "八、能源与关键资源", "台湾能源署", "energy-power", "官方月度发电统计基线；不自动归因于台海局势") }
+        )
+        val done = AtomicInteger(0)
+        val failures = java.util.Collections.synchronizedList(mutableListOf<String>())
+        status.text = "正在刷新" + jobs.size + "组结构化数据…"
+        jobs.forEach { job ->
+            pool.execute {
+                try {
+                    val found = job.second()
+                    synchronized(items) {
+                        found.forEach { items[it.id] = it }
+                        trimAndSave()
+                    }
+                } catch (e: Exception) {
+                    failures.add(job.first + "：" + (e.message ?: "采集或解析失败"))
+                }
+                val count = done.incrementAndGet()
+                ui.post {
+                    if (!isFinishing) {
+                        status.text = "刷新进度 $count/" + jobs.size + " · 已保存 " + synchronized(items) { items.size } + " 条结构化记录"
+                        renderTimeline()
+                        if (count == jobs.size) {
+                            refreshing = false
+                            refreshButton.isEnabled = true
+                            refreshButton.text = "手动刷新"
+                            status.text = if (failures.isEmpty()) {
+                                "刷新完成 · 本机保存 " + synchronized(items) { items.size } + " 条 · " + jobs.size + "组接口均完成解析"
+                            } else {
+                                "刷新完成但有缺口：" + failures.joinToString("；")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun connection(url: String): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 9000
+            readTimeout = 15000
+            useCaches = false
+            setRequestProperty("User-Agent", "ATLAS-OSINT/0.49 Android")
+            setRequestProperty("Accept", "application/json,text/csv,text/plain,*/*")
+        }
+
+    private fun read(url: String): String {
+        val c = connection(url)
+        try {
+            val code = c.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            return c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally { c.disconnect() }
+    }
+
+    private fun fetchMilitaryCsv(): List<DataItem> {
+        val sourceUrl = "https://taiwanstraitwatch.org/data/daily.csv"
+        val csv = read(sourceUrl)
+        val rows = parseCsv(csv)
+        if (rows.size < 2) throw IllegalStateException("CSV没有有效数据行")
+        val header = rows.first().map { it.trim().removePrefix("\uFEFF").lowercase(Locale.ROOT).replace(" ", "_") }
+        fun value(row: List<String>, vararg keys: String): String {
+            val index = header.indexOfFirst { h -> keys.any { h.contains(it) } }
+            return if (index >= 0 && index < row.size) row[index].trim() else ""
+        }
+        val out = mutableListOf<DataItem>()
+        rows.drop(1).takeLast(90).forEach { row ->
+            val date = value(row, "report_date", "date")
+            val aircraft = value(row, "aircraft_sorties", "pla_aircraft", "aircraft")
+            val median = value(row, "median_line", "adiz", "crossed")
+            val ships = value(row, "navy_ships", "pla_navy", "navy")
+            val official = value(row, "official_ships", "official")
+            if (date.isBlank() || listOf(aircraft, median, ships, official).all { it.isBlank() }) return@forEach
+            val original = value(row, "mnd_report_url", "source_url", "url")
+            val link = original.ifBlank { "https://www.mnd.gov.tw/English/Publication.aspx" }
+            val detail = "报告日期：$date · 军机架次：${aircraft.ifBlank { "未提供" }} · 越线/进入ADIZ：${median.ifBlank { "未提供" }} · 海军舰艇：${ships.ifBlank { "未提供" }} · 公务船：${official.ifBlank { "未提供" }}。数据由 Taiwan Strait Watch 根据台湾防务部门通报结构化整理。"
+            out.add(DataItem("mnd:$date", "台海周边军事活动 · $date", "一、军事与安全", "Taiwan Strait Watch / 台湾防务部门", link, parseDate(date), detail, "二次结构化；原始事实来源为台湾防务部门每日通报"))
+        }
+        if (out.isEmpty()) throw IllegalStateException("CSV字段名或数据结构与预期不符；未将原始文本伪装成数据")
+        return out
+    }
+
+    private fun parseCsv(input: String): List<List<String>> {
+        val rows = mutableListOf<List<String>>()
+        val row = mutableListOf<String>()
+        val cell = StringBuilder()
+        var quoted = false
+        var i = 0
+        while (i < input.length) {
+            val ch = input[i]
+            when {
+                ch == '"' && quoted && i + 1 < input.length && input[i + 1] == '"' -> { cell.append('"'); i++ }
+                ch == '"' -> quoted = !quoted
+                ch == ',' && !quoted -> { row.add(cell.toString()); cell.setLength(0) }
+                (ch == '\n' || ch == '\r') && !quoted -> {
+                    row.add(cell.toString()); cell.setLength(0)
+                    if (row.any { it.isNotBlank() }) rows.add(row.toList())
+                    row.clear()
+                    if (ch == '\r' && i + 1 < input.length && input[i + 1] == '\n') i++
+                }
+                else -> cell.append(ch)
+            }
+            i++
+        }
+        row.add(cell.toString())
+        if (row.any { it.isNotBlank() }) rows.add(row.toList())
+        return rows
+    }
+
+    private fun fetchNodassObservation(): List<DataItem> {
+        val directoryUrl = "https://nodass.namr.gov.tw/noapi/namr/v1/obs/stations/CWA"
+        val stations = JSONArray(read(directoryUrl))
+        val candidates = mutableListOf<JSONObject>()
+        for (i in 0 until stations.length()) {
+            val station = stations.optJSONObject(i) ?: continue
+            val lat = station.optDouble("CenterLatitude", Double.NaN)
+            val lon = station.optDouble("CenterLongitude", Double.NaN)
+            val type = station.optString("StationTypeID")
+            if (!lat.isNaN() && !lon.isNaN() && lat in 22.5..26.5 && lon in 119.3..121.0 && type in listOf("FB", "TG")) {
+                candidates.add(station)
+            }
+        }
+        val selected = candidates.sortedBy {
+            kotlin.math.abs(it.optDouble("CenterLatitude") - 24.0) +
+                kotlin.math.abs(it.optDouble("CenterLongitude") - 120.0)
+        }.take(4)
+        if (selected.isEmpty()) throw IllegalStateException("NODASS没有返回台海范围内的观测站")
+        val taiwanDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("GMT+08:00") }
+        val out = mutableListOf<DataItem>()
+        selected.forEach { station ->
+            val latest = station.optString("LatestDate")
+            val access = station.optString("AccessURL")
+            if (latest.isBlank() || access.isBlank()) return@forEach
+            val latestTime = parseDate(latest)
+            val startDate = taiwanDate.format(Date((latestTime - 86400000L).coerceAtLeast(0L)))
+            val dataUrl = access.trimEnd('/') + "?date1=$startDate&date2=$latest"
+            val records = JSONArray(read(dataUrl))
+            for (i in 0 until records.length()) {
+                val o = records.optJSONObject(i) ?: continue
+                val time = o.optString("DateTime", o.optString("time"))
+                val fields = listOf(
+                    "风速" to "Wind_Speed", "阵风" to "Wind_Gust_Speed",
+                    "有效浪高" to "Wave_Height_Significant", "浪向" to "Wave_Main_Direction",
+                    "海温" to "Sea_Temperature", "潮位" to "Tide_Height",
+                    "流速" to "Current_Speed", "流向" to "Current_Direction"
+                ).mapNotNull { (label, key) ->
+                    if (!o.isNull(key)) "$label：${o.opt(key)}" else null
+                }
+                if (fields.isEmpty()) continue
+                val stationId = station.optString("StationID")
+                val stationName = station.optString("StationNameLocal", station.optString("StationName"))
+                val id = "nodass:$stationId:$time"
+                val staleDays = ((System.currentTimeMillis() - latestTime) / 86400000L).coerceAtLeast(0L)
+                val quality = if (staleDays > 7L) "历史观测基线；站点目录最新日期为 $latest，不代表实时海况" else "公开站点观测；以站点、实测时间和字段为准"
+                val detail = "观测站：$stationName ($stationId) · 观测时间：$time · " +
+                    fields.joinToString(" · ") + " · 位置：${o.optString("CenterLatitude")}, ${o.optString("CenterLongitude")}"
+                out.add(DataItem(id, "海洋观测 · $stationName · $time", "十六、海洋、气象与自然环境", "NODASS / 台湾气象部门观测站", dataUrl, parseDate(time), detail, quality))
+            }
+        }
+        if (out.isEmpty()) throw IllegalStateException("台海范围内的观测站在其最新可用日期没有返回有效记录")
+        return out
+    }
+
+    private fun readCsv(url: String): String {
+        val c = connection(url)
+        try {
+            val code = c.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            val bytes = c.inputStream.use { it.readBytes() }
+            var value = String(bytes, Charsets.UTF_8)
+            if (value.count { it == '\uFFFD' } > 2) value = String(bytes, Charset.forName("Big5"))
+            return value
+        } finally { c.disconnect() }
+    }
+
+    private fun fetchCsvDataset(
+        url: String,
+        label: String,
+        domain: String,
+        source: String,
+        idPrefix: String,
+        quality: String
+    ): List<DataItem> {
+        val rows = parseCsv(readCsv(url))
+        if (rows.size < 2) throw IllegalStateException("$label：CSV没有有效数据行")
+        val header = rows.first().mapIndexed { index, value ->
+            value.trim().removePrefix("\uFEFF").ifBlank { "字段${index + 1}" }
+        }
+        val out = mutableListOf<DataItem>()
+        rows.drop(1).takeLast(120).forEach { row ->
+            val pairs = header.indices.mapNotNull { index ->
+                val value = row.getOrNull(index)?.trim().orEmpty()
+                if (value.isBlank() || value == "NA" || value == "null") null else header[index] to value
+            }
+            if (pairs.size < 2) return@forEach
+            val period = pairs.firstOrNull { (key, _) ->
+                val k = key.lowercase(Locale.ROOT)
+                k.contains("date") || k.contains("time") || k.contains("year") ||
+                    k.contains("month") || key.contains("日期") || key.contains("年月") ||
+                    key.contains("年度") || key.contains("月份") || key.contains("時間")
+            }?.second.orEmpty()
+            val observed = parseDate(period)
+            val detail = pairs.joinToString(" · ") { "${it.first}：${it.second}" }
+            val rowKey = row.joinToString("|")
+            val title = label + if (period.isNotBlank()) " · $period" else ""
+            out.add(DataItem("$idPrefix:${rowKey.hashCode()}", title, domain, source, url, observed, detail, quality))
+        }
+        if (out.isEmpty()) throw IllegalStateException("$label：CSV未解析出有效统计行")
+        return out
+    }
+
+    private fun fetchEarthquakes(): List<DataItem> {
+        val url = "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=" +
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(System.currentTimeMillis() - 7L * 86400000)) +
+            "&minlatitude=20&maxlatitude=28&minlongitude=115&maxlongitude=130&orderby=time&limit=50"
+        val root = JSONObject(read(url))
+        val features = root.optJSONArray("features") ?: JSONArray()
+        val out = mutableListOf<DataItem>()
+        for (i in 0 until features.length()) {
+            val f = features.optJSONObject(i) ?: continue
+            val p = f.optJSONObject("properties") ?: continue
+            val g = f.optJSONObject("geometry")?.optJSONArray("coordinates") ?: continue
+            if (g.length() < 3) continue
+            val time = p.optLong("time")
+            val place = p.optString("place")
+            val mag = p.opt("mag")?.toString() ?: "未知"
+            val lon = g.optDouble(0)
+            val lat = g.optDouble(1)
+            val depth = g.optDouble(2)
+            val id = "usgs:" + f.optString("id")
+            out.add(DataItem(id, "地震事件 · M$mag · $place", "十六、海洋、气象与自然环境", "USGS", p.optString("url"), time, "震中：$lat, $lon · 深度：$depth km · USGS事件时间：${formatTime(time)}。仅作为自然环境观测，不自动判定为台海局势事件。", "USGS公开地震目录；以事件页为原始记录"))
+        }
+        return out
+    }
+
+    private fun fetchPortTraffic(): List<DataItem> {
+        val url = "https://imarine.motcmpb.gov.tw/api/opendata/ship/m"
+        val body = read(url).trim()
+        val rows = if (body.startsWith("[")) {
+            JSONArray(body)
+        } else {
+            val obj = JSONObject(body)
+            obj.optJSONArray("data") ?: obj.optJSONArray("result") ?: obj.optJSONArray("records")
+                ?: throw IllegalStateException("港口API没有返回data/result/records数组")
+        }
+        val out = mutableListOf<DataItem>()
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            val keys = row.keys()
+            val values = mutableListOf<String>()
+            var year = ""
+            var month = ""
+            var port = ""
+            var shipType = ""
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = row.opt(key)
+                if (value == null || value == JSONObject.NULL) continue
+                val rendered = value.toString()
+                if (rendered.isBlank() || rendered == "null") continue
+                values.add("$key：$rendered")
+                val k = key.lowercase(Locale.ROOT)
+                if (year.isBlank() && (k == "year" || k.contains("年份"))) year = rendered
+                if (month.isBlank() && (k == "month" || k.contains("月份"))) month = rendered
+                if (port.isBlank() && (k.contains("taiwan_port") || k.contains("port_name") || k.contains("港口"))) port = rendered
+                if (shipType.isBlank() && (k.contains("ship_type") || k.contains("vessel_type") || k.contains("船舶種類") || k.contains("船種"))) shipType = rendered
+            }
+            if (values.isEmpty()) continue
+            val period = listOf(year, month).filter { it.isNotBlank() }.joinToString("-")
+            val title = "台湾商港船舶进出统计" + if (period.isNotBlank()) " · $period" else ""
+            val id = "port:" + row.toString().hashCode()
+            val time = if (year.length == 4 && month.isNotBlank()) parseDate("$year-${month.padStart(2, '0')}-01") else 0L
+            val detail = listOf("港口：$port", "船型：$shipType").filter { it.substringAfter("：").isNotBlank() }.joinToString(" · ") +
+                if (values.isNotEmpty()) " · " + values.joinToString(" · ") else ""
+            out.add(DataItem(id, title, "四、海上交通与航运", "台湾交通部门航港局 iMarine", url, time, detail, "官方开放月度/不定期统计；不是实时AIS轨迹"))
+        }
+        if (out.isEmpty()) throw IllegalStateException("港口API没有返回可解析的统计记录")
+        return out.take(200)
+    }
+
+    private fun fetchMarineForecast(): List<DataItem> {
+        val url = "https://marine-api.open-meteo.com/v1/marine?latitude=24&longitude=120.5&hourly=wave_height,wave_direction,wave_period&forecast_days=1&timezone=Asia%2FTaipei"
+        val root = JSONObject(read(url))
+        val hourly = root.optJSONObject("hourly") ?: throw IllegalStateException("缺少hourly数据")
+        val times = hourly.optJSONArray("time") ?: JSONArray()
+        val heights = hourly.optJSONArray("wave_height") ?: JSONArray()
+        val directions = hourly.optJSONArray("wave_direction") ?: JSONArray()
+        val periods = hourly.optJSONArray("wave_period") ?: JSONArray()
+        val out = mutableListOf<DataItem>()
+        val count = minOf(times.length(), heights.length(), directions.length(), periods.length(), 24)
+        for (i in 0 until count) {
+            val time = times.optString(i)
+            if (heights.isNull(i) && directions.isNull(i) && periods.isNull(i)) continue
+            val detail = "预测时间：$time · 有效波高：${heights.opt(i)} m · 波向：${directions.opt(i)}° · 波周期：${periods.opt(i)} s · 网格：24.0°N, 120.5°E"
+            out.add(DataItem("marine:$time", "台海海况模型预报 · $time", "十六、海洋、气象与自然环境", "Open-Meteo Marine", url, parseDate(time), detail, "数值天气/海洋模型预报；不是浮标实测值"))
+        }
+        if (out.isEmpty()) throw IllegalStateException("海况接口没有返回有效数值")
+        return out
+    }
+
+    private fun parseDate(value: String): Long {
+        if (value.isBlank()) return 0L
+        val patterns = listOf("yyyy-MM-dd'T'HH:mm:ssXXX", "yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy/MM/dd", "yyyy/MM", "yyyy-MM", "yyyy年MM月", "yyyy-MM-dd")
+        for (pattern in patterns) try {
+            return SimpleDateFormat(pattern, Locale.US).apply { isLenient = true; timeZone = TimeZone.getTimeZone("GMT") }.parse(value)?.time ?: 0L
+        } catch (_: Exception) {}
+        return 0L
+    }
+
+    private fun formatTime(time: Long): String =
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(time))
+
+    private fun loadSaved() {
+        try {
+            val array = JSONArray(prefs.getString("items", "[]"))
+            for (i in 0 until array.length()) {
+                val o = array.optJSONObject(i) ?: continue
+                val item = DataItem(
+                    o.optString("id"), o.optString("title"), o.optString("domain"),
+                    o.optString("source"), o.optString("url"), o.optLong("observedAt"),
+                    o.optString("detail"), o.optString("quality")
+                )
+                if (item.id.isNotBlank()) items[item.id] = item
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun trimAndSave() {
+        val sorted = items.values.sortedByDescending { it.observedAt }.take(800)
+        items.clear()
+        sorted.forEach { items[it.id] = it }
+        val array = JSONArray()
+        sorted.forEach { item ->
+            array.put(JSONObject().apply {
+                put("id", item.id); put("title", item.title); put("domain", item.domain)
+                put("source", item.source); put("url", item.url); put("observedAt", item.observedAt)
+                put("detail", item.detail); put("quality", item.quality)
+            })
+        }
+        prefs.edit().putString("items", array.toString()).apply()
+    }
+
+    private fun renderTimeline() {
+        if (!::timeline.isInitialized) return
+        timeline.removeAllViews()
+        val snapshot = synchronized(items) { items.values.sortedByDescending { it.observedAt }.take(250) }
+        if (snapshot.isEmpty()) {
+            timeline.addView(text("暂无已解析数据。点击刷新后，失败的接口会显示具体原因。", 11f, false, 0xFF738195.toInt()))
+            return
+        }
+        snapshot.forEach { item ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                setBackgroundColor(-1)
+                setOnClickListener {
+                    if (item.url.startsWith("http")) try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) } catch (_: Exception) {}
+                }
+            }
+            card.addView(text(item.title, 13f, true))
+            card.addView(text(item.domain + " · " + item.source, 10f, false, 0xFF356B91.toInt()))
+            card.addView(text(if (item.observedAt > 0) formatTime(item.observedAt) else "来源未提供统一时间", 10f, false, 0xFF738195.toInt()))
+            card.addView(text(item.detail, 11f))
+            card.addView(text("数据性质：${item.quality}", 10f, false, 0xFF66758A.toInt()))
+            timeline.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        }
+    }
 
     override fun onDestroy() {
-        executor.shutdownNow()
+        pool.shutdownNow()
         super.onDestroy()
     }
 }
